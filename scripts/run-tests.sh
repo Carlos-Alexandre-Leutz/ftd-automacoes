@@ -69,7 +69,7 @@ docker run --rm --name "vulcano-review-$PR" --network "$NET" -u 0 \
     php -d memory_limit=-1 artisan migrate --force
     # o phpunit.xml do projeto fixa DB_DATABASE=vulcano_test; na cópia o banco se chama como o de origem
     sed "s#value=\"vulcano_test\"#value=\"$DB_DATABASE_NAME\"#" phpunit.xml > phpunit.review.xml
-    php -d memory_limit=-1 vendor/bin/phpunit --configuration phpunit.review.xml --exclude-group ignore ${TEST_FILTER:+--filter "$TEST_FILTER"}'
+    php -d memory_limit=-1 vendor/bin/phpunit --configuration phpunit.review.xml --exclude-group ignore ${TEST_FILTER:+--filter "$TEST_FILTER"}
   ' 2>&1 | tee "$OUT/backend.log" || true
 
 SUMMARY="$(grep -E '^(Tests:|OK \()' "$OUT/backend.log" | tail -1 || true)"

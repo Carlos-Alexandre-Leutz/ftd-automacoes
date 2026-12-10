@@ -143,7 +143,17 @@ def test_summary(pr_id):
     if re.search(r"^OK \(", text, re.M):
         return {"ok": True, "linha": re.search(r"^OK \(.*", text, re.M).group(0)}
     m = re.search(r"^Tests: .*", text, re.M)
-    return {"ok": False, "linha": m.group(0) if m else "testes não concluíram (veja o log)"}
+    if not m:
+        return {"ok": False, "linha": "testes não concluíram (veja o log)"}
+    # a suíte já tem falhas conhecidas na homolog (runs/baseline.json): só conta como quebra o que é NOVO
+    try:
+        known = set(json.load(open(os.path.join(HERE, "..", "runs", "baseline.json")))["failures"])
+    except (OSError, ValueError, KeyError):
+        known = set()
+    fails = set(re.findall(r"^\d+\) (.+?)\s*$", text, re.M))
+    novas = sorted(fails - known)
+    return {"ok": not novas, "linha": f"{m.group(0)} | novas falhas: {len(novas)}, já conhecidas: {len(fails & known)}",
+            "regressoes": novas[:20]}
 
 
 def decide(model, detail, files, tests):
@@ -181,7 +191,7 @@ def decide(model, detail, files, tests):
         motivos.append("nenhum teste existente cobre a área alterada")
     elif not tests["ok"]:
         final = "alterar"
-        motivos.append("testes falharam: " + tests["linha"])
+        motivos.append("testes quebrados pelo PR: " + ", ".join(tests.get("regressoes", [])[:5]) or tests["linha"])
     return final, sem_testes, motivos
 
 

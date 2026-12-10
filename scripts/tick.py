@@ -52,7 +52,19 @@ def main():
     for pr, commit in novos:
         pid = str(pr["id"])
         events.heartbeat()
-        t = subprocess.run([os.path.join(HERE, "run-tests.sh"), pid, pr["branch"]], capture_output=True, text=True)
+        sel = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "select-tests.py"), pid],
+                                        capture_output=True, text=True).stdout or "{}")
+        out = os.path.join(RUNS, f"pr-{pid}")
+        os.makedirs(out, exist_ok=True)
+        json.dump(sel, open(os.path.join(out, "selection.json"), "w", encoding="utf-8"), ensure_ascii=False)
+        env = dict(os.environ)
+        if sel.get("mode") == "related":
+            env["TEST_FILTER"] = "|".join(sel["classes"])
+        if sel.get("mode") == "none":
+            open(os.path.join(out, "backend.log"), "w").write("SEM_TESTES_RELACIONADOS\n")
+            t = subprocess.CompletedProcess([], 0)
+        else:
+            t = subprocess.run([os.path.join(HERE, "run-tests.sh"), pid, pr["branch"]], capture_output=True, text=True, env=env)
         if t.returncode != 0:
             events.emit("error", pid, f"Testes não rodaram (código {t.returncode}). Veja runs/pr-{pid}/backend.log")
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "review.py"), pid], capture_output=True, text=True)

@@ -138,6 +138,8 @@ def test_summary(pr_id):
     if not os.path.exists(log):
         return None
     text = open(log, encoding="utf-8", errors="replace").read()
+    if "SEM_TESTES_RELACIONADOS" in text:
+        return {"ok": False, "semTestes": True, "linha": "nenhum teste cobre os arquivos alterados"}
     if re.search(r"^OK \(", text, re.M):
         return {"ok": True, "linha": re.search(r"^OK \(.*", text, re.M).group(0)}
     m = re.search(r"^Tests: .*", text, re.M)
@@ -173,6 +175,10 @@ def decide(model, detail, files, tests):
         if final == "aprovar":
             final = "comentar"
             motivos.append("testes ainda não foram executados")
+    elif tests.get("semTestes"):
+        if final == "aprovar":
+            final = "comentar"
+        motivos.append("nenhum teste existente cobre a área alterada")
     elif not tests["ok"]:
         final = "alterar"
         motivos.append("testes falharam: " + tests["linha"])

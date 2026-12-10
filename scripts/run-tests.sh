@@ -54,7 +54,7 @@ docker volume create vulcano-review-npm >/dev/null
 ev tests "$PR" "Rodando migrations e testes na cópia do banco"
 docker run --rm --name "vulcano-review-$PR" --network "$NET" -u 0 \
   -v "$WORK":/var/www -v vulcano-review-composer:/root/.composer/cache -v vulcano-review-npm:/root/.npm -w /var/www \
-  -e XDEBUG_MODE=off -e APP_ENV=testing -v "$HOME/.config/ftd-automacoes/vulcano-test.env":/var/www/.env:ro \
+  -e TEST_FILTER="${TEST_FILTER:-}" -e XDEBUG_MODE=off -e APP_ENV=testing -v "$HOME/.config/ftd-automacoes/vulcano-test.env":/var/www/.env:ro \
   -e DB_HOST_TEST="$DBC" -e DB_DATABASE_TEST="$SNAPSHOT_SOURCE_DB" -e DB_PASSWORD_TEST="$BASE_DB_PASSWORD" \
   -e DB_HOST="$DBC" -e DB_PORT=3306 -e DB_DATABASE="$SNAPSHOT_SOURCE_DB" \
   -e DB_USERNAME=root -e DB_PASSWORD="$BASE_DB_PASSWORD" -e DB_DATABASE_NAME="$SNAPSHOT_SOURCE_DB" \
@@ -69,7 +69,7 @@ docker run --rm --name "vulcano-review-$PR" --network "$NET" -u 0 \
     php -d memory_limit=-1 artisan migrate --force
     # o phpunit.xml do projeto fixa DB_DATABASE=vulcano_test; na cópia o banco se chama como o de origem
     sed "s#value=\"vulcano_test\"#value=\"$DB_DATABASE_NAME\"#" phpunit.xml > phpunit.review.xml
-    php -d memory_limit=-1 vendor/bin/phpunit --configuration phpunit.review.xml --exclude-group ignore '"$*"'
+    php -d memory_limit=-1 vendor/bin/phpunit --configuration phpunit.review.xml --exclude-group ignore ${TEST_FILTER:+--filter "$TEST_FILTER"}'
   ' 2>&1 | tee "$OUT/backend.log" || true
 
 SUMMARY="$(grep -E '^(Tests:|OK \()' "$OUT/backend.log" | tail -1 || true)"

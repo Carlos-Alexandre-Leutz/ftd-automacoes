@@ -89,7 +89,7 @@ def pr_detail(pr_id):
     ids |= {int(m) for m in re.findall(r"_workitems/edit/(\d+)", pr.get("description") or "")}
     items = []
     for wid in sorted(ids):
-        w = get(f"{BASE}/{ENV['AZDO_PROJECT']}/_apis/wit/workitems/{wid}", {"$expand": "all", "api-version": "7.1"})
+        w = get(f"{BASE}/_apis/wit/workitems/{wid}", {"$expand": "all", "api-version": "7.1"})
         f = w["fields"]
         items.append({
             "id": wid,

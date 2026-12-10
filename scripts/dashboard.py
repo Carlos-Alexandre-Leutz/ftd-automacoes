@@ -52,6 +52,30 @@ def running_reviews():
         return None  # Docker indisponível
 
 
+def group_by_pr(events, running):
+    """Um grupo por PR (na ordem em que apareceram); eventos sem PR só entram se forem erro."""
+    groups, order = {}, []
+    for e in events:
+        if not e.get("pr") or e["pr"] in ("0", "base", "99"):
+            continue
+        g = groups.setdefault(e["pr"], {"pr": e["pr"], "steps": []})
+        g["steps"].append({"ts": e["ts"], "kind": e["kind"], "msg": e["msg"]})
+        if e["pr"] not in order:
+            order.append(e["pr"])
+    out = []
+    for pr in reversed(order):
+        g = groups[pr]
+        last = g["steps"][-1]["kind"]
+        g["state"] = "rodando" if pr in running else {"verdict": "veredito", "error": "erro"}.get(last, "em andamento")
+        g["title"] = next((s["msg"] for s in g["steps"] if s["kind"] == "start"), f"PR {pr}")
+        vp = os.path.join(RUNS, f"pr-{pr}", "verdict.md")
+        g["verdict"] = open(vp, encoding="utf-8").read()[:8000] if os.path.exists(vp) else None
+        lp = os.path.join(RUNS, f"pr-{pr}", "backend.log")
+        g["testLog"] = open(lp, encoding="utf-8", errors="replace").read()[-3000:] if os.path.exists(lp) else None
+        out.append(g)
+    return out
+
+
 def status():
     age = heartbeat_age()
     docker = running_reviews()
@@ -65,16 +89,15 @@ def status():
     else:
         job = {"state": "ativo", "label": "Ativo", "detail": f"Último sinal há {int(age)} s."}
     errors = [e for e in todays if e["kind"] == "error"]
+    running = [r["pr"] for r in (docker or [])]
+    prs = group_by_pr(todays, running)
     return {
         "now": time.strftime("%Y-%m-%d %H:%M:%S"),
         "job": job,
         "docker": "ok" if docker is not None else "indisponivel",
-        "running": docker or [],
-        "today": {"checks": sum(e["kind"] == "check" for e in todays),
-                  "reviews": sum(e["kind"] == "verdict" for e in todays),
-                  "errors": len(errors)},
-        "lastError": errors[-1] if errors else None,
-        "events": todays[-60:][::-1],
+        "today": {"prs": len(prs), "reviews": sum(g["state"] == "veredito" for g in prs), "errors": len(errors)},
+        "prs": prs,
+        "systemErrors": [e for e in errors if not e.get("pr")][-5:],
     }
 
 

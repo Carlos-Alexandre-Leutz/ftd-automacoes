@@ -48,15 +48,18 @@ def main():
         commit = azdo.pr_detail(pr["id"])["source"]
         if seen.get(str(pr["id"])) != commit:
             novos.append((pr, commit))
-    events.emit("check", None, f"{len(prs)} PR(s) pendente(s), {len(novos)} para revisar")
     for pr, commit in novos:
         pid = str(pr["id"])
         events.heartbeat()
+        events.emit("start", pid, f"PR novo: {pr['title']} (de {pr['author']}, branch {pr['branch']} → {pr['target']})")
         sel = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "select-tests.py"), pid],
                                         capture_output=True, text=True).stdout or "{}")
         out = os.path.join(RUNS, f"pr-{pid}")
         os.makedirs(out, exist_ok=True)
         json.dump(sel, open(os.path.join(out, "selection.json"), "w", encoding="utf-8"), ensure_ascii=False)
+        events.emit("tests", pid, {"related": f"Testes do bloco: {len(sel.get('classes', []))} classe(s) ({', '.join(sel.get('classes', [])[:6])})",
+                                   "full": "Código compartilhado: rodando a suíte inteira",
+                                   "none": "Nenhum teste cobre os arquivos alterados: testes não rodados"}.get(sel.get("mode"), "Seleção de testes indisponível"))
         env = dict(os.environ)
         if sel.get("mode") == "related":
             env["TEST_FILTER"] = "|".join(sel["classes"])

@@ -22,13 +22,23 @@
   .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px }
   .num { font-size:28px; font-weight:600 } .lbl { color:var(--muted); font-size:13px }
   h2 { font-size:15px; margin:0 0 10px }
-  .row { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); align-items:baseline }
-  .row:first-of-type { border-top:0 }
-  .time { color:var(--muted); font-variant-numeric:tabular-nums; width:60px; flex:none }
+  details { border-top:1px solid var(--line) } details:first-of-type { border-top:0 }
+  summary { cursor:pointer; padding:10px 0; display:flex; gap:10px; align-items:baseline; list-style:none }
+  summary::-webkit-details-marker { display:none }
+  summary::before { content:"▸"; color:var(--muted); flex:none } details[open] > summary::before { content:"▾" }
   .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); flex:none }
-  .tag.error { color:var(--bad); border-color:var(--bad) } .tag.verdict { color:var(--ok); border-color:var(--ok) }
-  .tag.tests, .tag.start { color:var(--warn); border-color:var(--warn) }
+  .tag.erro { color:var(--bad); border-color:var(--bad) } .tag.veredito { color:var(--ok); border-color:var(--ok) }
+  .tag.rodando, .tag.andamento { color:var(--warn); border-color:var(--warn) }
+  .ttl { overflow-wrap:anywhere; flex:1 }
+  .body { padding:0 0 12px 18px }
+  .row { display:flex; gap:10px; padding:4px 0; align-items:baseline }
+  .time { color:var(--muted); font-variant-numeric:tabular-nums; width:48px; flex:none }
   .msg { overflow-wrap:anywhere }
+  .row .k { color:var(--muted); font-size:12px; width:70px; flex:none }
+  .row.error .msg { color:var(--bad) }
+  pre { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0 0;
+        white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.45 ui-monospace,monospace; max-height:420px; overflow:auto }
+  .sec { font-size:13px; color:var(--muted); margin-top:10px }
   .alert { border-color:var(--bad); color:var(--bad) }
   @media (max-width:520px) { .grid { grid-template-columns:1fr } }
 </style>
@@ -42,20 +52,33 @@
     <div><div class="big" id="jobLabel">…</div><div class="muted" id="jobDetail"></div></div></div></div>
 
   <div class="card alert" id="dockerWarn" hidden>Docker indisponível: os reviews não conseguem rodar.</div>
+  <div class="card alert" id="sysErr" hidden></div>
 
-  <div class="card"><h2>Rodando agora</h2><div id="running" class="muted">Nada rodando.</div></div>
-
-  <div class="card"><h2>Hoje</h2><div class="grid">
-    <div><div class="num" id="nChecks">0</div><div class="lbl">verificações</div></div>
-    <div><div class="num" id="nReviews">0</div><div class="lbl">reviews feitos</div></div>
+  <div class="card"><div class="grid">
+    <div><div class="num" id="nPrs">0</div><div class="lbl">PRs vistos hoje</div></div>
+    <div><div class="num" id="nReviews">0</div><div class="lbl">vereditos prontos</div></div>
     <div><div class="num" id="nErrors">0</div><div class="lbl">erros</div></div></div></div>
 
-  <div class="card"><h2>Atividade de hoje</h2><div id="events" class="muted">Nenhuma atividade ainda.</div></div>
+  <div class="card"><h2>PRs de hoje</h2><div id="prs" class="muted">Nenhum PR novo hoje.</div></div>
 </main>
 <script>
-const KIND = {check:"verificou", start:"iniciou", tests:"testes", verdict:"veredito", error:"erro", done:"concluído"};
+const KIND = {start:"iniciou", tests:"testes", verdict:"veredito", error:"erro", done:"concluído"};
+const STATE = {rodando:"rodando", veredito:"veredito pronto", erro:"erro", "em andamento":"em andamento"};
 const $ = id => document.getElementById(id);
+const open = new Set();                     // PRs abertos continuam abertos após cada atualização
 function esc(s){ return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+const cls = s => s.replace(" ", "");
+function renderPr(g) {
+  const steps = g.steps.map(s => `<div class="row ${esc(s.kind)}"><span class="time">${esc(s.ts.slice(11,16))}</span>
+    <span class="k">${esc(KIND[s.kind] || s.kind)}</span><span class="msg">${esc(s.msg)}</span></div>`).join("");
+  return `<details data-pr="${esc(g.pr)}" ${open.has(g.pr) ? "open" : ""}>
+    <summary><span class="tag ${cls(esc(g.state))}">${esc(STATE[g.state] || g.state)}</span>
+      <span class="ttl"><b>PR ${esc(g.pr)}</b> · ${esc(g.title.replace(/^PR novo: /, ""))}</span>
+      <span class="muted">${esc(g.steps[0].ts.slice(11,16))}</span></summary>
+    <div class="body">${steps}
+      ${g.verdict ? `<div class="sec">Veredito</div><pre>${esc(g.verdict)}</pre>` : ""}
+      ${g.testLog ? `<div class="sec">Saída dos testes (final)</div><pre>${esc(g.testLog)}</pre>` : ""}</div></details>`;
+}
 async function refresh() {
   try {
     const s = await (await fetch("/api/status")).json();
@@ -64,17 +87,12 @@ async function refresh() {
     $("jobLabel").textContent = s.job.label;
     $("jobDetail").textContent = s.job.detail;
     $("dockerWarn").hidden = s.docker === "ok";
-    $("running").innerHTML = s.running.length
-      ? s.running.map(r => `<div class="row"><span class="tag start">PR ${esc(r.pr)}</span><span>${esc(r.status)}</span></div>`).join("")
-      : "Nada rodando.";
-    $("nChecks").textContent = s.today.checks;
-    $("nReviews").textContent = s.today.reviews;
-    $("nErrors").textContent = s.today.errors;
-    $("events").innerHTML = s.events.length
-      ? s.events.map(e => `<div class="row"><span class="time">${esc(e.ts.slice(11,16))}</span>
-          <span class="tag ${esc(e.kind)}">${esc(KIND[e.kind] || e.kind)}</span>
-          <span class="msg">${e.pr ? "PR " + esc(e.pr) + " · " : ""}${esc(e.msg)}</span></div>`).join("")
-      : "Nenhuma atividade ainda.";
+    $("sysErr").hidden = !s.systemErrors.length;
+    $("sysErr").innerHTML = s.systemErrors.map(e => esc(e.ts.slice(11,16) + " · " + e.msg)).join("<br>");
+    $("nPrs").textContent = s.today.prs; $("nReviews").textContent = s.today.reviews; $("nErrors").textContent = s.today.errors;
+    $("prs").innerHTML = s.prs.length ? s.prs.map(renderPr).join("") : "Nenhum PR novo hoje.";
+    document.querySelectorAll("#prs details").forEach(d => d.addEventListener("toggle", () =>
+      d.open ? open.add(d.dataset.pr) : open.delete(d.dataset.pr)));
   } catch (err) {
     $("now").textContent = "Painel sem conexão com o servidor local.";
   }

@@ -11,6 +11,7 @@ cmd="${1:-}"; shift || true
 case "$cmd" in
   up)
     BRANCH="$1"
+    "$(dirname "$0")/make-test-env.sh" >/dev/null
     "$0" down >/dev/null 2>&1 || true
     git -C "$MIRROR" fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
     git -C "$MIRROR" worktree add --detach "$WORK" "origin/$BRANCH"
@@ -23,15 +24,14 @@ case "$cmd" in
     until docker exec -e MYSQL_PWD="$BASE_DB_PASSWORD" "$DBC" mysql -uroot -e "SELECT 1" >/dev/null 2>&1; do sleep 2; done
     docker run -d --name "$PHPC" --network "$NET" -u 0 -v "$WORK":/var/www \
       -v vulcano-review-composer:/root/.composer/cache -v vulcano-review-npm:/root/.npm -w /var/www \
-      -e XDEBUG_MODE=off -e APP_ENV=testing -e DB_HOST="$DBC" -e DB_PORT=3306 -e DB_DATABASE="$SNAPSHOT_SOURCE_DB" \
+      -e XDEBUG_MODE=off -e APP_ENV=testing -v "$HOME/.config/ftd-automacoes/vulcano-test.env":/var/www/.env:ro -e DB_HOST_TEST="$DBC" -e DB_DATABASE_TEST="$SNAPSHOT_SOURCE_DB" -e DB_PASSWORD_TEST="$BASE_DB_PASSWORD" -e DB_HOST="$DBC" -e DB_PORT=3306 -e DB_DATABASE="$SNAPSHOT_SOURCE_DB" \
       -e DB_USERNAME=root -e DB_PASSWORD="$BASE_DB_PASSWORD" "$IMAGE" sleep infinity >/dev/null
     docker exec "$PHPC" bash -c '
-      [ -f .env ] || cp .env.example .env
-      composer install --prefer-dist --no-progress --no-interaction -q
+        composer install --prefer-dist --no-progress --no-interaction -q
       (cd plugins && npm i --legacy-peer-deps --no-audit --no-fund -s && npm run build) >/dev/null 2>&1
       (cd controle-de-projetos && npm i --no-audit --no-fund -s && npm run build) >/dev/null 2>&1
       npm i --no-audit --no-fund -s && npm run prod >/dev/null 2>&1
-      php -d memory_limit=-1 artisan key:generate --force >/dev/null'
+      true'
     echo "pronto: $0 exec <comando>" ;;
   exec) docker exec -w /var/www "$PHPC" bash -c "$*" ;;
   down)

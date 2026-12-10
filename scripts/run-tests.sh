@@ -30,6 +30,7 @@ clean() {
 clean
 trap 'ev error "$PR" "Review interrompido por erro (veja runs/pr-$PR/backend.log)"; clean' ERR
 trap clean EXIT
+"$HERE/make-test-env.sh" >/dev/null
 ev start "$PR" "Iniciando review da branch $BRANCH"
 
 git -C "$MIRROR" fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
@@ -53,18 +54,17 @@ docker volume create vulcano-review-npm >/dev/null
 ev tests "$PR" "Rodando migrations e testes na cópia do banco"
 docker run --rm --name "vulcano-review-$PR" --network "$NET" -u 0 \
   -v "$WORK":/var/www -v vulcano-review-composer:/root/.composer/cache -v vulcano-review-npm:/root/.npm -w /var/www \
-  -e XDEBUG_MODE=off -e APP_ENV=testing \
+  -e XDEBUG_MODE=off -e APP_ENV=testing -v "$HOME/.config/ftd-automacoes/vulcano-test.env":/var/www/.env:ro \
+  -e DB_HOST_TEST="$DBC" -e DB_DATABASE_TEST="$SNAPSHOT_SOURCE_DB" -e DB_PASSWORD_TEST="$BASE_DB_PASSWORD" \
   -e DB_HOST="$DBC" -e DB_PORT=3306 -e DB_DATABASE="$SNAPSHOT_SOURCE_DB" \
   -e DB_USERNAME=root -e DB_PASSWORD="$BASE_DB_PASSWORD" -e DB_DATABASE_NAME="$SNAPSHOT_SOURCE_DB" \
   "$IMAGE" bash -c '
     set -e
-    [ -f .env ] || cp .env.example .env
     composer install --prefer-dist --no-progress --no-interaction -q
     # os testes de backend leem public/mix-manifest.json, então os assets precisam estar construídos (igual ao run_tests.sh)
     (cd plugins && npm i --legacy-peer-deps --no-audit --no-fund -s && npm run build)
     (cd controle-de-projetos && npm i --no-audit --no-fund -s && npm run build)
     npm i --no-audit --no-fund -s && npm run prod
-    php -d memory_limit=-1 artisan key:generate --force >/dev/null
     echo "== migrations do PR aplicadas na cópia =="
     php -d memory_limit=-1 artisan migrate --force
     # o phpunit.xml do projeto fixa DB_DATABASE=vulcano_test; na cópia o banco se chama como o de origem

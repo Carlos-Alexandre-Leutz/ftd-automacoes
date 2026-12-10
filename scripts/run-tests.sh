@@ -1,44 +1,61 @@
 #!/usr/bin/env bash
 # Uso: scripts/run-tests.sh <pr-id> <branch-do-pr> [--filter=Classe]
-# Roda os testes de backend de uma branch num container descartável.
-# Usa o banco de testes configurado em ~/.config/ftd-automacoes/.env (TEST_DB_*), SEM migrate:refresh nem seed:
-# o banco já tem os dados que os testes precisam e esses comandos apagariam tudo.
-# Não toca nos seus clones de trabalho nem no seu banco de desenvolvimento.
+# Roda os testes de backend de uma branch num container descartável, com uma CÓPIA do banco
+# (volume ftd-db-base, criado por snapshot-db.sh). O banco original nunca é tocado e a cópia é apagada no fim.
 set -euo pipefail
 PR="$1"; BRANCH="$2"; shift 2
+HERE="$(cd "$(dirname "$0")" && pwd)"
 CONF="$HOME/.config/ftd-automacoes/.env"
 set -a; . "$CONF"; set +a
-: "${TEST_DB_HOST:?configure TEST_DB_* em $CONF}"
+: "${BASE_DB_PASSWORD:?}"; : "${SNAPSHOT_SOURCE_DB:?}"
 MIRROR="${REVIEW_MIRROR:-$HOME/reviews/vulcano.git}"
 WORK="$HOME/reviews/work/vulcano-pr-$PR"
-OUT="$(dirname "$0")/../runs/pr-$PR"; mkdir -p "$OUT"
+OUT="$HERE/../runs/pr-$PR"; mkdir -p "$OUT"
+NET=ftd-review-net; DBC="ftd-db-pr-$PR"; DBV="ftd-db-pr-$PR"; MYSQL_IMG=mysql:8.0
+ev() { python3 -I "$HERE/events.py" emit "$@" || true; }
 
-# Um review por vez: todos usam o mesmo banco de testes.
+docker volume inspect ftd-db-base >/dev/null 2>&1 || { echo "volume ftd-db-base não existe: rode scripts/snapshot-db.sh"; exit 4; }
+
+# Um review por vez.
 exec 9>/tmp/ftd-review.lock
 flock 9
 
 # O container roda como root, então os arquivos gerados (vendor etc.) são do root: limpa de dentro de um container.
 clean() {
+  docker rm -f "$DBC" >/dev/null 2>&1 || true
+  docker volume rm "$DBV" >/dev/null 2>&1 || true
   [ -d "$WORK" ] && docker run --rm -v "$(dirname "$WORK")":/w alpine rm -rf "/w/$(basename "$WORK")"
   git -C "$MIRROR" worktree prune
 }
 clean
+trap 'ev error "$PR" "Review interrompido por erro (veja runs/pr-$PR/backend.log)"; clean' ERR
+trap clean EXIT
+ev start "$PR" "Iniciando review da branch $BRANCH"
+
 git -C "$MIRROR" fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
 git -C "$MIRROR" worktree add --detach "$WORK" "origin/$BRANCH"
-trap clean EXIT
 
 # A imagem vem do próprio Dockerfile-dev do PR; só reconstrói se ele mudar.
 HASH="$(sha256sum "$WORK/Dockerfile-dev" | cut -c1-12)"
 IMAGE="vulcano-review:$HASH"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -f "$WORK/Dockerfile-dev" -t "$IMAGE" "$WORK"
 
+# Cópia descartável do banco.
+docker network create "$NET" >/dev/null 2>&1 || true
+docker volume create "$DBV" >/dev/null
+docker run --rm -v ftd-db-base:/from:ro -v "$DBV":/to alpine sh -c 'cp -a /from/. /to/'
+docker run -d --name "$DBC" --network "$NET" -v "$DBV":/var/lib/mysql "$MYSQL_IMG" \
+  --skip-log-bin --innodb-doublewrite=0 --innodb-flush-log-at-trx-commit=0 >/dev/null
+until docker exec -e MYSQL_PWD="$BASE_DB_PASSWORD" "$DBC" mysql -uroot -e "SELECT 1" >/dev/null 2>&1; do sleep 2; done
+
 docker volume create vulcano-review-composer >/dev/null
 docker volume create vulcano-review-npm >/dev/null
-docker run --rm --name "vulcano-review-$PR" -u 0 \
+ev tests "$PR" "Rodando migrations e testes na cópia do banco"
+docker run --rm --name "vulcano-review-$PR" --network "$NET" -u 0 \
   -v "$WORK":/var/www -v vulcano-review-composer:/root/.composer/cache -v vulcano-review-npm:/root/.npm -w /var/www \
   -e XDEBUG_MODE=off -e APP_ENV=testing \
-  -e DB_HOST="$TEST_DB_HOST" -e DB_PORT="${TEST_DB_PORT:-3306}" -e DB_DATABASE="$TEST_DB_DATABASE" \
-  -e DB_USERNAME="$TEST_DB_USERNAME" -e DB_PASSWORD="$TEST_DB_PASSWORD" \
+  -e DB_HOST="$DBC" -e DB_PORT=3306 -e DB_DATABASE="$SNAPSHOT_SOURCE_DB" \
+  -e DB_USERNAME=root -e DB_PASSWORD="$BASE_DB_PASSWORD" -e DB_DATABASE_NAME="$SNAPSHOT_SOURCE_DB" \
   "$IMAGE" bash -c '
     set -e
     [ -f .env ] || cp .env.example .env
@@ -48,11 +65,13 @@ docker run --rm --name "vulcano-review-$PR" -u 0 \
     (cd controle-de-projetos && npm i --no-audit --no-fund -s && npm run build)
     npm i --no-audit --no-fund -s && npm run prod
     php -d memory_limit=-1 artisan key:generate --force >/dev/null
-    # migrations pendentes alterariam o banco compartilhado: não aplica, e avisa para revisão manual
-    if php -d memory_limit=-1 artisan migrate:status 2>/dev/null | grep -qE "Pending|\| *No *\|"; then
-      echo "MIGRATIONS_PENDENTES: o PR tem migrations que o banco de testes ainda não tem; testes não executados."
-      exit 3
-    fi
-    php -d memory_limit=-1 vendor/bin/phpunit --configuration phpunit.xml --exclude-group ignore '"$*"'
-  ' 2>&1 | tee "$OUT/backend.log"
+    echo "== migrations do PR aplicadas na cópia =="
+    php -d memory_limit=-1 artisan migrate --force
+    # o phpunit.xml do projeto fixa DB_DATABASE=vulcano_test; na cópia o banco se chama como o de origem
+    sed "s#value=\"vulcano_test\"#value=\"$DB_DATABASE_NAME\"#" phpunit.xml > phpunit.review.xml
+    php -d memory_limit=-1 vendor/bin/phpunit --configuration phpunit.review.xml --exclude-group ignore '"$*"'
+  ' 2>&1 | tee "$OUT/backend.log" || true
+
+SUMMARY="$(grep -E '^(Tests:|OK \()' "$OUT/backend.log" | tail -1 || true)"
+ev done "$PR" "Testes: ${SUMMARY:-sem resumo (veja o log)}"
 echo "log: $OUT/backend.log"

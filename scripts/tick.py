@@ -45,7 +45,7 @@ def conclude(pid, commit, dry_run):
     link = azdo.pr_link(pid)
     if verdict["final"] != "aprovar":
         if not dry_run:
-            notify.send(f"PR {pid} precisa de revisão manual", verdict["curto"]["acao"][:140])
+            notify.pr_event(pid, "manual", f"PR {pid} precisa de revisão manual", verdict["curto"]["acao"][:140])
         events.emit("manual", pid, f"{verdict['curto']['acao']} | {link}")
         return
     if dry_run or not AUTO_APPROVE:
@@ -59,7 +59,7 @@ def conclude(pid, commit, dry_run):
     try:
         azdo.approve(pid)
         events.emit("approved", pid, f"Aprovado automaticamente | {link}")
-        notify.send(f"PR {pid} aprovado automaticamente", "Requisitos atendidos e testes passaram.")
+        notify.pr_event(pid, "aprovado", f"PR {pid} aprovado automaticamente", "Requisitos atendidos e testes passaram.")
     except Exception as e:  # noqa: BLE001
         events.emit("error", pid, f"Não consegui aprovar ({e}). O token precisa de Code (Read & write). Revisar manualmente | {link}")
 
@@ -68,7 +68,7 @@ def process(pr, commit, dry_run):
     pid = str(pr["id"])
     events.heartbeat()
     if not dry_run:
-        notify.send("Novo PR para revisar", f"PR {pid}: {limpo(pr['title'])[:120]}")
+        notify.pr_event(pid, "novo", "Novo PR para revisar", f"PR {pid}: {limpo(pr['title'])[:120]}")
     events.emit("start", pid, f"PR novo: {pr['title']} (de {pr['author']}, branch {pr['branch']} → {pr['target']}) | {azdo.pr_link(pid)}")
     sel = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "select-tests.py"), pid],
                                     capture_output=True, text=True).stdout or "{}")
@@ -103,6 +103,14 @@ def main():
     dry_run = "--dry-run" in sys.argv
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     os.makedirs(RUNS, exist_ok=True)
+    if not dry_run and not only:
+        try:  # lembrete roda antes do lock: não espera um review longo terminar
+            def ainda_pendente(pid):
+                status, vote, _ = azdo.my_vote(pid)
+                return status == "active" and vote == 0
+            notify.remind_due(ainda_pendente)
+        except Exception:  # noqa: BLE001
+            pass
     lock = open(os.path.join(RUNS, "tick.lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

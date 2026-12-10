@@ -17,6 +17,7 @@ import sys
 sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import events  # noqa: E402
+import notify  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
 RUNS = os.path.join(HERE, "..", "runs")
@@ -160,13 +161,16 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        m = re.fullmatch(r"/api/(approve|comment)/(\d+)", self.path)
+        m = re.fullmatch(r"/api/(approve|comment|read)/(\d+)", self.path)
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
         if not (m and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
             return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
         action, pr = m.group(1), m.group(2)
+        if action == "read":  # você abriu o PR no painel: cancela o lembrete
+            notify.mark_read(pr)
+            return self.send(200, b'{"ok":true}', "application/json")
         link = azdo.pr_link(pr)
         try:
             state, vote, _ = azdo.my_vote(pr)

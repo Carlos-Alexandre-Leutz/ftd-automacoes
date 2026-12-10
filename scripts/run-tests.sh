@@ -31,10 +31,10 @@ clean
 trap 'ev error "$PR" "Review interrompido por erro (veja runs/pr-$PR/backend.log)"; clean' ERR
 trap clean EXIT
 "$HERE/make-test-env.sh" >/dev/null
-ev start "$PR" "Iniciando review da branch $BRANCH"
 
 git -C "$MIRROR" fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
 git -C "$MIRROR" worktree add --detach "$WORK" "origin/$BRANCH"
+ev ok "$PR" "Branch baixada ($BRANCH)"
 
 # A imagem vem do próprio Dockerfile-dev do PR; só reconstrói se ele mudar.
 HASH="$(sha256sum "$WORK/Dockerfile-dev" | cut -c1-12)"
@@ -51,7 +51,8 @@ until docker exec -e MYSQL_PWD="$BASE_DB_PASSWORD" "$DBC" mysql -uroot -e "SELEC
 
 docker volume create vulcano-review-composer >/dev/null
 docker volume create vulcano-review-npm >/dev/null
-ev tests "$PR" "Rodando migrations e testes na cópia do banco"
+ev ok "$PR" "Container de teste ligado, banco copiado"
+ev step "$PR" "Preparando dependências e rodando os testes (alguns minutos)"
 docker run --rm --name "vulcano-review-$PR" --network "$NET" -u 0 \
   -v "$WORK":/var/www -v vulcano-review-composer:/root/.composer/cache -v vulcano-review-npm:/root/.npm -w /var/www \
   -e TEST_FILTER="${TEST_FILTER:-}" -e XDEBUG_MODE=off -e APP_ENV=testing -v "$HOME/.config/ftd-automacoes/vulcano-test.env":/var/www/.env:ro \
@@ -73,5 +74,4 @@ docker run --rm --name "vulcano-review-$PR" --network "$NET" -u 0 \
   ' 2>&1 | tee "$OUT/backend.log" || true
 
 SUMMARY="$(grep -E '^(Tests:|OK \()' "$OUT/backend.log" | tail -1 || true)"
-ev done "$PR" "Testes: ${SUMMARY:-sem resumo (veja o log)}"
 echo "log: $OUT/backend.log"

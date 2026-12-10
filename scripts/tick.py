@@ -38,8 +38,7 @@ def conclude(pid, commit, dry_run):
     verdict = json.load(open(os.path.join(RUNS, f"pr-{pid}", "verdict.json"), encoding="utf-8"))
     link = azdo.pr_link(pid)
     if verdict["final"] != "aprovar":
-        motivos = verdict["motivos"] or [verdict["modelo"]["resumo"][:200]]
-        events.emit("manual", pid, f"Precisa de revisão manual: {'; '.join(motivos)} | {link}")
+        events.emit("manual", pid, f"{verdict['curto']['acao']} | {link}")
         return
     if dry_run or not AUTO_APPROVE:
         events.emit("manual", pid, f"Veredito: aprovar (aprovação automática desligada neste teste) | {link}")
@@ -65,9 +64,9 @@ def process(pr, commit, dry_run):
     out = os.path.join(RUNS, f"pr-{pid}")
     os.makedirs(out, exist_ok=True)
     json.dump(sel, open(os.path.join(out, "selection.json"), "w", encoding="utf-8"), ensure_ascii=False)
-    events.emit("tests", pid, {"related": f"Testes do bloco: {len(sel.get('classes', []))} classe(s) ({', '.join(sel.get('classes', [])[:6])})",
-                               "full": "Código compartilhado: rodando a suíte inteira",
-                               "none": "Nenhum teste cobre os arquivos alterados: testes não rodados"}.get(sel.get("mode"), "Seleção de testes indisponível"))
+    if sel.get("mode") != "none":
+      events.emit("step", pid, {"related": f"Testes do bloco escolhidos: {len(sel.get('classes', []))} classe(s)",
+                              "full": "Código compartilhado: vai rodar a suíte inteira"}.get(sel.get("mode"), "Seleção de testes indisponível"))
     env = dict(os.environ)
     if sel.get("mode") == "related":
         env["TEST_FILTER"] = "|".join(sel["classes"])

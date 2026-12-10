@@ -64,6 +64,8 @@ REGRAS
 - descricao_pr_ok: a descrição do PR tem link da(s) tarefa(s) e explica a solução?
 - recomendacao: aprovar só se tudo atendido e sem problemas relevantes; alterar se algo não atende ou há problema;
   comentar se faltar informação para decidir.
+- Seja CURTO. requisito.texto: até 12 palavras. evidencia: até 20 palavras. problema.descricao: até 25 palavras.
+  resumo: até 25 palavras. Nada de parágrafos.
 - Responda em português do Brasil.
 
 <dados>
@@ -141,7 +143,8 @@ def test_summary(pr_id):
     if "SEM_TESTES_RELACIONADOS" in text:
         return {"ok": False, "semTestes": True, "linha": "nenhum teste cobre os arquivos alterados"}
     if re.search(r"^OK \(", text, re.M):
-        return {"ok": True, "linha": re.search(r"^OK \(.*", text, re.M).group(0)}
+        n = int(re.search(r"^OK \((\d+) test", text, re.M).group(1))
+        return {"ok": True, "total": n, "falhas": 0, "linha": re.search(r"^OK \(.*", text, re.M).group(0)}
     m = re.search(r"^Tests: .*", text, re.M)
     if not m:
         return {"ok": False, "linha": "testes não concluíram (veja o log)"}
@@ -152,7 +155,8 @@ def test_summary(pr_id):
         known = set()
     fails = set(re.findall(r"^\d+\) (.+?)\s*$", text, re.M))
     novas = sorted(fails - known)
-    return {"ok": not novas, "linha": f"{m.group(0)} | novas falhas: {len(novas)}, já conhecidas: {len(fails & known)}",
+    tot = int(re.search(r"Tests: (\d+)", m.group(0)).group(1))
+    return {"ok": not novas, "total": tot, "falhas": len(fails), "novas": len(novas), "linha": f"{m.group(0)} | novas falhas: {len(novas)}, já conhecidas: {len(fails & known)}",
             "regressoes": novas[:20]}
 
 
@@ -198,6 +202,22 @@ def decide(model, detail, files, tests):
 ICON = {"atendido": "✅", "nao_atendido": "❌", "nao_verificavel": "⚠️"}
 
 
+def resumo_curto(model, final, motivos, tests):
+    """Versão curta para o painel: o que foi feito, o que faltou e o que fazer."""
+    feito = [q["texto"] for q in model["requisitos"] if q["status"] == "atendido"]
+    faltou = [f"{q['texto']} — {q['evidencia']}" if q["status"] == "nao_atendido" else f"{q['texto']} (não deu para confirmar)"
+              for q in model["requisitos"] if q["status"] != "atendido"]
+    graves = [f"{p['arquivo']}: {p['descricao']}" for p in model["problemas"] if p["severidade"] in ("alta", "media")]
+    if final == "aprovar":
+        acao = "Aprovar: requisitos atendidos e testes passaram."
+    elif final == "alterar":
+        causas = (faltou[:1] + graves[:1] + [m for m in motivos if "teste" in m][:1]) or motivos[:1]
+        acao = "Pedir alteração: " + "; ".join(causas)
+    else:
+        acao = "Revisar manualmente: " + "; ".join(motivos[:2] or ["faltou informação para decidir"])
+    return {"feito": feito, "faltou": faltou, "graves": graves, "acao": acao}
+
+
 def markdown(detail, model, final, sem_testes, motivos, tests):
     titulo = {"aprovar": "APROVAR", "alterar": "PEDIR ALTERAÇÃO", "comentar": "SÓ COMENTAR"}[final]
     L = [f"# PR {detail['id']}: {titulo}", "", detail["title"], "", f"**Resumo:** {model['resumo']}", ""]
@@ -221,7 +241,7 @@ def main():
         sys.exit(__doc__)
     pr_id = sys.argv[1]
     no_tests = "--no-tests" in sys.argv
-    events.emit("start", pr_id, "Montando veredito")
+    events.emit("step", pr_id, "Lendo a tarefa e analisando o código")
     try:
         detail = azdo.pr_detail(pr_id)
         files, diff = get_diff(detail)
@@ -242,11 +262,27 @@ def main():
         final, sem_testes, motivos = decide(model, detail, files, tests)
         out = os.path.join(HERE, "..", "runs", f"pr-{pr_id}")
         os.makedirs(out, exist_ok=True)
-        json.dump({"final": final, "semTestes": sem_testes, "motivos": motivos, "modelo": model, "testes": tests},
+        curto = resumo_curto(model, final, motivos, tests)
+        reqs = model["requisitos"]
+        ok_n = sum(q["status"] == "atendido" for q in reqs)
+        itens = ", ".join(f"{w['type']} {w['id']}" for w in detail["workItems"])
+        events.emit("ok" if detail["workItems"] else "fail", pr_id,
+                    f"Tarefa lida: {itens} · {len(reqs)} requisito(s)" if detail["workItems"] else "PR sem tarefa vinculada")
+        events.emit("ok" if reqs and ok_n == len(reqs) else "fail", pr_id, f"Requisitos: {ok_n} de {len(reqs)} atendidos")
+        if tests is None:
+            events.emit("step", pr_id, "Testes não executados")
+        elif tests.get("semTestes"):
+            events.emit("fail", pr_id, "Nenhum teste cobre a área alterada")
+        elif tests["ok"]:
+            events.emit("ok", pr_id, f"Testes: {tests.get('total', '?')} rodaram, nenhuma falha nova")
+        else:
+            events.emit("fail", pr_id, f"Testes quebraram: {tests.get('novas', '?')} falha(s) nova(s)")
+        json.dump({"final": final, "semTestes": sem_testes, "motivos": motivos, "modelo": model, "testes": tests, "curto": curto},
                   open(os.path.join(out, "verdict.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         md = markdown(detail, model, final, sem_testes, motivos, tests)
         open(os.path.join(out, "verdict.md"), "w", encoding="utf-8").write(md)
-        events.emit("verdict", pr_id, f"{final.upper()}: {model['resumo'][:140]}")
+        events.emit("verdict", pr_id, {"aprovar": "Veredito: aprovar", "alterar": "Veredito: pedir alteração",
+                                       "comentar": "Veredito: revisão manual"}[final])
         print(md)
     except Exception as e:  # noqa: BLE001
         events.emit("error", pr_id, f"Falha ao montar o veredito: {e}")

@@ -60,6 +60,24 @@ def running_reviews():
         return None  # Docker indisponível
 
 
+_live = {}
+
+
+def pr_live(pr):
+    """Estado real do PR no Azure (aberto/mesclado/abandonado e o seu voto), com cache de 60 s."""
+    c = _live.get(pr)
+    if c and time.time() - c["at"] < 60:
+        return c
+    try:
+        status, vote, _ = azdo.my_vote(pr)
+        c = {"status": status, "vote": vote, "at": time.time()}
+    except Exception:  # noqa: BLE001
+        c = c or {"status": None, "vote": 0, "at": 0}
+        c["at"] = time.time() - 50  # tenta de novo em ~10 s
+    _live[pr] = c
+    return c
+
+
 def group_by_pr(events, running):
     """Um grupo por PR (na ordem em que apareceram); eventos sem PR só entram se forem erro."""
     groups, order = {}, []
@@ -75,11 +93,28 @@ def group_by_pr(events, running):
         g = groups[pr]
         last = g["steps"][-1]["kind"]
         g["state"] = "rodando" if pr in running else {"approved": "aprovado", "manual": "revisão manual", "verdict": "veredito", "error": "erro"}.get(last, "em andamento")
+        live = pr_live(pr)
+        if pr not in running:
+            if live["status"] == "completed":
+                g["state"] = "mesclado"
+            elif live["status"] == "abandoned":
+                g["state"] = "abandonado"
+            elif live["status"] == "active" and live["vote"] >= 10:
+                g["state"] = "aprovado"
         g["link"] = next((m.group(1) for s in g["steps"] for m in [re.search(r"\| (https://\S+)$", s["msg"])] if m), None)
-        g["why"] = next((re.sub(r"\s*\| https://\S+$", "", s["msg"]) for s in reversed(g["steps"]) if s["kind"] in ("manual", "error")), None) if g["state"] in ("revisão manual", "erro") else None
+        why = next((re.sub(r"\s*\| https://\S+$", "", s["msg"]) for s in reversed(g["steps"]) if s["kind"] in ("manual", "error")), None)
+        g["acao"] = {"rodando": "Aguarde: o review está rodando.",
+                     "mesclado": "Nada a fazer: PR já aprovado e mesclado.",
+                     "abandonado": "Nada a fazer: PR abandonado.",
+                     "aprovado": "Nada a fazer: PR aprovado."}.get(g["state"]) or why or (g["curto"] or {}).get("acao") or "Aguarde a conclusão."
         g["title"] = next((s["msg"] for s in g["steps"] if s["kind"] == "start"), f"PR {pr}")
         vp = os.path.join(RUNS, f"pr-{pr}", "verdict.md")
         g["verdict"] = open(vp, encoding="utf-8").read()[:8000] if os.path.exists(vp) else None
+        jp = os.path.join(RUNS, f"pr-{pr}", "verdict.json")
+        try:
+            g["curto"] = json.load(open(jp, encoding="utf-8")).get("curto")
+        except (OSError, ValueError):
+            g["curto"] = None
         lp = os.path.join(RUNS, f"pr-{pr}", "backend.log")
         g["testLog"] = open(lp, encoding="utf-8", errors="replace").read()[-3000:] if os.path.exists(lp) else None
         out.append(g)

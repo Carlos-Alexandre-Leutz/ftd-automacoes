@@ -85,7 +85,7 @@ def group_by_pr(events, running):
         if not e.get("pr") or e["pr"] in ("0", "base", "99"):
             continue
         g = groups.setdefault(e["pr"], {"pr": e["pr"], "steps": []})
-        g["steps"].append({"ts": e["ts"], "kind": e["kind"], "msg": e["msg"]})
+        g["steps"].append({"ts": e["ts"], "kind": e["kind"], "msg": e["msg"], "detail": e.get("detail")})
         if e["pr"] not in order:
             order.append(e["pr"])
     out = []

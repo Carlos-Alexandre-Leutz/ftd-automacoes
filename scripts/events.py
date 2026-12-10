@@ -27,10 +27,10 @@ def heartbeat():
         json.dump({"ts": now(), "epoch": time.time()}, f)
 
 
-def emit(kind, pr=None, msg=""):
+def emit(kind, pr=None, msg="", detail=None):
     os.makedirs(RUNS, exist_ok=True)
     with open(EVENTS, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"ts": now(), "kind": kind, "pr": pr, "msg": msg}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"ts": now(), "kind": kind, "pr": pr, "msg": msg, **({"detail": detail} if detail else {})}, ensure_ascii=False) + "\n")
 
 
 if __name__ == "__main__":

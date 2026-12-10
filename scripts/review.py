@@ -28,7 +28,7 @@ SENSITIVE = ["database/migrations/*", "app/Http/Middleware/*", "config/auth.php"
 
 SCHEMA = {
     "type": "object",
-    "required": ["requisitos", "problemas", "descricao_pr_ok", "resumo", "recomendacao"],
+    "required": ["requisitos", "problemas", "descricao_pr_ok", "resumo", "explicacao", "recomendacao"],
     "properties": {
         "requisitos": {"type": "array", "items": {
             "type": "object", "required": ["texto", "status", "evidencia"],
@@ -41,6 +41,7 @@ SCHEMA = {
                            "severidade": {"enum": ["alta", "media", "baixa"]}}}},
         "descricao_pr_ok": {"type": "boolean"},
         "resumo": {"type": "string"},
+        "explicacao": {"type": "array", "items": {"type": "string"}},
         "recomendacao": {"enum": ["aprovar", "alterar", "comentar"]},
     },
 }
@@ -64,6 +65,8 @@ REGRAS
 - descricao_pr_ok: a descrição do PR tem link da(s) tarefa(s) e explica a solução?
 - recomendacao: aprovar só se tudo atendido e sem problemas relevantes; alterar se algo não atende ou há problema;
   comentar se faltar informação para decidir.
+- explicacao: 3 a 5 itens, cada um até 25 palavras, em linguagem simples, explicando o que o código do PR muda
+  (cite o arquivo/método) e por que isso resolve (ou não) o que a tarefa pede.
 - Seja CURTO. requisito.texto: até 12 palavras. evidencia: até 20 palavras. problema.descricao: até 25 palavras.
   resumo: até 25 palavras. Nada de parágrafos.
 - Responda em português do Brasil.
@@ -307,15 +310,24 @@ def main():
         reqs = model["requisitos"]
         ok_n = sum(q["status"] == "atendido" for q in reqs)
         itens = ", ".join(f"{w['type']} {w['id']}" for w in detail["workItems"])
+        limpo = lambda t: re.sub(r"\[TEC[^\]]*\]\s*", "", t or "")
+        pedido = [f"{w['type']} {w['id']}: {limpo(w['title'])}" for w in detail["workItems"]]
         events.emit("ok" if detail["workItems"] else "fail", pr_id,
-                    f"Tarefa lida: {itens} · {len(reqs)} requisito(s)" if detail["workItems"] else "PR sem tarefa vinculada")
-        events.emit("ok" if reqs and ok_n == len(reqs) else "fail", pr_id, f"Requisitos: {ok_n} de {len(reqs)} atendidos")
+                    f"Tarefa lida: {itens} · {len(reqs)} requisito(s)" if detail["workItems"] else "PR sem tarefa vinculada",
+                    detail=(pedido + ["Requisitos entendidos:"] + [f"• {q['texto']}" for q in reqs]) if detail["workItems"] else None)
+        if model.get("explicacao"):
+            events.emit("ok", pr_id, "Código analisado: o que o PR faz", detail=[f"• {x}" for x in model["explicacao"]])
+        events.emit("ok" if reqs and ok_n == len(reqs) else "fail", pr_id, f"Requisitos: {ok_n} de {len(reqs)} atendidos",
+                    detail=[f"{ICON[q['status']]} {q['texto']} — {q['evidencia']}" for q in reqs])
         if tests is None:
             events.emit("step", pr_id, "Testes não executados")
         elif tests.get("semTestes"):
             events.emit("fail", pr_id, "Nenhum teste cobre a área alterada")
         elif tests["ok"]:
-            events.emit("ok", pr_id, f"Testes: {tests.get('total', '?')} rodaram, nenhuma falha nova")
+            selp = os.path.join(HERE, "..", "runs", f"pr-{pr_id}", "selection.json")
+            classes = json.load(open(selp, encoding="utf-8")).get("classes", []) if os.path.exists(selp) else []
+            events.emit("ok", pr_id, f"Testes: {tests.get('total', '?')} rodaram, nenhuma falha nova",
+                        detail=([f"• {c}" for c in classes[:30]] or None))
         else:
             events.emit("fail", pr_id, f"Testes quebraram: {tests.get('novas', '?')} falha(s) nova(s)")
         json.dump({"final": final, "semTestes": sem_testes, "motivos": motivos, "modelo": model, "testes": tests, "curto": curto},

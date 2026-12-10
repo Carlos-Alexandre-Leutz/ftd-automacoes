@@ -33,6 +33,11 @@
   .li { display:flex; gap:8px; padding:2px 0 } .row .ic { width:16px; flex:none; text-align:center }
   .row.ok .ic, .row.approved .ic { color:var(--ok) } .row.fail .ic, .row.error .ic { color:var(--bad) }
   details.tech { border-top:0; margin-top:10px } details.tech > summary { color:var(--muted); font-size:13px; padding:4px 0 }
+  details.sd { border-top:0 } details.sd > summary { padding:0; display:flex; gap:10px; align-items:baseline }
+  details.sd > summary::before { content:none } details.sd > summary::after { content:"▸"; color:var(--muted); margin-left:4px }
+  details.sd[open] > summary::after { content:"▾" }
+  .det { margin:2px 0 8px 74px; padding:8px 10px; background:var(--bg); border:1px solid var(--line); border-radius:8px; font-size:14px }
+  .det div { padding:2px 0; overflow-wrap:anywhere }
   .why { color:var(--bad); margin:2px 0 8px; overflow-wrap:anywhere } a { color:inherit }
   .tag.rodando, .tag.andamento { color:var(--warn); border-color:var(--warn) }
   .ttl { overflow-wrap:anywhere; flex:1 }
@@ -76,15 +81,20 @@ const KIND = {start:"iniciou", tests:"testes", verdict:"veredito", error:"erro",
 const STATE = {rodando:"rodando", mesclado:"mesclado (já aprovado)", abandonado:"abandonado", aprovado:"aprovado", "revisão manual":"revisão manual", veredito:"veredito pronto", erro:"erro", "em andamento":"em andamento"};
 const $ = id => document.getElementById(id);
 let TOKEN = "", lastSig = "";
-const open = new Set();                     // PRs abertos continuam abertos após cada atualização
+const open = new Set(), openSteps = new Set();                     // PRs abertos continuam abertos após cada atualização
 function esc(s){ return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 const cls = s => s.replace(" ", "");
 const ICON = {ok:"✓", approved:"✓", fail:"✗", error:"✗", manual:"➜", verdict:"•", start:"•", step:"…"};
 const short = t => t.replace(/^PR novo: /, "").replace(/ \| https:\/\/\S+$/, "").replace(/\[TEC[^\]]*\]\s*/g, "").replace(/\s*\(de .*$/, "");
 function list(items, mark) { return items.length ? items.map(i => `<div class="li ${mark}"><span>${mark === "g" ? "✅" : mark === "r" ? "❌" : "⚠️"}</span><span>${esc(i)}</span></div>`).join("") : ""; }
 function renderPr(g) {
-  const steps = g.steps.filter(s => s.kind !== "manual" && s.kind !== "start").map(s => `<div class="row ${esc(s.kind)}"><span class="time">${esc(s.ts.slice(11,16))}</span>
-    <span class="ic">${ICON[s.kind] || "•"}</span><span class="msg">${esc(s.msg)}</span></div>`).join("");
+  const steps = g.steps.filter(s => s.kind !== "manual" && s.kind !== "start").map((s, i) => {
+    const row = `<span class="time">${esc(s.ts.slice(11,16))}</span><span class="ic">${ICON[s.kind] || "•"}</span><span class="msg">${esc(s.msg)}</span>`;
+    if (!s.detail) return `<div class="row ${esc(s.kind)}">${row}</div>`;
+    const key = g.pr + "-" + i;
+    return `<details class="sd" data-key="${esc(key)}" ${openSteps.has(key) ? "open" : ""}><summary class="row ${esc(s.kind)}">${row}</summary>
+      <div class="det">${s.detail.map(x => `<div>${esc(x)}</div>`).join("")}</div></details>`;
+  }).join("");
   const c = g.curto, active = ["revisão manual","erro","veredito","em andamento"].includes(g.state);
   const title = short(g.title);
   const todo = active && c ? c.acoes : [g.acao];
@@ -124,6 +134,8 @@ async function refresh() {
     $("prs").innerHTML = s.prs.length ? s.prs.map(renderPr).join("") : "Nenhum PR novo hoje.";
     document.querySelectorAll("button.approve").forEach(b => b.addEventListener("click", () => approve(b)));
     document.querySelectorAll("button.comment").forEach(b => b.addEventListener("click", () => comment(b)));
+    document.querySelectorAll("#prs details.sd").forEach(d => d.addEventListener("toggle", () =>
+      d.open ? openSteps.add(d.dataset.key) : openSteps.delete(d.dataset.key)));
     document.querySelectorAll("#prs details[data-pr]").forEach(d => d.addEventListener("toggle", () =>
       d.open ? open.add(d.dataset.pr) : open.delete(d.dataset.pr)));
   } catch (err) {

@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Cliente mínimo (somente leitura) do Azure DevOps para o review de PRs.
+
+Uso:
+  azdo.py prs                 lista PRs ativos em que você é revisor e ainda sem seu voto
+  azdo.py pr <id>             detalhes do PR + PBIs vinculados (título, descrição, critérios)
+
+Lê AZDO_PAT, AZDO_ORG, AZDO_PROJECT, AZDO_REPO de ~/.config/tens-automacao/.env.
+"""
+import base64
+import json
+import os
+import re
+import sys
+import urllib.parse
+import urllib.request
+
+CONF = os.path.expanduser("~/.config/tens-automacao/.env")
+
+
+def load_env():
+    env = {}
+    if os.path.exists(CONF):
+        for line in open(CONF, encoding="utf-8"):
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip().strip("'\"")
+    env.update({k: v for k, v in os.environ.items() if k.startswith("AZDO_")})
+    for k in ("AZDO_PAT", "AZDO_ORG", "AZDO_PROJECT", "AZDO_REPO"):
+        if not env.get(k):
+            sys.exit(f"faltando {k} em {CONF}")
+    return env
+
+
+ENV = load_env()
+BASE = f"https://dev.azure.com/{ENV['AZDO_ORG']}"
+AUTH = "Basic " + base64.b64encode(f":{ENV['AZDO_PAT']}".encode()).decode()
+
+
+def get(url, params=None):
+    if params:
+        url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"Authorization": AUTH})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def repo_url():
+    return f"{BASE}/{ENV['AZDO_PROJECT']}/_apis/git/repositories/{ENV['AZDO_REPO']}"
+
+
+def me():
+    return get(f"{BASE}/_apis/connectionData", {"api-version": "7.1-preview"})["authenticatedUser"]["id"]
+
+
+def strip_html(s):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s or "")).strip()
+
+
+def pending_prs():
+    uid = me()
+    data = get(f"{repo_url()}/pullrequests", {
+        "searchCriteria.status": "active",
+        "searchCriteria.reviewerId": uid,
+        "api-version": "7.1",
+    })
+    out = []
+    for pr in data["value"]:
+        mine = next((r for r in pr.get("reviewers", []) if r["id"] == uid), {})
+        if pr.get("isDraft") or mine.get("vote", 0) != 0:
+            continue  # rascunho ou já votei
+        out.append({
+            "id": pr["pullRequestId"],
+            "title": pr["title"],
+            "author": pr["createdBy"]["displayName"],
+            "authorIsMe": pr["createdBy"]["id"] == uid,
+            "branch": pr["sourceRefName"].removeprefix("refs/heads/"),
+            "target": pr["targetRefName"].removeprefix("refs/heads/"),
+        })
+    return out
+
+
+def pr_detail(pr_id):
+    pr = get(f"{repo_url()}/pullrequests/{pr_id}", {"api-version": "7.1"})
+    links = get(f"{repo_url()}/pullrequests/{pr_id}/workitems", {"api-version": "7.1"})["value"]
+    ids = {int(w["id"]) for w in links}
+    # também aceita links de PBI escritos na descrição (…/_workitems/edit/123)
+    ids |= {int(m) for m in re.findall(r"_workitems/edit/(\d+)", pr.get("description") or "")}
+    items = []
+    for wid in sorted(ids):
+        w = get(f"{BASE}/{ENV['AZDO_PROJECT']}/_apis/wit/workitems/{wid}", {"$expand": "all", "api-version": "7.1"})
+        f = w["fields"]
+        items.append({
+            "id": wid,
+            "type": f.get("System.WorkItemType"),
+            "title": f.get("System.Title"),
+            "state": f.get("System.State"),
+            "description": strip_html(f.get("System.Description")),
+            "acceptance": strip_html(f.get("Microsoft.VSTS.Common.AcceptanceCriteria")),
+            "repro": strip_html(f.get("Microsoft.VSTS.TCM.ReproSteps")),
+        })
+    return {
+        "id": pr["pullRequestId"],
+        "title": pr["title"],
+        "description": pr.get("description"),
+        "branch": pr["sourceRefName"].removeprefix("refs/heads/"),
+        "target": pr["targetRefName"].removeprefix("refs/heads/"),
+        "workItems": items,
+    }
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "prs":
+        print(json.dumps(pending_prs(), ensure_ascii=False, indent=2))
+    elif cmd == "pr" and len(sys.argv) > 2:
+        print(json.dumps(pr_detail(sys.argv[2]), ensure_ascii=False, indent=2))
+    else:
+        sys.exit(__doc__)

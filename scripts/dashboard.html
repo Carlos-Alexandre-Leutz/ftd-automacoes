@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FTD automações</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec;
+          --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d; --idle:#6a7385; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140;
+            --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66; --idle:#98a1b3; } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:20px; margin:0 0 4px } .sub { color:var(--muted); margin-bottom:20px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px }
+  .status { display:flex; align-items:center; gap:12px }
+  .dot { width:14px; height:14px; border-radius:50%; background:var(--idle); flex:none }
+  .ativo .dot { background:var(--ok) } .parado .dot, .nunca_iniciou .dot { background:var(--bad) }
+  .big { font-size:22px; font-weight:600 } .muted { color:var(--muted) }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px }
+  .num { font-size:28px; font-weight:600 } .lbl { color:var(--muted); font-size:13px }
+  h2 { font-size:15px; margin:0 0 10px }
+  .row { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); align-items:baseline }
+  .row:first-of-type { border-top:0 }
+  .time { color:var(--muted); font-variant-numeric:tabular-nums; width:60px; flex:none }
+  .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); flex:none }
+  .tag.error { color:var(--bad); border-color:var(--bad) } .tag.verdict { color:var(--ok); border-color:var(--ok) }
+  .tag.tests, .tag.start { color:var(--warn); border-color:var(--warn) }
+  .msg { overflow-wrap:anywhere }
+  .alert { border-color:var(--bad); color:var(--bad) }
+  @media (max-width:520px) { .grid { grid-template-columns:1fr } }
+</style>
+</head>
+<body>
+<main>
+  <h1>FTD automações</h1>
+  <div class="sub" id="now">carregando…</div>
+
+  <div class="card" id="job"><div class="status"><span class="dot"></span>
+    <div><div class="big" id="jobLabel">…</div><div class="muted" id="jobDetail"></div></div></div></div>
+
+  <div class="card alert" id="dockerWarn" hidden>Docker indisponível: os reviews não conseguem rodar.</div>
+
+  <div class="card"><h2>Rodando agora</h2><div id="running" class="muted">Nada rodando.</div></div>
+
+  <div class="card"><h2>Hoje</h2><div class="grid">
+    <div><div class="num" id="nChecks">0</div><div class="lbl">verificações</div></div>
+    <div><div class="num" id="nReviews">0</div><div class="lbl">reviews feitos</div></div>
+    <div><div class="num" id="nErrors">0</div><div class="lbl">erros</div></div></div></div>
+
+  <div class="card"><h2>Atividade de hoje</h2><div id="events" class="muted">Nenhuma atividade ainda.</div></div>
+</main>
+<script>
+const KIND = {check:"verificou", start:"iniciou", tests:"testes", verdict:"veredito", error:"erro", done:"concluído"};
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    $("now").textContent = "Atualizado às " + s.now.slice(11);
+    $("job").className = "card " + s.job.state;
+    $("jobLabel").textContent = s.job.label;
+    $("jobDetail").textContent = s.job.detail;
+    $("dockerWarn").hidden = s.docker === "ok";
+    $("running").innerHTML = s.running.length
+      ? s.running.map(r => `<div class="row"><span class="tag start">PR ${esc(r.pr)}</span><span>${esc(r.status)}</span></div>`).join("")
+      : "Nada rodando.";
+    $("nChecks").textContent = s.today.checks;
+    $("nReviews").textContent = s.today.reviews;
+    $("nErrors").textContent = s.today.errors;
+    $("events").innerHTML = s.events.length
+      ? s.events.map(e => `<div class="row"><span class="time">${esc(e.ts.slice(11,16))}</span>
+          <span class="tag ${esc(e.kind)}">${esc(KIND[e.kind] || e.kind)}</span>
+          <span class="msg">${e.pr ? "PR " + esc(e.pr) + " · " : ""}${esc(e.msg)}</span></div>`).join("")
+      : "Nenhuma atividade ainda.";
+  } catch (err) {
+    $("now").textContent = "Painel sem conexão com o servidor local.";
+  }
+}
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

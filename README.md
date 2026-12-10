@@ -1,4 +1,4 @@
-# tens automação
+# FTD automações
 
 Review automático de PRs do Vulcano (Azure DevOps).
 
@@ -7,4 +7,4 @@ Fase 2: correção automática de bugs atribuídos.
 
 - `scripts/setup-mirror.sh` clone bare dedicado (não usa seus clones de trabalho)
 - `scripts/run-tests.sh <pr> <branch>` testes em container descartável
-- Token do Azure: `~/.config/tens-automacao/.env` (fora do repo)
+- Token do Azure: `~/.config/ftd-automacoes/.env` (fora do repo)

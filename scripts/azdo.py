@@ -5,7 +5,7 @@ Uso:
   azdo.py prs                 lista PRs ativos em que você é revisor e ainda sem seu voto
   azdo.py pr <id>             detalhes do PR + PBIs vinculados (título, descrição, critérios)
 
-Lê AZDO_PAT, AZDO_ORG, AZDO_PROJECT, AZDO_REPO de ~/.config/tens-automacao/.env.
+Lê AZDO_PAT, AZDO_ORG, AZDO_PROJECT, AZDO_REPO de ~/.config/ftd-automacoes/.env.
 """
 import base64
 import json
@@ -15,7 +15,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-CONF = os.path.expanduser("~/.config/tens-automacao/.env")
+CONF = os.path.expanduser("~/.config/ftd-automacoes/.env")
 
 
 def load_env():

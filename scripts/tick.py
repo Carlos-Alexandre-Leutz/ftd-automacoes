@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Uma execução do job: o agendador (systemd timer) chama isto a cada poucos minutos.
+
+1. manda o sinal de vida ao painel
+2. lista PRs pendentes (você é revisor, não votou, não é seu, não é rascunho)
+3. para cada PR novo ou com commit novo: roda os testes e gera o veredito (modo sombra: nada é postado)
+
+Só uma execução por vez (flock). Estado em runs/seen.json.
+"""
+import fcntl
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import azdo  # noqa: E402
+import events  # noqa: E402
+
+RUNS = os.path.join(HERE, "..", "runs")
+SEEN = os.path.join(RUNS, "seen.json")
+
+
+def load_seen():
+    try:
+        return json.load(open(SEEN, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def main():
+    os.makedirs(RUNS, exist_ok=True)
+    lock = open(os.path.join(RUNS, "tick.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return  # outra execução ainda em andamento
+    events.heartbeat()
+    try:
+        prs = azdo.pending_prs()
+    except Exception as e:  # noqa: BLE001
+        events.emit("error", None, f"Não consegui consultar o Azure DevOps: {e}")
+        return
+    seen = load_seen()
+    novos = []
+    for pr in prs:
+        commit = azdo.pr_detail(pr["id"])["source"]
+        if seen.get(str(pr["id"])) != commit:
+            novos.append((pr, commit))
+    events.emit("check", None, f"{len(prs)} PR(s) pendente(s), {len(novos)} para revisar")
+    for pr, commit in novos:
+        pid = str(pr["id"])
+        events.heartbeat()
+        t = subprocess.run([os.path.join(HERE, "run-tests.sh"), pid, pr["branch"]], capture_output=True, text=True)
+        if t.returncode != 0:
+            events.emit("error", pid, f"Testes não rodaram (código {t.returncode}). Veja runs/pr-{pid}/backend.log")
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "review.py"), pid], capture_output=True, text=True)
+        if r.returncode == 0:
+            seen[pid] = commit  # só marca como visto se o veredito saiu
+            json.dump(seen, open(SEEN, "w", encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    main()

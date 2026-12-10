@@ -7,11 +7,18 @@ Escuta apenas em 127.0.0.1 (não fica visível na rede).
 import json
 import os
 import re
+import secrets
 import subprocess
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+import sys
+sys.path.insert(0, HERE)
+import azdo  # noqa: E402
+import events  # noqa: E402
+
+TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
 RUNS = os.path.join(HERE, "..", "runs")
 PAGE = os.path.join(HERE, "dashboard.html")
 PORT = int(os.environ.get("DASHBOARD_PORT", "8765"))
@@ -101,6 +108,7 @@ def status():
         "today": {"prs": len(prs), "approved": sum(g["state"] == "aprovado" for g in prs),
                   "manual": sum(g["state"] in ("revisão manual", "erro") for g in prs), "errors": len(errors)},
         "prs": prs,
+        "token": TOKEN,
         "systemErrors": [e for e in errors if not e.get("pr")][-5:],
     }
 
@@ -115,6 +123,30 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def do_POST(self):
+        m = re.fullmatch(r"/api/approve/(\d+)", self.path)
+        host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+        origin = self.headers.get("Origin")
+        origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
+        if not (m and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
+            return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
+        pr = m.group(1)
+        link = azdo.pr_link(pr)
+        try:
+            state, vote, _ = azdo.my_vote(pr)
+            if state != "active":
+                raise RuntimeError(f"o PR não está aberto (status: {state})")
+            if vote != 0:
+                raise RuntimeError("você já votou neste PR")
+            azdo.approve(pr)
+            events.emit("approved", pr, f"Aprovado manualmente pelo painel | {link}")
+            body = {"ok": True}
+        except Exception as e:  # noqa: BLE001
+            msg = "sem permissão: o token precisa de Code (Read & write)" if "403" in str(e) or "401" in str(e) else str(e)
+            events.emit("error", pr, f"Falha ao aprovar pelo painel: {msg} | {link}")
+            body = {"ok": False, "error": msg}
+        self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def do_GET(self):
         if self.path == "/api/status":

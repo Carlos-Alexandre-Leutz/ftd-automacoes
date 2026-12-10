@@ -55,8 +55,7 @@ REGRAS
 - Transforme o que a(s) tarefa(s) pediram em requisitos verificáveis (um por item). Para bugs, o requisito é
   o "resultado esperado" e que o problema descrito não ocorra mais. Considere tarefas filhas como parte do pedido.
 - Para cada requisito, diga se o diff o atende (atendido), claramente não atende (nao_atendido) ou se não dá para
-  confirmar só pelo código/diff (nao_verificavel, ex.: depende de teste manual na interface). Cite a evidência
-  (arquivo e trecho). Não presuma: se não vê, é nao_verificavel.
+  confirmar só pelo código/diff (nao_verificavel, ex.: depende de teste manual na interface). Em 'evidencia' diga O QUE FOI FEITO no código para atender o critério (arquivo/método) ou, se não atende, o que falta. Não presuma: se não vê, é nao_verificavel.
 - Você tem acesso SOMENTE LEITURA ao código do PR (ferramentas Read, Grep e Glob, na pasta atual). ANTES de
   apontar um problema, confirme lendo o código real: quem chama a função alterada, o que o retorno significa
   para os chamadores, testes existentes. Só reporte problema (severidade alta/media) que você CONFIRMOU no código.
@@ -318,7 +317,7 @@ def main():
         if model.get("explicacao"):
             events.emit("ok", pr_id, "Código analisado: o que o PR faz", detail=[f"• {x}" for x in model["explicacao"]])
         events.emit("ok" if reqs and ok_n == len(reqs) else "fail", pr_id, f"Requisitos: {ok_n} de {len(reqs)} atendidos",
-                    detail=[f"{ICON[q['status']]} {q['texto']} — {q['evidencia']}" for q in reqs])
+                    detail=[f"{ICON[q['status']]} Critério: {q['texto']}\nO que foi feito: {q['evidencia']}" for q in reqs])
         if tests is None:
             events.emit("step", pr_id, "Testes não executados")
         elif tests.get("semTestes"):

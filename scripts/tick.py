@@ -13,6 +13,7 @@ Só uma execução por vez (flock). Estado em runs/seen.json.
 import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -20,10 +21,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import events  # noqa: E402
+import notify  # noqa: E402
 
 RUNS = os.path.join(HERE, "..", "runs")
 SEEN = os.path.join(RUNS, "seen.json")
 AUTO_APPROVE = os.environ.get("AUTO_APPROVE", "1") == "1"
+
+
+def limpo(titulo):
+    return re.sub(r"\[TEC[^\]]*\]\s*", "", titulo)
 
 
 def load_seen():
@@ -38,6 +44,8 @@ def conclude(pid, commit, dry_run):
     verdict = json.load(open(os.path.join(RUNS, f"pr-{pid}", "verdict.json"), encoding="utf-8"))
     link = azdo.pr_link(pid)
     if verdict["final"] != "aprovar":
+        if not dry_run:
+            notify.send(f"PR {pid} precisa de revisão manual", verdict["curto"]["acao"][:140])
         events.emit("manual", pid, f"{verdict['curto']['acao']} | {link}")
         return
     if dry_run or not AUTO_APPROVE:
@@ -51,6 +59,7 @@ def conclude(pid, commit, dry_run):
     try:
         azdo.approve(pid)
         events.emit("approved", pid, f"Aprovado automaticamente | {link}")
+        notify.send(f"PR {pid} aprovado automaticamente", "Requisitos atendidos e testes passaram.")
     except Exception as e:  # noqa: BLE001
         events.emit("error", pid, f"Não consegui aprovar ({e}). O token precisa de Code (Read & write). Revisar manualmente | {link}")
 
@@ -58,6 +67,8 @@ def conclude(pid, commit, dry_run):
 def process(pr, commit, dry_run):
     pid = str(pr["id"])
     events.heartbeat()
+    if not dry_run:
+        notify.send("Novo PR para revisar", f"PR {pid}: {limpo(pr['title'])[:120]}")
     events.emit("start", pid, f"PR novo: {pr['title']} (de {pr['author']}, branch {pr['branch']} → {pr['target']}) | {azdo.pr_link(pid)}")
     sel = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "select-tests.py"), pid],
                                     capture_output=True, text=True).stdout or "{}")

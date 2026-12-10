@@ -8,6 +8,7 @@ Uso:
 Lê AZDO_PAT, AZDO_ORG, AZDO_PROJECT, AZDO_REPO de ~/.config/ftd-automacoes/.env.
 """
 import base64
+import html
 import json
 import os
 import re
@@ -55,7 +56,7 @@ def me():
 
 
 def strip_html(s):
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s or "")).strip()
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
 
 
 def pending_prs():
@@ -91,7 +92,17 @@ def pr_detail(pr_id):
     for wid in sorted(ids):
         w = get(f"{BASE}/_apis/wit/workitems/{wid}", {"$expand": "all", "api-version": "7.1"})
         f = w["fields"]
+        rel = {"parent": [], "children": [], "attachments": []}
+        for r in w.get("relations") or []:
+            tail = r["url"].rsplit("/", 1)[-1]
+            if r["rel"] == "System.LinkTypes.Hierarchy-Reverse":
+                rel["parent"].append(int(tail))
+            elif r["rel"] == "System.LinkTypes.Hierarchy-Forward":
+                rel["children"].append(int(tail))
+            elif r["rel"] == "AttachedFile":
+                rel["attachments"].append((r.get("attributes") or {}).get("name", tail))
         items.append({
+            "relations": rel,
             "id": wid,
             "type": f.get("System.WorkItemType"),
             "title": f.get("System.Title"),
@@ -100,7 +111,14 @@ def pr_detail(pr_id):
             "acceptance": strip_html(f.get("Microsoft.VSTS.Common.AcceptanceCriteria")),
             "repro": strip_html(f.get("Microsoft.VSTS.TCM.ReproSteps")),
         })
+    threads = get(f"{repo_url()}/pullrequests/{pr_id}/threads", {"api-version": "7.1"})["value"]
+    comments = [{"author": c["author"]["displayName"], "text": html.unescape(c["content"]),
+                 "file": (t.get("threadContext") or {}).get("filePath")}
+                for t in threads for c in t.get("comments", []) if c.get("commentType") != "system"]
     return {
+        "source": pr["lastMergeSourceCommit"]["commitId"],
+        "targetCommit": pr["lastMergeTargetCommit"]["commitId"],
+        "comments": comments,
         "id": pr["pullRequestId"],
         "title": pr["title"],
         "description": pr.get("description"),

@@ -68,8 +68,8 @@ def pending_prs():
     out = []
     for pr in data["value"]:
         mine = next((r for r in pr.get("reviewers", []) if r["id"] == uid), {})
-        if pr.get("isDraft") or mine.get("vote", 0) != 0:
-            continue  # rascunho ou já votei
+        if pr.get("isDraft") or mine.get("vote", 0) != 0 or pr["createdBy"]["id"] == uid:
+            continue  # rascunho, já votei ou é PR meu
         out.append({
             "id": pr["pullRequestId"],
             "title": pr["title"],

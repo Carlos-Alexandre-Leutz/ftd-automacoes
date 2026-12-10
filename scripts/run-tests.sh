@@ -21,16 +21,16 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -f "$WORK/Dockerfi
 docker volume create vulcano-review-composer >/dev/null
 docker run --rm --name "vulcano-review-$PR" -u 0 \
   -v "$WORK":/var/www -v vulcano-review-composer:/root/.composer/cache -w /var/www \
-  -e APP_ENV=testing -e DB_HOST=127.0.0.1 -e DB_PORT=3306 \
+  -e XDEBUG_MODE=off -e APP_ENV=testing -e DB_HOST=127.0.0.1 -e DB_PORT=3306 \
   -e DB_DATABASE=vulcano_test -e DB_USERNAME=vulcano -e DB_PASSWORD='#Vulcano123' \
   "$IMAGE" bash -c '
     set -e
     /etc/init.d/mariadb start >/dev/null
     [ -f .env ] || cp .env.example .env
     composer install --prefer-dist --no-progress --no-interaction -q
-    php artisan key:generate --force >/dev/null
-    php artisan migrate:refresh --force
-    php artisan db:seed --force
-    vendor/bin/phpunit --configuration phpunit.xml --exclude-group ignore '"$*"'
+    php -d memory_limit=-1 artisan key:generate --force >/dev/null
+    php -d memory_limit=-1 artisan migrate:refresh --force
+    php -d memory_limit=-1 artisan db:seed --force
+    php -d memory_limit=-1 vendor/bin/phpunit --configuration phpunit.xml --exclude-group ignore '"$*"'
   ' 2>&1 | tee "$OUT/backend.log"
 echo "log: $OUT/backend.log"

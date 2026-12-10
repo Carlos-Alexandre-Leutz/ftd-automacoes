@@ -27,7 +27,8 @@
   summary::-webkit-details-marker { display:none }
   summary::before { content:"▸"; color:var(--muted); flex:none } details[open] > summary::before { content:"▾" }
   .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); flex:none }
-  .tag.erro { color:var(--bad); border-color:var(--bad) } .tag.veredito { color:var(--ok); border-color:var(--ok) }
+  .tag.erro, .tag.revisãomanual { color:var(--bad); border-color:var(--bad) } .tag.veredito, .tag.aprovado { color:var(--ok); border-color:var(--ok) }
+  .why { color:var(--bad); margin:2px 0 8px; overflow-wrap:anywhere } a { color:inherit }
   .tag.rodando, .tag.andamento { color:var(--warn); border-color:var(--warn) }
   .ttl { overflow-wrap:anywhere; flex:1 }
   .body { padding:0 0 12px 18px }
@@ -56,14 +57,14 @@
 
   <div class="card"><div class="grid">
     <div><div class="num" id="nPrs">0</div><div class="lbl">PRs vistos hoje</div></div>
-    <div><div class="num" id="nReviews">0</div><div class="lbl">vereditos prontos</div></div>
-    <div><div class="num" id="nErrors">0</div><div class="lbl">erros</div></div></div></div>
+    <div><div class="num" id="nReviews">0</div><div class="lbl">aprovados</div></div>
+    <div><div class="num" id="nErrors">0</div><div class="lbl">precisam de revisão manual</div></div></div></div>
 
   <div class="card"><h2>PRs de hoje</h2><div id="prs" class="muted">Nenhum PR novo hoje.</div></div>
 </main>
 <script>
-const KIND = {start:"iniciou", tests:"testes", verdict:"veredito", error:"erro", done:"concluído"};
-const STATE = {rodando:"rodando", veredito:"veredito pronto", erro:"erro", "em andamento":"em andamento"};
+const KIND = {start:"iniciou", tests:"testes", verdict:"veredito", error:"erro", done:"concluído", manual:"manual", approved:"aprovado"};
+const STATE = {rodando:"rodando", aprovado:"aprovado", "revisão manual":"revisão manual", veredito:"veredito pronto", erro:"erro", "em andamento":"em andamento"};
 const $ = id => document.getElementById(id);
 const open = new Set();                     // PRs abertos continuam abertos após cada atualização
 function esc(s){ return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
@@ -73,9 +74,9 @@ function renderPr(g) {
     <span class="k">${esc(KIND[s.kind] || s.kind)}</span><span class="msg">${esc(s.msg)}</span></div>`).join("");
   return `<details data-pr="${esc(g.pr)}" ${open.has(g.pr) ? "open" : ""}>
     <summary><span class="tag ${cls(esc(g.state))}">${esc(STATE[g.state] || g.state)}</span>
-      <span class="ttl"><b>PR ${esc(g.pr)}</b> · ${esc(g.title.replace(/^PR novo: /, ""))}</span>
+      <span class="ttl"><b>PR ${esc(g.pr)}</b> · ${esc(g.title.replace(/^PR novo: /, "").replace(/ \| https:\/\/\S+$/, ""))}</span>
       <span class="muted">${esc(g.steps[0].ts.slice(11,16))}</span></summary>
-    <div class="body">${steps}
+    <div class="body">${g.link ? `<div><a href="${esc(g.link)}" target="_blank" rel="noopener">Abrir o PR no Azure DevOps ↗</a></div>` : ""}${g.why ? `<div class="why">${esc(g.why)}</div>` : ""}${steps}
       ${g.verdict ? `<div class="sec">Veredito</div><pre>${esc(g.verdict)}</pre>` : ""}
       ${g.testLog ? `<div class="sec">Saída dos testes (final)</div><pre>${esc(g.testLog)}</pre>` : ""}</div></details>`;
 }
@@ -89,7 +90,7 @@ async function refresh() {
     $("dockerWarn").hidden = s.docker === "ok";
     $("sysErr").hidden = !s.systemErrors.length;
     $("sysErr").innerHTML = s.systemErrors.map(e => esc(e.ts.slice(11,16) + " · " + e.msg)).join("<br>");
-    $("nPrs").textContent = s.today.prs; $("nReviews").textContent = s.today.reviews; $("nErrors").textContent = s.today.errors;
+    $("nPrs").textContent = s.today.prs; $("nReviews").textContent = s.today.approved; $("nErrors").textContent = s.today.manual;
     $("prs").innerHTML = s.prs.length ? s.prs.map(renderPr).join("") : "Nenhum PR novo hoje.";
     document.querySelectorAll("#prs details").forEach(d => d.addEventListener("toggle", () =>
       d.open ? open.add(d.dataset.pr) : open.delete(d.dataset.pr)));

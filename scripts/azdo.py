@@ -47,6 +47,27 @@ def get(url, params=None):
         return json.load(r)
 
 
+def pr_link(pr_id):
+    return f"{BASE}/{ENV['AZDO_PROJECT']}/_git/{ENV['AZDO_REPO']}/pullrequest/{pr_id}"
+
+
+def approve(pr_id):
+    """Voto 'Aprovado' (10) do usuário do token. Exige PAT com Code (Read & write)."""
+    uid = me()
+    req = urllib.request.Request(f"{repo_url()}/pullrequests/{pr_id}/reviewers/{uid}?api-version=7.1",
+                                 data=json.dumps({"vote": 10}).encode(), method="PUT",
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def my_vote(pr_id):
+    uid = me()
+    pr = get(f"{repo_url()}/pullrequests/{pr_id}", {"api-version": "7.1"})
+    mine = next((r for r in pr.get("reviewers", []) if r["id"] == uid), {})
+    return pr["status"], mine.get("vote", 0), pr["lastMergeSourceCommit"]["commitId"]
+
+
 def repo_url():
     return f"{BASE}/{ENV['AZDO_PROJECT']}/_apis/git/repositories/{ENV['AZDO_REPO']}"
 

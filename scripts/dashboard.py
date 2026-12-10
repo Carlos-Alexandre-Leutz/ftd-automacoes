@@ -6,6 +6,7 @@ Escuta apenas em 127.0.0.1 (não fica visível na rede).
 """
 import json
 import os
+import re
 import subprocess
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -66,7 +67,9 @@ def group_by_pr(events, running):
     for pr in reversed(order):
         g = groups[pr]
         last = g["steps"][-1]["kind"]
-        g["state"] = "rodando" if pr in running else {"verdict": "veredito", "error": "erro"}.get(last, "em andamento")
+        g["state"] = "rodando" if pr in running else {"approved": "aprovado", "manual": "revisão manual", "verdict": "veredito", "error": "erro"}.get(last, "em andamento")
+        g["link"] = next((m.group(1) for s in g["steps"] for m in [re.search(r"\| (https://\S+)$", s["msg"])] if m), None)
+        g["why"] = next((re.sub(r"\s*\| https://\S+$", "", s["msg"]) for s in reversed(g["steps"]) if s["kind"] in ("manual", "error")), None) if g["state"] in ("revisão manual", "erro") else None
         g["title"] = next((s["msg"] for s in g["steps"] if s["kind"] == "start"), f"PR {pr}")
         vp = os.path.join(RUNS, f"pr-{pr}", "verdict.md")
         g["verdict"] = open(vp, encoding="utf-8").read()[:8000] if os.path.exists(vp) else None
@@ -95,7 +98,8 @@ def status():
         "now": time.strftime("%Y-%m-%d %H:%M:%S"),
         "job": job,
         "docker": "ok" if docker is not None else "indisponivel",
-        "today": {"prs": len(prs), "reviews": sum(g["state"] == "veredito" for g in prs), "errors": len(errors)},
+        "today": {"prs": len(prs), "approved": sum(g["state"] == "aprovado" for g in prs),
+                  "manual": sum(g["state"] in ("revisão manual", "erro") for g in prs), "errors": len(errors)},
         "prs": prs,
         "systemErrors": [e for e in errors if not e.get("pr")][-5:],
     }

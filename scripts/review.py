@@ -167,55 +167,85 @@ def decide(model, detail, files, tests):
     sensitive = [p for p in paths if any(fnmatch.fnmatch(p, pat) for pat in SENSITIVE)]
     final = model["recomendacao"]
     if not detail["workItems"]:
-        final, motivos = "comentar", motivos + ["PR sem tarefa vinculada"]
+        final, motivos = "comentar", motivos + [M_SEM_TAREFA]
     reqs = model["requisitos"]
     if any(r["status"] == "nao_atendido" for r in reqs):
         final = "alterar"
-        motivos.append("há requisito não atendido")
+        motivos.append("Faltou atender algum requisito da tarefa.")
     elif any(r["status"] == "nao_verificavel" for r in reqs) and final == "aprovar":
         final = "comentar"
-        motivos.append("há requisito que não consegui verificar")
+        motivos.append("Não deu para confirmar algum requisito só pelo código.")
     if any(p["severidade"] in ("alta", "media") for p in model["problemas"]):
         final = "alterar"
-        motivos.append("problema relevante encontrado no diff")
+        motivos.append("O revisor encontrou um problema relevante no código.")
     if sensitive and final == "aprovar":
         final = "comentar"
-        motivos.append("mexe em área sensível: " + ", ".join(sensitive[:5]))
+        motivos.append("Mexe em área sensível (" + ", ".join(sensitive[:3]) + "): precisa do seu olhar.")
     if not reqs and final == "aprovar":
         final = "comentar"
-        motivos.append("não consegui extrair requisitos da tarefa")
+        motivos.append("Não consegui entender os requisitos da tarefa.")
     sem_testes = final
     if tests is None:
         if final == "aprovar":
             final = "comentar"
-            motivos.append("testes ainda não foram executados")
+            motivos.append("Os testes ainda não rodaram.")
     elif tests.get("semTestes"):
         if final == "aprovar":
             final = "comentar"
-        motivos.append("nenhum teste existente cobre a área alterada")
+        motivos.append(M_SEM_TESTE)
     elif not tests["ok"]:
         final = "alterar"
-        motivos.append("testes quebrados pelo PR: " + ", ".join(tests.get("regressoes", [])[:5]) or tests["linha"])
+        motivos.append("O PR quebrou testes que passavam: " + (", ".join(tests.get("regressoes", [])[:5]) or tests["linha"]))
     return final, sem_testes, motivos
 
+
+M_SEM_TAREFA = "O PR não tem tarefa vinculada."
+M_SEM_TESTE = "Nenhum teste cobre o código alterado, então não dá para confirmar que tudo continua funcionando."
 
 ICON = {"atendido": "✅", "nao_atendido": "❌", "nao_verificavel": "⚠️"}
 
 
-def resumo_curto(model, final, motivos, tests):
-    """Versão curta para o painel: o que foi feito, o que faltou e o que fazer."""
+def resumo_curto(model, final, motivos, tests, changed=()):
+    """Versão curta para o painel: veredito, por quê, o que fazer e (se couber) um comentário pronto para o autor."""
     feito = [q["texto"] for q in model["requisitos"] if q["status"] == "atendido"]
     faltou = [f"{q['texto']} — {q['evidencia']}" if q["status"] == "nao_atendido" else f"{q['texto']} (não deu para confirmar)"
               for q in model["requisitos"] if q["status"] != "atendido"]
     graves = [f"{p['arquivo']}: {p['descricao']}" for p in model["problemas"] if p["severidade"] in ("alta", "media")]
+    titulo = {"aprovar": "Aprovado", "alterar": "Pedir alteração", "comentar": "Precisa de revisão manual"}[final]
     if final == "aprovar":
-        acao = "Aprovar: requisitos atendidos e testes passaram."
-    elif final == "alterar":
-        causas = (faltou[:1] + graves[:1] + [m for m in motivos if "teste" in m][:1]) or motivos[:1]
-        acao = "Pedir alteração: " + "; ".join(causas)
-    else:
-        acao = "Revisar manualmente: " + "; ".join(motivos[:2] or ["faltou informação para decidir"])
-    return {"feito": feito, "faltou": faltou, "graves": graves, "acao": acao}
+        return {"titulo": titulo, "porque": "Requisitos da tarefa atendidos e testes passaram.", "acoes": ["Nada a fazer: pode aprovar."],
+                "comentario": None, "feito": feito, "faltou": faltou, "graves": graves, "acao": "Aprovar: requisitos atendidos e testes passaram."}
+    acoes, pedidos = [], []
+    arquivos = ", ".join(os.path.basename(p) for p in changed[:3]) or "os arquivos alterados"
+    if M_SEM_TESTE in motivos:
+        acoes.append("Comente no PR pedindo um teste que cubra a área alterada (ou a justificativa de não ter). Com isso resolvido, pode aprovar.")
+        pedidos.append(f"Não encontrei testes cobrindo as alterações ({arquivos}). Você pode adicionar um teste ou explicar por que não é necessário?")
+    if M_SEM_TAREFA in motivos:
+        acoes.append("Peça ao autor para vincular a tarefa (PBI/bug) ao PR.")
+        pedidos.append("Não achei tarefa vinculada ao PR. Pode linkar a tarefa na descrição?")
+    for f in faltou:
+        acoes.append(f"Peça ao autor para ajustar: {f}")
+        pedidos.append(f"Pelo que a tarefa pede, ainda falta: {f}.")
+    for g in graves:
+        acoes.append(f"Confira este ponto do código e comente se concordar: {g}")
+        pedidos.append(f"Possível problema no código — {g}.")
+    quebrados = [m for m in motivos if m.startswith("O PR quebrou testes")]
+    if quebrados:
+        acoes.append("Peça ao autor para corrigir os testes que passaram a falhar.")
+        pedidos.append(quebrados[0].replace("O PR quebrou testes que passavam", "Estes testes passaram a falhar") + ".")
+    for m in motivos:
+        if m.startswith("Mexe em área sensível"):
+            acoes.append("Revise você mesmo o código dessa área antes de aprovar.")
+        if m.startswith("Os testes ainda não rodaram") or m.startswith("Não consegui entender"):
+            acoes.append("O job não conseguiu concluir a análise: revise o PR manualmente.")
+    comentario = None
+    if pedidos:
+        abre = ("Olá! Revisei este PR e os requisitos da tarefa parecem atendidos no código. Antes de aprovar:"
+                if feito and not faltou else "Olá! Revisei este PR e preciso de alguns ajustes antes de aprovar:")
+        comentario = abre + "\n" + "\n".join(f"- {p}" for p in pedidos) + "\n\nObrigado!"
+    acoes = list(dict.fromkeys(acoes)) or ["Revise o PR manualmente."]
+    return {"titulo": titulo, "porque": " ".join(motivos[:3]) or "Faltou informação para decidir.", "acoes": acoes,
+            "comentario": comentario, "feito": feito, "faltou": faltou, "graves": graves, "acao": acoes[0]}
 
 
 def markdown(detail, model, final, sem_testes, motivos, tests):
@@ -236,9 +266,20 @@ def markdown(detail, model, final, sem_testes, motivos, tests):
     return "\n".join(L)
 
 
+def refresh(pr_id):
+    vp = os.path.join(HERE, "..", "runs", f"pr-{pr_id}", "verdict.json")
+    v = json.load(open(vp, encoding="utf-8"))
+    sel = os.path.join(HERE, "..", "runs", f"pr-{pr_id}", "selection.json")
+    changed = json.load(open(sel, encoding="utf-8")).get("changed", []) if os.path.exists(sel) else []
+    v["curto"] = resumo_curto(v["modelo"], v["final"], v["motivos"], v["testes"], changed)
+    json.dump(v, open(vp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    if sys.argv[1] == "--refresh":
+        return refresh(sys.argv[2])
     pr_id = sys.argv[1]
     no_tests = "--no-tests" in sys.argv
     events.emit("step", pr_id, "Lendo a tarefa e analisando o código")
@@ -262,7 +303,7 @@ def main():
         final, sem_testes, motivos = decide(model, detail, files, tests)
         out = os.path.join(HERE, "..", "runs", f"pr-{pr_id}")
         os.makedirs(out, exist_ok=True)
-        curto = resumo_curto(model, final, motivos, tests)
+        curto = resumo_curto(model, final, motivos, tests, [f.split("\t")[-1] for f in files])
         reqs = model["requisitos"]
         ok_n = sum(q["status"] == "atendido" for q in reqs)
         itens = ", ".join(f"{w['type']} {w['id']}" for w in detail["workItems"])

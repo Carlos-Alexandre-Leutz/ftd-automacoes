@@ -47,7 +47,9 @@
   .sec { font-size:13px; color:var(--muted); margin-top:10px }
   .alert { border-color:var(--bad); color:var(--bad) }
   button.approve { background:var(--ok); color:#fff; border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; margin:4px 0 8px }
-  button.approve:disabled { opacity:.5; cursor:default }
+  button.comment { background:var(--warn); color:#fff; border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer }
+  textarea { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:14px/1.45 system-ui,sans-serif; resize:vertical }
+  button.approve:disabled, button.comment:disabled { opacity:.5; cursor:default }
   @media (max-width:520px) { .grid { grid-template-columns:1fr } }
 </style>
 </head>
@@ -73,7 +75,7 @@
 const KIND = {start:"iniciou", tests:"testes", verdict:"veredito", error:"erro", done:"concluído", manual:"manual", approved:"aprovado"};
 const STATE = {rodando:"rodando", mesclado:"mesclado (já aprovado)", abandonado:"abandonado", aprovado:"aprovado", "revisão manual":"revisão manual", veredito:"veredito pronto", erro:"erro", "em andamento":"em andamento"};
 const $ = id => document.getElementById(id);
-let TOKEN = "";
+let TOKEN = "", lastSig = "";
 const open = new Set();                     // PRs abertos continuam abertos após cada atualização
 function esc(s){ return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 const cls = s => s.replace(" ", "");
@@ -83,20 +85,25 @@ function list(items, mark) { return items.length ? items.map(i => `<div class="l
 function renderPr(g) {
   const steps = g.steps.filter(s => s.kind !== "manual" && s.kind !== "start").map(s => `<div class="row ${esc(s.kind)}"><span class="time">${esc(s.ts.slice(11,16))}</span>
     <span class="ic">${ICON[s.kind] || "•"}</span><span class="msg">${esc(s.msg)}</span></div>`).join("");
-  const c = g.curto, canApprove = ["revisão manual","erro","veredito","em andamento"].includes(g.state);
+  const c = g.curto, active = ["revisão manual","erro","veredito","em andamento"].includes(g.state);
   const title = short(g.title);
+  const todo = active && c ? c.acoes : [g.acao];
   return `<details data-pr="${esc(g.pr)}" ${open.has(g.pr) ? "open" : ""}>
     <summary><span class="tag ${cls(esc(g.state))}">${esc(STATE[g.state] || g.state)}</span>
       <span class="ttl" title="${esc(g.title)}"><b>PR ${esc(g.pr)}</b> · ${esc(title.length > 90 ? title.slice(0, 90) + "…" : title)}</span>
       <span class="muted">${esc(g.steps[0].ts.slice(11,16))}</span></summary>
     <div class="body">
-      <div class="todo"><b>O que fazer:</b> ${esc(g.acao)}
-        <div class="acts">${canApprove ? `<button class="approve" data-pr="${esc(g.pr)}">Aprovar este PR</button>` : ""}
-        ${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">Abrir no Azure ↗</a>` : ""} <span class="muted" id="msg-${esc(g.pr)}"></span></div></div>
+      <div class="todo"><b>O que fazer</b>
+        ${todo.map(t => `<div class="li"><span>➜</span><span>${esc(t)}</span></div>`).join("")}
+        ${active && c && c.comentario ? `<div class="sec">Comentário sugerido (edite se quiser)</div>
+          <textarea id="cmt-${esc(g.pr)}" rows="6">${esc(c.comentario)}</textarea>` : ""}
+        <div class="acts">
+          ${active && c && c.comentario ? `<button class="comment" data-pr="${esc(g.pr)}">Comentar no PR</button>` : ""}
+          ${active ? `<button class="approve" data-pr="${esc(g.pr)}">Aprovar este PR</button>` : ""}
+          ${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">Abrir no Azure ↗</a>` : ""}
+          <span class="muted" id="msg-${esc(g.pr)}"></span></div></div>
       <div class="sec">O que o job fez</div>${steps}
       ${c ? `<div class="sec">Veredito</div>${list(c.feito, "g")}${list(c.faltou, "r")}${list(c.graves, "y")}` : ""}
-      ${(g.verdict || g.testLog) ? `<details class="tech"><summary>Detalhes técnicos</summary>
-        ${g.verdict ? `<pre>${esc(g.verdict)}</pre>` : ""}${g.testLog ? `<div class="sec">Saída dos testes (final)</div><pre>${esc(g.testLog)}</pre>` : ""}</details>` : ""}
     </div></details>`;
 }
 async function refresh() {
@@ -111,13 +118,28 @@ async function refresh() {
     $("sysErr").hidden = !s.systemErrors.length;
     $("sysErr").innerHTML = s.systemErrors.map(e => esc(e.ts.slice(11,16) + " · " + e.msg)).join("<br>");
     $("nPrs").textContent = s.today.prs; $("nReviews").textContent = s.today.approved; $("nErrors").textContent = s.today.manual;
+    const sig = JSON.stringify(s.prs);
+    if (sig === lastSig || document.activeElement?.tagName === "TEXTAREA") return;   // não apaga o que você está editando
+    lastSig = sig;
     $("prs").innerHTML = s.prs.length ? s.prs.map(renderPr).join("") : "Nenhum PR novo hoje.";
     document.querySelectorAll("button.approve").forEach(b => b.addEventListener("click", () => approve(b)));
+    document.querySelectorAll("button.comment").forEach(b => b.addEventListener("click", () => comment(b)));
     document.querySelectorAll("#prs details[data-pr]").forEach(d => d.addEventListener("toggle", () =>
       d.open ? open.add(d.dataset.pr) : open.delete(d.dataset.pr)));
   } catch (err) {
     $("now").textContent = "Painel sem conexão com o servidor local.";
   }
+}
+async function comment(btn) {
+  const pr = btn.dataset.pr, msg = $("msg-" + pr), text = $("cmt-" + pr).value.trim();
+  if (!text) { msg.textContent = "Escreva o comentário."; return; }
+  if (!confirm("Postar este comentário no PR " + pr + " (com o seu usuário)?")) return;
+  btn.disabled = true; msg.textContent = "comentando…";
+  try {
+    const r = await (await fetch("/api/comment/" + pr, {method: "POST", headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: JSON.stringify({text})})).json();
+    msg.textContent = r.ok ? "Comentário postado ✔" : "Não comentou: " + r.error;
+    if (!r.ok) btn.disabled = false;
+  } catch (e) { msg.textContent = "Falha de conexão com o painel."; btn.disabled = false; }
 }
 async function approve(btn) {
   const pr = btn.dataset.pr, msg = $("msg-" + pr);

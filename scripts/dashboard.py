@@ -160,26 +160,34 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        m = re.fullmatch(r"/api/approve/(\d+)", self.path)
+        m = re.fullmatch(r"/api/(approve|comment)/(\d+)", self.path)
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
         if not (m and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
             return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
-        pr = m.group(1)
+        action, pr = m.group(1), m.group(2)
         link = azdo.pr_link(pr)
         try:
             state, vote, _ = azdo.my_vote(pr)
             if state != "active":
                 raise RuntimeError(f"o PR não está aberto (status: {state})")
-            if vote != 0:
-                raise RuntimeError("você já votou neste PR")
-            azdo.approve(pr)
-            events.emit("approved", pr, f"Aprovado manualmente pelo painel | {link}")
+            if action == "approve":
+                if vote != 0:
+                    raise RuntimeError("você já votou neste PR")
+                azdo.approve(pr)
+                events.emit("approved", pr, f"Aprovado manualmente pelo painel | {link}")
+            else:
+                n = int(self.headers.get("Content-Length") or 0)
+                text = (json.loads(self.rfile.read(min(n, 20000)) or b"{}").get("text") or "").strip()
+                if not text:
+                    raise RuntimeError("o comentário está vazio")
+                azdo.comment(pr, text[:4000])
+                events.emit("commented", pr, f"Comentário postado no PR pelo painel | {link}")
             body = {"ok": True}
         except Exception as e:  # noqa: BLE001
-            msg = "sem permissão: o token precisa de Code (Read & write)" if "403" in str(e) or "401" in str(e) else str(e)
-            events.emit("error", pr, f"Falha ao aprovar pelo painel: {msg} | {link}")
+            msg = "sem permissão: o token precisa de Code (Read & write) e Pull Request Threads (Read & write)" if "403" in str(e) or "401" in str(e) else str(e)
+            events.emit("error", pr, f"Falha ao {'aprovar' if action == 'approve' else 'comentar'} pelo painel: {msg} | {link}")
             body = {"ok": False, "error": msg}
         self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 

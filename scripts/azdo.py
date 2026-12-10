@@ -61,6 +61,16 @@ def approve(pr_id):
         return json.load(r)
 
 
+def comment(pr_id, text):
+    """Abre uma conversa (thread) no PR com o seu usuário. Exige PAT com Pull Request Threads (Read & write)."""
+    req = urllib.request.Request(f"{repo_url()}/pullrequests/{pr_id}/threads?api-version=7.1",
+                                 data=json.dumps({"comments": [{"parentCommentId": 0, "content": text, "commentType": 1}],
+                                                  "status": 1}).encode(), method="POST",
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
 def my_vote(pr_id):
     uid = me()
     pr = get(f"{repo_url()}/pullrequests/{pr_id}", {"api-version": "7.1"})

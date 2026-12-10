@@ -24,8 +24,9 @@ IMAGE="vulcano-review:$HASH"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -f "$WORK/Dockerfile-dev" -t "$IMAGE" "$WORK"
 
 docker volume create vulcano-review-composer >/dev/null
+docker volume create vulcano-review-npm >/dev/null
 docker run --rm --name "vulcano-review-$PR" -u 0 \
-  -v "$WORK":/var/www -v vulcano-review-composer:/root/.composer/cache -w /var/www \
+  -v "$WORK":/var/www -v vulcano-review-composer:/root/.composer/cache -v vulcano-review-npm:/root/.npm -w /var/www \
   -e XDEBUG_MODE=off -e APP_ENV=testing -e DB_HOST=127.0.0.1 -e DB_PORT=3306 \
   -e DB_DATABASE=vulcano_test -e DB_USERNAME=vulcano -e DB_PASSWORD='#Vulcano123' \
   "$IMAGE" bash -c '
@@ -33,6 +34,10 @@ docker run --rm --name "vulcano-review-$PR" -u 0 \
     /etc/init.d/mariadb start >/dev/null
     [ -f .env ] || cp .env.example .env
     composer install --prefer-dist --no-progress --no-interaction -q
+    # os testes de backend leem public/mix-manifest.json, então os assets precisam estar construídos (igual ao run_tests.sh)
+    (cd plugins && npm i --legacy-peer-deps --no-audit --no-fund -s && npm run build)
+    (cd controle-de-projetos && npm i --no-audit --no-fund -s && npm run build)
+    npm i --no-audit --no-fund -s && npm run prod
     php -d memory_limit=-1 artisan key:generate --force >/dev/null
     php -d memory_limit=-1 artisan migrate:refresh --force
     php -d memory_limit=-1 artisan db:seed --force

@@ -9,9 +9,14 @@ WORK="$HOME/reviews/work/vulcano-pr-$PR"
 OUT="$(dirname "$0")/../runs/pr-$PR"; mkdir -p "$OUT"
 
 git -C "$MIRROR" fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-[ -d "$WORK" ] && git -C "$MIRROR" worktree remove --force "$WORK"
+# O container roda como root, então os arquivos gerados (vendor etc.) são do root: limpa de dentro de um container.
+clean() {
+  [ -d "$WORK" ] && docker run --rm -v "$(dirname "$WORK")":/w alpine rm -rf "/w/$(basename "$WORK")"
+  git -C "$MIRROR" worktree prune
+}
+clean
 git -C "$MIRROR" worktree add --detach "$WORK" "origin/$BRANCH"
-trap 'git -C "$MIRROR" worktree remove --force "$WORK" >/dev/null 2>&1 || true' EXIT
+trap clean EXIT
 
 # A imagem vem do próprio Dockerfile-dev do PR; só reconstrói se ele mudar.
 HASH="$(sha256sum "$WORK/Dockerfile-dev" | cut -c1-12)"

@@ -127,6 +127,27 @@ def test(section):
                 r.append({"ok": True, "msg": f"consegue ler os PRs ({n} aguardando a sua revisão)"})
             except Exception as e:  # noqa: BLE001
                 r.append({"ok": False, "msg": f"não leu os PRs ({e}): o token precisa de read:pullrequest:bitbucket e read:repository:bitbucket"})
+        elif section == "revisao":
+            import shutil
+            import subprocess
+            on = azdo.ENV.get("REVIEW_PRS") == "1"
+            r.append({"ok": on, "msg": "review automático ligado" if on else "review automático desligado (REVIEW_PRS não é 1)"})
+            aa = (azdo.ENV.get("AUTO_APPROVE") or "1") == "1"
+            r.append({"ok": True, "msg": "vai aprovar sozinho os PRs do Azure quando tudo passar" if aa else "só avisa: nunca aprova sozinho os PRs do Azure"})
+            dk = subprocess.run(["docker", "info"], capture_output=True, timeout=20).returncode == 0 if shutil.which("docker") else False
+            r.append({"ok": dk, "msg": "Docker funcionando" if dk else "Docker indisponível: os testes não rodam"})
+            for nome, p in (("Azure", "~/reviews/vulcano.git"), ("Bitbucket", "~/reviews/vulcano-bb.git")):
+                ok = os.path.isdir(os.path.expanduser(p))
+                r.append({"ok": ok, "msg": f"clone espelho do {nome} existe" if ok else f"falta o clone espelho do {nome} (scripts/setup-mirror{'-bb' if nome == 'Bitbucket' else ''}.sh)"})
+            vol = shutil.which("docker") and subprocess.run(["docker", "volume", "inspect", "ftd-db-base"], capture_output=True, timeout=20).returncode == 0
+            r.append({"ok": bool(vol), "msg": "banco de testes (volume ftd-db-base) pronto" if vol else "falta o banco de testes (scripts/snapshot-db.sh)"})
+            cl = shutil.which("claude")
+            r.append({"ok": bool(cl), "msg": "Claude Code instalado (para conferir o login, rode `claude` no terminal)" if cl else "Claude Code não encontrado no PATH"})
+        elif section == "avisos":
+            for k in ("PR_CHECK_MINUTES", "MEETING_ALERT_MINUTES", "TEAMS_REMIND_MINUTES", "PR_REMIND_MINUTES"):
+                raw = azdo.ENV.get(k) or DEFAULTS[k]
+                ok = raw.replace(".", "", 1).isdigit() and float(raw) >= 1
+                r.append({"ok": ok, "msg": f"{FIELDS[k][1]}: {raw} min" if ok else f"{FIELDS[k][1]}: valor inválido ({raw}); use um número a partir de 1"})
         elif section == "outlook":
             url = azdo.ENV.get("AGENDA_ICS_URL")
             if not url:

@@ -192,18 +192,22 @@ def sprint_board():
     parents = {w["fields"].get("System.Parent") for w in items} - {None}
     ptitle = {}
     if parents:
-        for w in get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, parents)), "api-version": "7.1", "fields": "System.Title"})["value"]:
-            ptitle[w["id"]] = w["fields"]["System.Title"]
+        for w in get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, parents)), "api-version": "7.1", "fields": "System.Title,System.WorkItemType,System.State,System.TeamProject"})["value"]:
+            f = w["fields"]
+            ptitle[w["id"]] = {"title": f["System.Title"], "type": f.get("System.WorkItemType"), "state": f.get("System.State"),
+                               "link": f"{BASE}/{urllib.parse.quote(f.get('System.TeamProject') or '')}/_workitems/edit/{w['id']}"}
     out = []
     for w in items:
         f = w["fields"]
         kind = f.get("System.WorkItemType")
         if kind == "Product Backlog Item" and any(o["fields"].get("System.Parent") == w["id"] for o in items):
-            continue  # o PBI já aparece como grupo das próprias tarefas
+            ptitle.setdefault(w["id"], {"title": f.get("System.Title"), "type": kind, "state": f.get("System.State"),
+                                        "link": f"{BASE}/{urllib.parse.quote(f.get('System.TeamProject') or '')}/_workitems/edit/{w['id']}"})
+            continue  # o PBI já aparece como linha das próprias tarefas
         p = f.get("System.Parent")
         out.append({"id": w["id"], "title": f.get("System.Title"), "type": kind, "state": f.get("System.State"),
                     "changed": f.get("System.ChangedDate"), "priority": f.get("Microsoft.VSTS.Common.Priority"),
-                    "parent": {"id": p, "title": ptitle.get(p)} if p else None,
+                    "parent": {"id": p, **ptitle[p]} if p in ptitle else None,
                     "link": f"{BASE}/{urllib.parse.quote(f.get('System.TeamProject') or '')}/_workitems/edit/{w['id']}"})
     return {"sprints": sprints, "items": sorted(out, key=lambda t: t["id"])}
 

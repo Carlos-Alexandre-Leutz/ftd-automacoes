@@ -177,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        m = re.fullmatch(r"/api/(approve|comment|read)/(\d+)", self.path)
+        m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/(\d+)", self.path)
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
@@ -187,6 +187,8 @@ class Handler(BaseHTTPRequestHandler):
         if action == "read":  # você abriu o PR no painel: cancela o lembrete
             notify.mark_read(pr)
             return self.send(200, b'{"ok":true}', "application/json")
+        if action in ("move", "hours"):
+            return self.task_action(action, int(pr))
         link = azdo.pr_link(pr)
         try:
             state, vote, _ = azdo.my_vote(pr)
@@ -211,12 +213,40 @@ class Handler(BaseHTTPRequestHandler):
             body = {"ok": False, "error": msg}
         self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
+    def task_action(self, action, wid):
+        """Mover tarefa de coluna ou registrar horas (e comentário) no Azure Boards."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            data = json.loads(self.rfile.read(min(n, 20000)) or b"{}")
+            if action == "move":
+                state = str(data.get("state") or "").strip()
+                if state not in ("To Do", "In Progress", "On Hold", "Done"):
+                    raise RuntimeError("estado inválido")
+                azdo.move_item(wid, state)
+            else:
+                hours = float(data.get("hours") or 0)
+                if not 0 < hours <= 24:
+                    raise RuntimeError("informe entre 0,1 e 24 horas")
+                azdo.log_hours(wid, hours, (data.get("note") or "").strip()[:4000] or None)
+            _tasks["at"] = 0  # força recarregar o quadro
+            body = {"ok": True}
+        except Exception as e:  # noqa: BLE001
+            msg = "sem permissão: o token precisa de Work Items (Read & write)" if "401" in str(e) or "403" in str(e) else str(e)
+            body = {"ok": False, "error": msg}
+        self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
     def do_GET(self):
         if self.path == "/api/status":
             self.send(200, json.dumps(status(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/tasks":
             t = my_tasks()
-            self.send(200, json.dumps({**(t["data"] or {"sprints": [], "items": []}), "error": t["error"]}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+            self.send(200, json.dumps({**(t["data"] or {"sprints": [], "items": []}), "error": t["error"], "token": TOKEN}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif re.fullmatch(r"/api/item/\d+", self.path):
+            try:
+                body = azdo.item_detail(int(self.path.rsplit("/", 1)[1]))
+            except Exception as e:  # noqa: BLE001
+                body = {"error": str(e)}
+            self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/tarefas":
             self.send(200, open(os.path.join(HERE, "tarefas.html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path in ("/", "/index.html"):

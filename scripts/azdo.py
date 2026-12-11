@@ -9,10 +9,12 @@ Lê AZDO_PAT, AZDO_ORG, AZDO_PROJECT, AZDO_REPO de ~/.config/ftd-automacoes/.env
 """
 import base64
 import html
+from html.parser import HTMLParser
 import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -187,7 +189,7 @@ def sprint_board():
                                  method="POST", headers={"Authorization": AUTH, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=30) as r:
         ids = [w["id"] for w in json.load(r)["workItems"]]
-    fields = "System.Id,System.Title,System.WorkItemType,System.State,System.TeamProject,System.ChangedDate,System.Parent,System.IterationPath,Microsoft.VSTS.Common.Priority"
+    fields = "System.Id,System.Title,System.WorkItemType,System.State,System.TeamProject,System.ChangedDate,System.Parent,System.IterationPath,Microsoft.VSTS.Common.Priority,Microsoft.VSTS.Scheduling.CompletedWork,Microsoft.VSTS.Scheduling.RemainingWork"
     items = get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, ids)), "api-version": "7.1", "fields": fields})["value"] if ids else []
     parents = {w["fields"].get("System.Parent") for w in items} - {None}
     ptitle = {}
@@ -207,15 +209,144 @@ def sprint_board():
         p = f.get("System.Parent")
         out.append({"id": w["id"], "title": f.get("System.Title"), "type": kind, "state": f.get("System.State"),
                     "changed": f.get("System.ChangedDate"), "priority": f.get("Microsoft.VSTS.Common.Priority"),
+                    "completed": f.get("Microsoft.VSTS.Scheduling.CompletedWork"), "remaining": f.get("Microsoft.VSTS.Scheduling.RemainingWork"),
                     "parent": {"id": p, **ptitle[p]} if p in ptitle else None,
                     "link": f"{BASE}/{urllib.parse.quote(f.get('System.TeamProject') or '')}/_workitems/edit/{w['id']}"})
     return {"sprints": sprints, "items": sorted(out, key=lambda t: t["id"])}
+
+
+class _Clean(HTMLParser):
+    """Deixa só formatação simples do HTML do Azure (sem script, estilo, imagens ou atributos além do link)."""
+    OK = {"p", "br", "ul", "ol", "li", "b", "strong", "i", "em", "u", "h1", "h2", "h3", "h4", "table", "thead", "tbody", "tr", "td", "th", "a", "code", "pre", "blockquote", "div", "span"}
+    SKIP = {"script", "style"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.skip = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip += 1
+        elif tag in self.OK and not self.skip:
+            href = next((v for k, v in attrs if k == "href" and v and v.lower().startswith(("http://", "https://"))), None)
+            self.out.append(f'<a href="{html.escape(href, quote=True)}" target="_blank" rel="noopener">' if tag == "a" and href else (f"<{tag}>" if tag != "a" else "<a>"))
+        elif tag == "img" and not self.skip:
+            self.out.append("<i>[imagem — abra no Azure]</i>")
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP:
+            self.skip = max(0, self.skip - 1)
+        elif tag in self.OK and not self.skip and tag != "br":
+            self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(html.escape(data))
+
+
+def clean_html(s):
+    p = _Clean()
+    p.feed(s or "")
+    return "".join(p.out)
+
+
+def _patch(wid, ops, validate=False):
+    url = f"{BASE}/_apis/wit/workitems/{wid}?api-version=7.1" + ("&validateOnly=true" if validate else "")
+    req = urllib.request.Request(url, data=json.dumps(ops).encode(), method="PATCH",
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json-patch+json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def can_write_items():
+    """Testa a permissão de escrita em Work Items sem alterar nada (validateOnly)."""
+    wid = next(iter(sprint_board()["items"]), {}).get("id")
+    if not wid:
+        return None
+    try:
+        _patch(wid, [{"op": "test", "path": "/fields/System.Id", "value": wid}], validate=True)
+        return True
+    except urllib.error.HTTPError as e:
+        return False if e.code in (401, 403) else None
+
+
+def move_item(wid, state):
+    return _patch(wid, [{"op": "add", "path": "/fields/System.State", "value": state}])
+
+
+def add_comment(wid, text):
+    w = get(f"{BASE}/_apis/wit/workitems/{wid}", {"fields": "System.TeamProject", "api-version": "7.1"})
+    proj = urllib.parse.quote(w["fields"]["System.TeamProject"])
+    req = urllib.request.Request(f"{BASE}/{proj}/_apis/wit/workItems/{wid}/comments?api-version=7.1-preview.4",
+                                 data=json.dumps({"text": html.escape(text).replace("\n", "<br>")}).encode(), method="POST",
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def log_hours(wid, hours, note=None):
+    """Soma as horas ao 'Completed Work', abate do 'Remaining Work' e, se houver texto, comenta na tarefa."""
+    f = get(f"{BASE}/_apis/wit/workitems/{wid}", {"fields": "Microsoft.VSTS.Scheduling.CompletedWork,Microsoft.VSTS.Scheduling.RemainingWork", "api-version": "7.1"})["fields"]
+    done = float(f.get("Microsoft.VSTS.Scheduling.CompletedWork") or 0) + hours
+    ops = [{"op": "add", "path": "/fields/Microsoft.VSTS.Scheduling.CompletedWork", "value": done}]
+    if f.get("Microsoft.VSTS.Scheduling.RemainingWork") is not None:
+        ops.append({"op": "add", "path": "/fields/Microsoft.VSTS.Scheduling.RemainingWork", "value": max(0.0, float(f["Microsoft.VSTS.Scheduling.RemainingWork"]) - hours)})
+    _patch(wid, ops)
+    if note:
+        add_comment(wid, f"{note}\n(+{hours:g} h registradas)")
+    return done
+
+
+def item_detail(wid):
+    """Tudo o que está no item: descrição, critérios, passos, horas, filhos, comentários e anexos."""
+    w = get(f"{BASE}/_apis/wit/workitems/{wid}", {"$expand": "all", "api-version": "7.1"})
+    f = w["fields"]
+    proj = urllib.parse.quote(f.get("System.TeamProject") or "")
+    rel = {"parent": None, "children": [], "attachments": []}
+    ids = []
+    for r in w.get("relations") or []:
+        tail = r["url"].rsplit("/", 1)[-1]
+        if r["rel"] == "System.LinkTypes.Hierarchy-Reverse":
+            rel["parent"] = int(tail); ids.append(int(tail))
+        elif r["rel"] == "System.LinkTypes.Hierarchy-Forward":
+            rel["children"].append(int(tail)); ids.append(int(tail))
+        elif r["rel"] == "AttachedFile":
+            rel["attachments"].append((r.get("attributes") or {}).get("name", tail))
+    near = {}
+    if ids:
+        for x in get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, ids)), "api-version": "7.1",
+                     "fields": "System.Title,System.WorkItemType,System.State,System.AssignedTo"})["value"]:
+            g = x["fields"]
+            near[x["id"]] = {"id": x["id"], "title": g.get("System.Title"), "type": g.get("System.WorkItemType"), "state": g.get("System.State"),
+                             "who": (g.get("System.AssignedTo") or {}).get("displayName"),
+                             "link": f"{BASE}/{proj}/_workitems/edit/{x['id']}"}
+    try:
+        cs = get(f"{BASE}/{proj}/_apis/wit/workItems/{wid}/comments", {"api-version": "7.1-preview.4"}).get("comments", [])
+    except Exception:  # noqa: BLE001
+        cs = []
+    g = lambda k: f.get(k)  # noqa: E731
+    return {
+        "id": wid, "title": g("System.Title"), "type": g("System.WorkItemType"), "state": g("System.State"),
+        "who": (g("System.AssignedTo") or {}).get("displayName"), "iteration": g("System.IterationPath"), "area": g("System.AreaPath"),
+        "tags": g("System.Tags"), "priority": g("Microsoft.VSTS.Common.Priority"), "severity": g("Microsoft.VSTS.Common.Severity"),
+        "hours": {"estimate": g("Microsoft.VSTS.Scheduling.OriginalEstimate"), "remaining": g("Microsoft.VSTS.Scheduling.RemainingWork"),
+                  "completed": g("Microsoft.VSTS.Scheduling.CompletedWork")},
+        "description": clean_html(g("System.Description")), "acceptance": clean_html(g("Microsoft.VSTS.Common.AcceptanceCriteria")),
+        "repro": clean_html(g("Microsoft.VSTS.TCM.ReproSteps")), "system": clean_html(g("Microsoft.VSTS.TCM.SystemInfo")),
+        "parent": near.get(rel["parent"]), "children": [near[c] for c in rel["children"] if c in near], "attachments": rel["attachments"],
+        "comments": [{"who": c["createdBy"]["displayName"], "when": c["createdDate"], "html": clean_html(c.get("text"))} for c in cs],
+        "link": f"{BASE}/{proj}/_workitems/edit/{wid}",
+    }
 
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "prs":
         print(json.dumps(pending_prs(), ensure_ascii=False, indent=2))
+    elif cmd == "item" and len(sys.argv) > 2:
+        print(json.dumps(item_detail(sys.argv[2]), ensure_ascii=False, indent=2))
+    elif cmd == "canwrite":
+        print(can_write_items())
     elif cmd == "tasks":
         print(json.dumps(sprint_board(), ensure_ascii=False, indent=2))
     elif cmd == "pr" and len(sys.argv) > 2:

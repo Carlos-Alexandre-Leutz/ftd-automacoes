@@ -63,19 +63,40 @@
   @media (max-width:520px) { .grid { grid-template-columns:1fr } }
 </style>
 <style>
+  :root { --c-pbi:#3b82d6; --c-task:#d4a800; --c-bug:#e5484d; --c-np:#e56bb0; --c-other:#98a1b3 }
   main { max-width:1200px }
   .board { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; align-items:stretch }
-  .ch { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); display:flex; justify-content:space-between; padding:8px 4px; border-bottom:3px solid var(--idle) }
+  .ch { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); display:flex; justify-content:space-between; padding:8px 10px; border-bottom:3px solid var(--idle) }
   .ch.doing { border-color:var(--warn) } .ch.hold { border-color:var(--bad) } .ch.done { border-color:var(--ok) }
-  .pbi { grid-column:1/-1; margin:18px 0 8px; padding:10px 12px; background:var(--card); border:1px solid var(--line); border-radius:10px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap }
-  .pbi a { font-weight:600; text-decoration:none } .pbi a:hover { text-decoration:underline } .pbi .id { color:var(--muted) }
-  .cell { min-height:40px; padding:0 10px } .ch { padding-left:10px; padding-right:10px }
-  .c1, .c2, .c3 { border-left:2px solid rgba(128,138,160,.45) } .cell.c1, .cell.c2, .cell.c3 { padding-top:2px }
-  .k { display:block; text-decoration:none; background:var(--bg); border:1px solid var(--line); border-left:4px solid var(--idle); border-radius:8px; padding:9px 10px; margin-bottom:8px }
-  .k:hover { border-color:var(--muted) } .k.Task { border-left-color:#c9a400 } .k.Bug { border-left-color:var(--bad) } .k.Product { border-left-color:#3b82d6 }
-  .k .t1 { font-weight:600; overflow-wrap:anywhere } .k .m { color:var(--muted); font-size:12px; margin-top:6px; display:flex; gap:8px; flex-wrap:wrap; align-items:center }
-  .k .pb { color:var(--muted); font-size:12px; margin-top:6px; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
-  .empty { color:var(--muted); font-size:13px; padding:6px 2px }
+  .c1, .c2, .c3 { border-left:2px solid rgba(128,138,160,.45) }
+  .cell { min-height:40px; padding:2px 10px 0 } .cell.over { background:rgba(128,138,160,.14) }
+  .pbi { grid-column:1/-1; margin:18px 0 8px; padding:10px 12px; background:var(--card); border:1px solid var(--line); border-left:5px solid var(--c-other); border-radius:10px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap }
+  .pbi .ttl { font-weight:600; cursor:pointer; flex:1 1 300px } .pbi .ttl:hover, .k .t1:hover { text-decoration:underline }
+  .id { color:var(--muted); font-variant-numeric:tabular-nums }
+  .pbi.pbi-t { border-left-color:var(--c-pbi) } .pbi.bug { border-left-color:var(--c-bug) } .pbi.task { border-left-color:var(--c-task) } .pbi.np { border-left-color:var(--c-np) }
+  .ty { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid currentColor; flex:none; font-weight:600 }
+  .ty.pbi-t { color:var(--c-pbi) } .ty.bug { color:var(--c-bug) } .ty.task { color:var(--c-task) } .ty.np { color:var(--c-np) } .ty.other { color:var(--c-other) }
+  .k { background:var(--bg); border:1px solid var(--line); border-left:5px solid var(--c-other); border-radius:8px; padding:9px 10px; margin-bottom:8px; cursor:grab }
+  .k.pbi-t { border-left-color:var(--c-pbi) } .k.bug { border-left-color:var(--c-bug) } .k.task { border-left-color:var(--c-task) } .k.np { border-left-color:var(--c-np) }
+  .k.drag { opacity:.4 } .k .t1 { font-weight:600; overflow-wrap:anywhere; cursor:pointer }
+  .k .m { color:var(--muted); font-size:12px; margin-top:6px; display:flex; gap:8px; flex-wrap:wrap; align-items:center }
+  .k .act { display:flex; gap:6px; margin-top:8px; align-items:center }
+  .k select, .k input, .k button, .modal button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; font-size:12px }
+  .k button, .modal button { cursor:pointer } .k button.go { background:var(--ok); color:#fff; border:0 }
+  .hf[hidden] { display:none } .hf { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px } .hf input[type=number] { width:70px } .hf input[type=text] { flex:1 1 140px; min-width:0 }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--card); border:1px solid var(--line); border-left:4px solid var(--ok); padding:10px 14px; border-radius:8px; box-shadow:0 4px 18px rgba(0,0,0,.35); z-index:9 }
+  .toast.err { border-left-color:var(--bad); color:var(--bad) }
+  dialog { width:min(820px,94vw); max-height:88vh; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:0 }
+  dialog::backdrop { background:rgba(0,0,0,.55) }
+  .modal { padding:18px 20px 20px; overflow:auto; max-height:88vh }
+  .modal h3 { margin:14px 0 6px; font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted) }
+  .modal .head { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap } .modal .head b { font-size:18px; flex:1 1 300px }
+  .modal .meta { color:var(--muted); font-size:13px; display:flex; gap:14px; flex-wrap:wrap; margin-top:6px }
+  .rich { overflow-wrap:anywhere; line-height:1.55 } .rich h1,.rich h2,.rich h3,.rich h4 { font-size:14px; margin:12px 0 4px; color:var(--text); text-transform:none; letter-spacing:0 }
+  .rich ul, .rich ol { padding-left:22px; margin:4px 0 } .rich table { border-collapse:collapse } .rich td,.rich th { border:1px solid var(--line); padding:3px 6px }
+  .rel { display:flex; gap:8px; align-items:baseline; padding:3px 0; cursor:pointer } .rel:hover span.tt { text-decoration:underline }
+  .cmt { border-top:1px solid var(--line); padding:8px 0 } .cmt small { color:var(--muted) }
+  .x { float:right; background:none !important; border:0 !important; font-size:20px !important }
   @media (max-width:900px) { .board { grid-template-columns:1fr 1fr } } @media (max-width:520px) { .board { grid-template-columns:1fr } }
 </style>
 </head>
@@ -88,42 +109,115 @@
   <div class="card" id="sprint"></div>
   <div class="board" id="board"></div>
 </main>
+<dialog id="dlg"><div class="modal" id="modal"></div></dialog>
 <script>
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const COLS = [
-  ["todo", "To Do", /^(to do|new|planejado|design|approved|committed)$/i],
-  ["doing", "Em progresso", /progress|desenvolvimento|qa|teste/i],
-  ["hold", "On Hold", /hold|bloquead/i],
-  ["done", "Done", /^(done|closed|resolved|conclu|removed)/i],
+  ["todo", "To Do", /^(to do|new|planejado|design|approved|committed)$/i, "To Do"],
+  ["doing", "Em progresso", /progress|desenvolvimento|qa|teste/i, "In Progress"],
+  ["hold", "On Hold", /hold|bloquead/i, "On Hold"],
+  ["done", "Done", /^(done|closed|resolved|conclu|removed)/i, "Done"],
 ];
 const colOf = st => ["done", "hold", "todo", "doing"].find(k => COLS.find(c => c[0] === k)[2].test(st)) || "todo";
+const typeCls = t => /bug/i.test(t) ? "bug" : /product backlog|pbi/i.test(t) ? "pbi-t" : /planejad/i.test(t) ? "np" : /task|tarefa/i.test(t) ? "task" : "other";
+const typeName = t => t === "Product Backlog Item" ? "PBI" : t;
+let token = "", last = null, dragging = false;
+
+function toast(msg, bad) {
+  const t = document.createElement("div"); t.className = "toast" + (bad ? " err" : ""); t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), bad ? 6000 : 2500);
+}
+async function post(path, body) {
+  const r = await (await fetch(path, { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+  toast(r.ok ? "Salvo no Azure" : r.error, !r.ok); await load(true); return r.ok;
+}
+
 function render(r) {
   const e = document.getElementById("err"); e.hidden = !r.error; e.textContent = r.error || "";
   const sp = r.sprints[0];
   document.getElementById("sprint").innerHTML = sp
-    ? `<b>${esc(sp.name)}</b> <span class="muted">· ${sp.start.split("-").reverse().slice(0,2).join("/")} a ${sp.finish.split("-").reverse().slice(0,2).join("/")} · ${r.items.length} item(ns) seus</span>`
+    ? `<b>${esc(sp.name)}</b> <span class="muted">· ${sp.start.split("-").reverse().slice(0,2).join("/")} a ${sp.finish.split("-").reverse().slice(0,2).join("/")} · ${r.items.length} item(ns) seus · arraste os cards entre as colunas</span>`
     : '<span class="muted">Nenhuma sprint em andamento para os seus times.</span>';
   const groups = new Map();
   r.items.forEach(t => {
-    const p = t.parent || (t.type === "Product Backlog Item" ? { id: t.id, title: t.title, type: "Product Backlog Item", state: t.state, link: t.link } : null);
+    const p = t.parent || (t.type === "Product Backlog Item" ? { id: t.id, title: t.title, type: t.type, state: t.state } : null);
     const key = p ? p.id : 0;
     if (!groups.has(key)) groups.set(key, { p, items: [] });
     if (t.parent || !p) groups.get(key).items.push(t);
   });
-  const card = (t, k) => `<a class="k ${esc(t.type.split(" ")[0])}" href="${esc(t.link)}" target="_blank" rel="noopener">
-      <div class="t1">${esc(t.title)}</div>
-      <div class="m"><span>#${t.id}</span><span>${esc(t.type === "Product Backlog Item" ? "PBI" : t.type)}</span><span>${esc(t.state)}</span>${t.priority === 1 ? '<span class="tag p1">P1</span>' : ""}</div></a>`;
+  const card = t => {
+    const cur = colOf(t.state), c = t.completed, rem = t.remaining;
+    return `<div class="k ${typeCls(t.type)}" draggable="true" data-id="${t.id}">
+      <div class="t1" data-open="${t.id}">${esc(t.title)}</div>
+      <div class="m"><span>#${t.id}</span><span class="ty ${typeCls(t.type)}">${esc(typeName(t.type))}</span><span>${esc(t.state)}</span>
+        ${c != null || rem != null ? `<span>⏱ ${c ?? 0} h${rem != null ? ` · restam ${rem} h` : ""}</span>` : ""}${t.priority === 1 ? '<span class="ty task">P1</span>' : ""}</div>
+      <div class="act"><select data-move="${t.id}">${COLS.map(([k, n]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <button data-hours="${t.id}">+ horas</button></div>
+      <form class="hf" data-form="${t.id}" hidden><input type="number" step="0.25" min="0.25" max="24" placeholder="horas" required>
+        <input type="text" placeholder="o que foi feito (vira comentário)"><button class="go">Salvar</button></form></div>`;
+  };
   const count = k => r.items.filter(t => colOf(t.state) === k).length;
   document.getElementById("board").innerHTML = COLS.map(([k, name], i) => `<div class="ch ${k} c${i}"><span>${name}</span><span>${count(k)}</span></div>`).join("") +
-    [...groups.values()].map(g => `<div class="pbi">${g.p
-        ? `<span class="id">#${g.p.id}</span><a href="${esc(g.p.link)}" target="_blank" rel="noopener">${esc(g.p.title)}</a><span class="tag">${esc(g.p.type === "Product Backlog Item" ? "PBI" : g.p.type)}</span><span class="tag">${esc(g.p.state)}</span>`
-        : '<a>Sem PBI vinculado</a>'}</div>` +
-      COLS.map(([k], i) => `<div class="cell c${i}">${g.items.filter(t => colOf(t.state) === k).map(t => card(t, k)).join("")}</div>`).join("")).join("");
+    [...groups.values()].map(g => `<div class="pbi ${g.p ? typeCls(g.p.type) : ""}">${g.p
+        ? `<span class="id">#${g.p.id}</span><span class="ttl" data-open="${g.p.id}">${esc(g.p.title)}</span><span class="ty ${typeCls(g.p.type)}">${esc(typeName(g.p.type))}</span><span class="tag">${esc(g.p.state)}</span>`
+        : '<span class="ttl">Sem PBI vinculado</span>'}</div>` +
+      COLS.map(([k], i) => `<div class="cell c${i}" data-col="${k}">${g.items.filter(t => colOf(t.state) === k).map(card).join("")}</div>`).join("")).join("");
   document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
 }
-async function load() {
-  try { render(await (await fetch("/api/tasks")).json()); }
-  catch (e) { document.getElementById("now").textContent = "Painel indisponível"; }
+
+function section(title, html) { return html && html.replace(/<[^>]+>|\s|&nbsp;/g, "") ? `<h3>${title}</h3><div class="rich">${html}</div>` : ""; }
+async function openItem(id) {
+  const dlg = document.getElementById("dlg"), m = document.getElementById("modal");
+  m.innerHTML = '<span class="muted">carregando…</span>'; if (!dlg.open) dlg.showModal();
+  const d = await (await fetch("/api/item/" + id)).json();
+  if (d.error) { m.innerHTML = `<button class="x" data-close>×</button><div class="alert card">${esc(d.error)}</div>`; return; }
+  const rel = x => `<div class="rel" data-open="${x.id}"><span class="id">#${x.id}</span><span class="ty ${typeCls(x.type)}">${esc(typeName(x.type))}</span><span class="tt">${esc(x.title)}</span><span class="muted">· ${esc(x.state)}${x.who ? " · " + esc(x.who) : ""}</span></div>`;
+  const h = d.hours;
+  m.innerHTML = `<button class="x" data-close>×</button>
+    <div class="head"><span class="ty ${typeCls(d.type)}">${esc(typeName(d.type))}</span><span class="id">#${d.id}</span><b>${esc(d.title)}</b></div>
+    <div class="meta"><span>Estado: <b>${esc(d.state)}</b></span><span>Responsável: ${esc(d.who || "—")}</span><span>${esc((d.iteration || "").split("\\").pop())}</span>
+      ${d.priority ? `<span>Prioridade ${d.priority}</span>` : ""}${d.severity ? `<span>Severidade: ${esc(d.severity)}</span>` : ""}${d.tags ? `<span>Tags: ${esc(d.tags)}</span>` : ""}
+      ${h.completed != null || h.remaining != null || h.estimate != null ? `<span>⏱ estimado ${h.estimate ?? "—"} h · gasto ${h.completed ?? 0} h · restam ${h.remaining ?? "—"} h</span>` : ""}
+      <a href="${esc(d.link)}" target="_blank" rel="noopener">Abrir no Azure ↗</a></div>
+    ${d.parent ? `<h3>Pertence a</h3>${rel(d.parent)}` : ""}
+    ${section("Descrição", d.description)}${section("Critérios de aceite", d.acceptance)}${section("Passos para reproduzir", d.repro)}${section("Informações do sistema", d.system)}
+    ${d.children.length ? `<h3>Tarefas (${d.children.length})</h3>${d.children.map(rel).join("")}` : ""}
+    ${d.attachments.length ? `<h3>Anexos</h3><div>${d.attachments.map(esc).join(", ")} <span class="muted">(abra no Azure para baixar)</span></div>` : ""}
+    ${d.comments.length ? `<h3>Comentários (${d.comments.length})</h3>${d.comments.map(c => `<div class="cmt"><small>${esc(c.who)} · ${new Date(c.when).toLocaleString("pt-BR")}</small><div class="rich">${c.html}</div></div>`).join("")}` : ""}`;
+}
+
+const board = document.getElementById("board");
+document.addEventListener("click", ev => {
+  const o = ev.target.closest("[data-open]"); if (o) return openItem(o.dataset.open);
+  if (ev.target.closest("[data-close]") || ev.target.id === "dlg") return document.getElementById("dlg").close();
+  const hb = ev.target.closest("[data-hours]");
+  if (hb) { const f = document.querySelector(`[data-form="${hb.dataset.hours}"]`); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus(); }
+});
+document.addEventListener("change", async ev => {
+  const s = ev.target.closest("[data-move]"); if (!s) return;
+  await post("/api/move/" + s.dataset.move, { state: COLS.find(c => c[0] === s.value)[3] });
+});
+document.addEventListener("submit", async ev => {
+  const f = ev.target.closest("[data-form]"); if (!f) return; ev.preventDefault();
+  const [h, n] = f.querySelectorAll("input");
+  await post("/api/hours/" + f.dataset.form, { hours: parseFloat(h.value), note: n.value });
+});
+board.addEventListener("dragstart", ev => { const k = ev.target.closest(".k"); if (!k) return; dragging = true; k.classList.add("drag"); ev.dataTransfer.setData("text/plain", k.dataset.id); });
+board.addEventListener("dragend", () => { dragging = false; document.querySelectorAll(".drag,.over").forEach(x => x.classList.remove("drag", "over")); });
+board.addEventListener("dragover", ev => { const c = ev.target.closest(".cell"); if (c) { ev.preventDefault(); c.classList.add("over"); } });
+board.addEventListener("dragleave", ev => { const c = ev.target.closest(".cell"); if (c) c.classList.remove("over"); });
+board.addEventListener("drop", async ev => {
+  const c = ev.target.closest(".cell"); if (!c) return; ev.preventDefault();
+  const id = ev.dataTransfer.getData("text/plain"), item = last.items.find(t => String(t.id) === id);
+  if (item && colOf(item.state) !== c.dataset.col) await post("/api/move/" + id, { state: COLS.find(x => x[0] === c.dataset.col)[3] });
+});
+
+async function load(force) {
+  try {
+    const r = await (await fetch("/api/tasks")).json(); token = r.token; last = r;
+    const busy = document.getElementById("dlg").open || dragging || document.activeElement.closest?.(".hf");
+    if (force || !busy) render(r);
+  } catch (e) { document.getElementById("now").textContent = "Painel indisponível"; }
 }
 load(); setInterval(load, 30000);
 </script>

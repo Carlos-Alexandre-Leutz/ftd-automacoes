@@ -159,10 +159,35 @@ def pr_detail(pr_id):
     }
 
 
+def my_tasks():
+    """Itens (bug, PBI, tarefa) atribuídos a mim e ainda abertos, mais recentes primeiro. Exige Work Items (Read)."""
+    q = ("SELECT [System.Id] FROM workitems WHERE [System.AssignedTo] = @Me "
+         "AND [System.State] NOT IN ('Closed','Done','Removed','Resolved','Concluído','Removido') "
+         "ORDER BY [System.ChangedDate] DESC")
+    req = urllib.request.Request(f"{BASE}/_apis/wit/wiql?api-version=7.1&$top=100", data=json.dumps({"query": q}).encode(),
+                                 method="POST", headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        ids = [w["id"] for w in json.load(r)["workItems"]]
+    out = []
+    for i in range(0, len(ids), 100):
+        data = get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, ids[i:i + 100])), "api-version": "7.1",
+                   "fields": "System.Id,System.Title,System.WorkItemType,System.State,System.TeamProject,System.ChangedDate,Microsoft.VSTS.Common.Priority,Microsoft.VSTS.Common.Severity"})
+        for w in data["value"]:
+            f = w["fields"]
+            out.append({"id": w["id"], "title": f.get("System.Title"), "type": f.get("System.WorkItemType"),
+                        "state": f.get("System.State"), "project": f.get("System.TeamProject"),
+                        "changed": f.get("System.ChangedDate"), "priority": f.get("Microsoft.VSTS.Common.Priority"),
+                        "severity": f.get("Microsoft.VSTS.Common.Severity"),
+                        "link": f"{BASE}/{urllib.parse.quote(f.get('System.TeamProject') or '')}/_workitems/edit/{w['id']}"})
+    return sorted(out, key=lambda t: t["changed"] or "", reverse=True)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "prs":
         print(json.dumps(pending_prs(), ensure_ascii=False, indent=2))
+    elif cmd == "tasks":
+        print(json.dumps(my_tasks(), ensure_ascii=False, indent=2))
     elif cmd == "pr" and len(sys.argv) > 2:
         print(json.dumps(pr_detail(sys.argv[2]), ensure_ascii=False, indent=2))
     else:

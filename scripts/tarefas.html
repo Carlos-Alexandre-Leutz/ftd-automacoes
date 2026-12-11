@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minhas tarefas · FTD automações</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec;
+          --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d; --idle:#6a7385; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140;
+            --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66; --idle:#98a1b3; } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:20px; margin:0 0 4px } .sub { color:var(--muted); margin-bottom:20px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px }
+  .status { display:flex; align-items:center; gap:12px }
+  .dot { width:14px; height:14px; border-radius:50%; background:var(--idle); flex:none }
+  .ativo .dot { background:var(--ok) } .parado .dot, .nunca_iniciou .dot { background:var(--bad) }
+  .big { font-size:22px; font-weight:600 } .muted { color:var(--muted) }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px }
+  .num { font-size:28px; font-weight:600 } .lbl { color:var(--muted); font-size:13px }
+  h2 { font-size:15px; margin:0 0 10px }
+  details { border-top:1px solid var(--line) } details:first-of-type { border-top:0 }
+  summary { cursor:pointer; padding:10px 0; display:flex; gap:10px; align-items:baseline; list-style:none }
+  summary::-webkit-details-marker { display:none }
+  summary::before { content:"▸"; color:var(--muted); flex:none } details[open] > summary::before { content:"▾" }
+  .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); flex:none }
+  .tag.erro, .tag.revisãomanual { color:var(--bad); border-color:var(--bad) } .tag.veredito, .tag.aprovado, .tag.mesclado { color:var(--ok); border-color:var(--ok) }
+  .todo { border:1px solid var(--line); border-left:4px solid var(--warn); border-radius:8px; padding:10px 12px; margin:6px 0 4px }
+  .acts { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:6px } .acts button.approve { margin:0 }
+  .li { display:flex; gap:8px; padding:2px 0 } .row .ic { width:16px; flex:none; text-align:center }
+  .row.ok .ic, .row.approved .ic { color:var(--ok) } .row.fail .ic, .row.error .ic { color:var(--bad) }
+  details.tech { border-top:0; margin-top:10px } details.tech > summary { color:var(--muted); font-size:13px; padding:4px 0 }
+  details.sd { border-top:0 } details.sd > summary { padding:0; display:flex; gap:10px; align-items:baseline }
+  details.sd > summary::before { content:none } details.sd > summary::after { content:"▸"; color:var(--muted); margin-left:4px }
+  details.sd[open] > summary::after { content:"▾" }
+  .det { margin:2px 0 8px 74px; padding:8px 10px; background:var(--bg); border:1px solid var(--line); border-radius:8px; font-size:14px }
+  .det div { padding:4px 0; overflow-wrap:anywhere; white-space:pre-line }
+  .new { background:var(--warn); color:#fff; font-size:11px; font-weight:700; padding:1px 7px; border-radius:99px; text-transform:uppercase; flex:none; animation:pulse 1.4s ease-in-out infinite }
+  @keyframes pulse { 50% { opacity:.45 } }
+  .newbox { border-color:var(--warn) } .newbox a { color:inherit; font-weight:600 }
+  .why { color:var(--bad); margin:2px 0 8px; overflow-wrap:anywhere } a { color:inherit }
+  .tag.rodando, .tag.andamento { color:var(--warn); border-color:var(--warn) }
+  .ttl { overflow-wrap:anywhere; flex:1 }
+  .body { padding:0 0 12px 18px }
+  .row { display:flex; gap:10px; padding:4px 0; align-items:baseline }
+  .time { color:var(--muted); font-variant-numeric:tabular-nums; width:48px; flex:none }
+  .msg { overflow-wrap:anywhere }
+  .row .k { color:var(--muted); font-size:12px; width:70px; flex:none }
+  .row.error .msg { color:var(--bad) }
+  pre { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0 0;
+        white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.45 ui-monospace,monospace; max-height:420px; overflow:auto }
+  .sec { font-size:13px; color:var(--muted); margin-top:10px }
+  .alert { border-color:var(--bad); color:var(--bad) }
+  button.approve { background:var(--ok); color:#fff; border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; margin:4px 0 8px }
+  button.comment { background:var(--warn); color:#fff; border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer }
+  textarea { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:14px/1.45 system-ui,sans-serif; resize:vertical }
+  button.approve:disabled, button.comment:disabled { opacity:.5; cursor:default }
+  .nav { display:flex; gap:8px; margin:0 0 12px } .nav a { text-decoration:none; padding:4px 12px; border:1px solid var(--line); border-radius:99px; color:var(--muted) }
+  .nav a.on { color:var(--text); border-color:var(--text); font-weight:600 }
+  @media (max-width:520px) { .grid { grid-template-columns:1fr } }
+</style>
+<style>
+  .t { display:flex; gap:10px; align-items:baseline; padding:8px 0; border-top:1px solid var(--line) }
+  .t:first-child { border-top:0 } .t a { text-decoration:none } .t a:hover { text-decoration:underline }
+  .id { color:var(--muted); font-variant-numeric:tabular-nums; flex:none }
+  .gh { font-size:13px; color:var(--muted); margin:14px 0 2px; font-weight:600 }
+  .tag.bug { color:var(--bad); border-color:var(--bad) }
+  .tag.p1 { color:var(--warn); border-color:var(--warn) }
+  .when { color:var(--muted); font-size:13px; margin-left:auto; flex:none }
+  #q { width:100%; margin-bottom:12px }
+</style>
+</head>
+<body>
+<main>
+  <h1>FTD automações</h1>
+  <nav class="nav"><a href="/">PRs</a><a class="on" href="/tarefas">Minhas tarefas</a></nav>
+  <div class="sub" id="now">carregando…</div>
+  <div class="card alert" id="err" hidden></div>
+  <div class="card"><div class="grid">
+    <div><div class="num" id="nAll">0</div><div class="lbl">abertas para mim</div></div>
+    <div><div class="num" id="nBug">0</div><div class="lbl">bugs</div></div>
+    <div><div class="num" id="nDoing">0</div><div class="lbl">em andamento</div></div></div></div>
+  <div class="card">
+    <input id="q" type="search" placeholder="Filtrar por título, número ou estado" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit">
+    <div id="list"></div>
+  </div>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DOING = /progress|desenvolvimento/i;
+const ORDER = ["Em desenvolvimento", "In Progress", "Bloqueado", "Aguardando QA (testes)", "To Do", "New", "Planejado", "Design", "On Hold"];
+let tasks = [];
+function ago(iso) {
+  const d = Math.floor((Date.now() - new Date(iso)) / 86400000);
+  return d <= 0 ? "hoje" : d === 1 ? "ontem" : d < 60 ? `há ${d} dias` : `há ${Math.floor(d / 30)} meses`;
+}
+function render() {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const shown = tasks.filter(t => !q || `${t.id} ${t.title} ${t.state} ${t.type}`.toLowerCase().includes(q));
+  const by = {};
+  shown.forEach(t => (by[t.state] = by[t.state] || []).push(t));
+  const states = Object.keys(by).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+  document.getElementById("list").innerHTML = states.map(s => `<div class="gh">${esc(s)} · ${by[s].length}</div>` +
+    by[s].map(t => `<div class="t"><span class="id">#${t.id}</span>
+      <a class="ttl" href="${esc(t.link)}" target="_blank" rel="noopener">${esc(t.title)}</a>
+      ${t.type === "Bug" ? '<span class="tag bug">bug</span>' : `<span class="tag">${esc(t.type)}</span>`}
+      ${t.priority === 1 ? '<span class="tag p1">P1</span>' : ""}
+      <span class="when">${ago(t.changed)}</span></div>`).join("")).join("") || '<div class="muted">Nenhuma tarefa.</div>';
+}
+async function load() {
+  try {
+    const r = await (await fetch("/api/tasks")).json();
+    const e = document.getElementById("err");
+    e.hidden = !r.error; e.textContent = r.error || "";
+    tasks = r.tasks;
+    document.getElementById("nAll").textContent = tasks.length;
+    document.getElementById("nBug").textContent = tasks.filter(t => t.type === "Bug").length;
+    document.getElementById("nDoing").textContent = tasks.filter(t => DOING.test(t.state)).length;
+    document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
+    if (document.activeElement.id !== "q") render();
+  } catch (e) { document.getElementById("now").textContent = "Painel indisponível"; }
+}
+document.getElementById("q").addEventListener("input", render);
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>

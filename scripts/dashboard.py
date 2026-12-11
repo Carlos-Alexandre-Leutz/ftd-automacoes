@@ -122,6 +122,22 @@ def group_by_pr(events, running):
     return out
 
 
+_tasks = {"at": 0, "data": None, "error": None}
+
+
+def my_tasks():
+    """Minhas tarefas abertas no Azure Boards, com cache de 60 s."""
+    if time.time() - _tasks["at"] < 60 and (_tasks["data"] is not None or _tasks["error"]):
+        return _tasks
+    try:
+        _tasks.update(data=azdo.my_tasks(), error=None)
+    except Exception as e:  # noqa: BLE001
+        msg = "sem permissão: o token precisa de Work Items (Read)" if "401" in str(e) or "403" in str(e) else str(e)
+        _tasks.update(data=_tasks["data"], error=msg)
+    _tasks["at"] = time.time()
+    return _tasks
+
+
 def status():
     age = heartbeat_age()
     docker = running_reviews()
@@ -198,6 +214,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/status":
             self.send(200, json.dumps(status(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/tasks":
+            t = my_tasks()
+            self.send(200, json.dumps({"tasks": t["data"] or [], "error": t["error"]}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/tarefas":
+            self.send(200, open(os.path.join(HERE, "tarefas.html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path in ("/", "/index.html"):
             self.send(200, open(PAGE, "rb").read(), "text/html; charset=utf-8")
         else:

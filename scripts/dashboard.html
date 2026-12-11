@@ -157,8 +157,6 @@ async function refresh() {
     if (sig === lastSig || document.activeElement?.tagName === "TEXTAREA") return;   // não apaga o que você está editando
     lastSig = sig; lastData = s.prs;
     $("prs").innerHTML = s.prs.length ? s.prs.map(renderPr).join("") : "Nenhum PR novo hoje.";
-    document.querySelectorAll("#newbox a[data-goto]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault();
-      const d = document.querySelector(`details[data-pr="${a.dataset.goto}"]`); if (d) { d.open = true; d.scrollIntoView({behavior: "smooth", block: "start"}); } }));
     document.querySelectorAll("button.approve").forEach(b => b.addEventListener("click", () => approve(b)));
     document.querySelectorAll("button.comment").forEach(b => b.addEventListener("click", () => comment(b)));
     document.querySelectorAll("#prs details.sd").forEach(d => d.addEventListener("toggle", () =>
@@ -195,6 +193,11 @@ async function approve(btn) {
   } catch (e) { msg.textContent = "Falha de conexão com o painel."; btn.disabled = false; }
   refresh();
 }
+$("newbox").addEventListener("click", ev => {          // delegação: o banner é recriado a cada atualização
+  const a = ev.target.closest("a[data-goto]"); if (!a) return; ev.preventDefault();
+  const d = document.querySelector(`details[data-pr="${a.dataset.goto}"]`);
+  if (d) { d.open = true; d.scrollIntoView({behavior: "smooth", block: "start"}); }
+});
 refresh(); setInterval(refresh, 5000);
 </script>
 </body>

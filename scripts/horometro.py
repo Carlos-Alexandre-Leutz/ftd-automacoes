@@ -118,28 +118,31 @@ def enviados():
 
 
 def auto(hoje=None):
-    """Ao ligar o PC: envia o texto de cada dia útil recente (até 5 dias atrás, sem hoje) que ainda não foi enviado."""
+    """Ao ligar o PC: envia o texto do último dia útil (ontem; na segunda, a sexta) se ainda não foi enviado."""
     from datetime import date, timedelta
     if not load_conf():
         return
     done, hoje = enviados(), date.fromisoformat(hoje) if hoje else date.today()
     novos = []
-    for back in range(5, 0, -1):
+    for back in range(1, 4):
         d = hoje - timedelta(days=back)
         day = d.isoformat()
-        if d.weekday() >= 5 or day in done:
-            continue
+        if d.weekday() >= 5:
+            continue  # fim de semana: olha o dia útil anterior
+        if day in done:
+            break
         r = montar(day)
         if not r["text"]:
             done[day] = "vazio"
-            continue
+            break
         try:
             enviar(day, r["text"])
         except Exception as e:  # noqa: BLE001 - sem rede ou chave inválida: tenta de novo na próxima execução
             print(f"{day}: {e}", file=sys.stderr)
-            continue
+            break
         done[day] = "enviado"
         novos.append(day)
+        break
     json.dump(done, open(SENT, "w", encoding="utf-8"))
     if novos:
         notify.send("Horômetro atualizado", f"Texto de {', '.join(d[8:] + '/' + d[5:7] for d in novos)} enviado. Aceite no Horômetro.", "aprovado")

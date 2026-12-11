@@ -87,9 +87,10 @@ def pr_detail(pr_id):
             pbis += azdo.work_items([i])
         except Exception:  # noqa: BLE001
             pass
+    full = lambda h: _req("GET", f"{repo()}/commit/{h}", {"fields": "hash"})["hash"]  # noqa: E731  (a API do PR devolve só 12 caracteres)
     return {"id": pr["id"], "title": pr["title"], "description": pr.get("description"), "state": pr["state"],
             "branch": pr["source"]["branch"]["name"], "target": pr["destination"]["branch"]["name"],
-            "source": pr["source"]["commit"]["hash"], "targetCommit": pr["destination"]["commit"]["hash"],
+            "source": full(pr["source"]["commit"]["hash"]), "targetCommit": full(pr["destination"]["commit"]["hash"]),
             "workItems": pbis, "comments": [{"author": c["user"]["display_name"], "text": c["content"]["raw"],
                                          "file": (c.get("inline") or {}).get("path")} for c in comments if not c.get("deleted")]}
 
@@ -99,8 +100,9 @@ def my_vote(pr_id):
     uid = me()["account_id"]
     pr = _req("GET", f"{repo()}/pullrequests/{pr_id}", {"fields": "state,participants,source.commit.hash"})
     mine = next((p for p in pr.get("participants", []) if (p.get("user") or {}).get("account_id") == uid), {})
+    full = _req("GET", f"{repo()}/commit/{pr['source']['commit']['hash']}", {"fields": "hash"})["hash"]
     return {"OPEN": "active", "MERGED": "completed", "DECLINED": "abandoned", "SUPERSEDED": "abandoned"}.get(pr["state"], pr["state"].lower()), \
-        10 if mine.get("approved") else 0, pr["source"]["commit"]["hash"]
+        10 if mine.get("approved") else 0, full
 
 
 def approve(pr_id):

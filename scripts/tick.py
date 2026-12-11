@@ -132,7 +132,7 @@ def main():
     try:
         if only:
             d = prsource.detail(only)
-            prs = [{"id": int(only), "title": d["title"], "author": "(teste)", "branch": d["branch"], "target": d["target"]}]
+            prs = [{"id": only, "title": d["title"], "author": "(teste)", "branch": d["branch"], "target": d["target"]}]
         else:
             prs = prsource.pending()
     except Exception as e:  # noqa: BLE001

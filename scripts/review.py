@@ -96,9 +96,9 @@ def git(*args):
     return subprocess.run(["git", "-C", MIRROR, *args], capture_output=True, text=True, check=True).stdout
 
 
-def get_diff(detail):
+def get_diff(detail, pid=""):
     src, tgt = detail["source"], detail["targetCommit"]
-    git("fetch", "-q", "origin", src, tgt)
+    prsource.fetch(pid, detail, git)
     base = git("merge-base", tgt, src).strip()
     files = git("diff", "--name-status", base, src).strip().splitlines()
     diff = git("diff", "-U8", base, src)
@@ -288,7 +288,7 @@ def main():
     events.emit("step", pr_id, "Lendo a tarefa e analisando o código")
     try:
         detail = prsource.detail(pr_id)
-        files, diff = get_diff(detail)
+        files, diff = get_diff(detail, pr_id)
         prompt = (PROMPT.replace("{id}", str(detail["id"])).replace("{title}", detail["title"])
                   .replace("{branch}", detail["branch"]).replace("{target}", detail["target"])
                   .replace("{pr_description}", detail["description"] or "(vazia)")

@@ -74,3 +74,12 @@ def pending():
         except Exception as e:  # noqa: BLE001 - uma origem fora do ar não derruba a outra
             print("bitbucket:", e, file=sys.stderr)
     return out
+
+
+def fetch(pid, d, git):
+    """Baixa para o espelho os commits do PR. Azure aceita buscar por hash; o Bitbucket é mais seguro por nome de branch."""
+    if is_bb(pid):
+        git("fetch", "-q", "origin", f"+refs/heads/{d['branch']}:refs/remotes/origin/{d['branch']}",
+            f"+refs/heads/{d['target']}:refs/remotes/origin/{d['target']}")
+    else:
+        git("fetch", "-q", "origin", d["source"], d["targetCommit"])

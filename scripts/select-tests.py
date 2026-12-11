@@ -29,7 +29,7 @@ def git(*a):
 def main():
     d = prsource.detail(sys.argv[1])
     src, tgt = d["source"], d["targetCommit"]
-    git("fetch", "-q", "origin", src, tgt)
+    prsource.fetch(sys.argv[1], d, git)
     base = git("merge-base", tgt, src).strip()
     changed = [l.split("\t")[-1] for l in git("diff", "--name-status", base, src).splitlines()]
     classes, files = set(), set()

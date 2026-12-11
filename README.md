@@ -9,6 +9,7 @@ Painel local que concentra o dia de trabalho de quem desenvolve no Azure DevOps:
 | **Home** | Resumo de tudo: PRs, tarefas em andamento, reuniões que ainda faltam hoje, mensagens do Teams e os últimos dias do Horômetro. |
 | **PRs** | PRs em que você é revisor, com veredito, o que fazer, comentário sugerido e botões *Aprovar* e *Comentar*. (O review automático com testes é opcional e específico do Vulcano, veja abaixo.) |
 | **Minhas tarefas** | Quadro da sprint atual (To Do, Em progresso, On Hold, Done), agrupado por PBI. Arraste para mover, lance horas, leia a descrição completa. Tudo é gravado no Azure Boards. |
+| **Resumo do dia** (topo da Home) | "O que fazer hoje" (bugs urgentes primeiro, tarefa em andamento, PRs, mensagens do Teams, preparação para cada reunião que falta) e "o que fiz ontem" (fechei, continuei, iniciei, PRs e reuniões) com o botão *Copiar para a daily*. Montado sozinho assim que o painel sobe. |
 | **Reuniões de hoje** | Agenda do Outlook (link `.ics`), com botão *Entrar* nas reuniões do Teams. |
 | **Configurações** | Onde você preenche as chaves e links. Nada fica no código. |
 | **Caixa do Teams** (canto inferior direito) | Conversas com mensagem nova, com o texto, *Visto* e *Abrir no Teams*. |
@@ -105,6 +106,11 @@ Sem ela, o painel não sabe quando você respondeu e o lembrete de 5 minutos toc
 
 O que a extensão envia ao painel local: o número de não lidas do título da aba, se a aba está em foco e o título da aba. **Nenhum conteúdo de conversa.** O painel só aceita esses sinais de uma extensão do Chrome e com o token da sessão.
 
+### 5. Bitbucket (PRs do Vulcano, opcional)
+
+Mesma ideia do Azure, para repositórios no Bitbucket Cloud. Crie um **token de API com escopos** em  
+`https://id.atlassian.com/manage-profile/security/api-tokens` (app **Bitbucket**) com `read:user`, `read:repository`, `read:pullrequest`, `write:pullrequest` (e `read:account`). Em **Configurações → Bitbucket** informe workspace, repositório, o e-mail da conta Atlassian e o token. Os PRs do Bitbucket aparecem como **Bitbucket #<número>**. A tarefa é lida do **Azure Boards** a partir do link ou número no título/descrição do PR. Por padrão o review **só avisa** nos PRs do Bitbucket; para aprovar sozinho use `BB_AUTO_APPROVE=1`. Crie o clone espelho uma vez: `scripts/setup-mirror-bb.sh`.
+
 ## Review automático de PRs (opcional, específico do Vulcano)
 
 Desligado por padrão. Quando ligado, a cada minuto o job procura PRs em que você é revisor, baixa a branch, roda os testes do bloco alterado em um container, confere a tarefa vinculada e **aprova sozinho se tudo estiver certo**; caso contrário avisa no painel com o que fazer. Nunca comenta nem reprova sozinho.
@@ -152,7 +158,7 @@ Para testar sem votar: `python3 scripts/tick.py --only <id-do-pr> --dry-run`.
 ```
 scripts/                 código (Python, sem dependências) e páginas do painel
   dashboard.py           servidor local e API        install-services.sh  instala/remove os serviços
-  azdo.py                cliente do Azure DevOps     teams_listener.py    lê as notificações do Teams
+  azdo.py bitbucket.py   clientes do Azure DevOps e do Bitbucket     teams_listener.py    lê as notificações do Teams
   horometro.py           texto do dia e envio        agenda.py            lê o calendário .ics
   tick.py                job de 1 minuto             review.py, run-tests.sh  review de PRs (opcional)
 extensao-chrome/         extensão da ponte do Teams

@@ -29,6 +29,7 @@ FIELDS = {
     "BB_REPO": ("bitbucket", "Repositório", False),
     "BB_EMAIL": ("bitbucket", "E-mail da sua conta Atlassian", False),
     "BB_TOKEN": ("bitbucket", "Token de API do Bitbucket", True),
+    "BB_AUTO_APPROVE": ("bitbucket", "Aprovar PRs do Bitbucket sozinho (1 = sim, vazio = só avisar)", False),
     "REVIEW_PRS": ("revisao", "Revisar PRs automaticamente (1 = sim, vazio = não)", False),
     "AUTO_APPROVE": ("revisao", "Aprovar sozinho quando tudo estiver certo (1 = sim, 0 = só avisar)", False),
     "AGENDA_ICS_URL": ("outlook", "Link .ics do calendário", True),

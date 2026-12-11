@@ -103,8 +103,6 @@
 </head>
 <body>
 <main>
-  <h1>FTD automações</h1>
-  <nav class="nav"><a href="/">PRs</a><a class="on" href="/tarefas">Minhas tarefas</a><a href="https://carlos-alexandre-leutz.github.io/pontoeletronico/index.html" target="_blank" rel="noopener">Horômetro ↗</a><a href="https://dev.azure.com/ftd-educacao/FTD/_sprints/taskboard/Projeto%20-%20Squad%20Editorial" target="_blank" rel="noopener">Board da sprint ↗</a><a href="https://dev.azure.com/ftd-educacao/Vulcano/_git/Vulcano/pullrequests?_a=active" target="_blank" rel="noopener">PRs no Azure ↗</a></nav>
   <div class="sub" id="now">carregando…</div>
   <div class="card alert" id="err" hidden></div>
   <div class="card" id="sprint"></div>
@@ -131,7 +129,7 @@ const COLS = [
 const colOf = st => ["done", "hold", "todo", "doing"].find(k => COLS.find(c => c[0] === k)[2].test(st)) || "todo";
 const typeCls = t => /bug/i.test(t) ? "bug" : /product backlog|pbi/i.test(t) ? "pbi-t" : /planejad/i.test(t) ? "np" : /task|tarefa/i.test(t) ? "task" : "other";
 const typeName = t => t === "Product Backlog Item" ? "PBI" : t;
-let token = "", last = null, dragging = false;
+let token = "", last = null, dragging = false, newIds = [];
 
 function toast(msg, bad) {
   const t = document.createElement("div"); t.className = "toast" + (bad ? " err" : ""); t.textContent = msg;
@@ -171,7 +169,7 @@ function render(r) {
   const card = t => {
     const cur = colOf(t.state), c = t.completed, rem = t.remaining;
     return `<div class="k ${typeCls(t.type)}" draggable="true" data-id="${t.id}">
-      <div class="t1" data-open="${t.id}">${esc(t.title)}</div>
+      <div class="t1" data-open="${t.id}">${newIds.includes(t.id) ? '<span class="ty bug" style="margin-right:6px">NOVO</span>' : ""}${esc(t.title)}</div>
       <div class="m"><a class="lk" href="${esc(t.link)}" target="_blank" rel="noopener" title="Abrir no Azure">#${t.id} ↗</a><span class="ty ${typeCls(t.type)}">${esc(typeName(t.type))}</span><span>${esc(t.state)}</span>
         ${c != null || rem != null ? `<span>⏱ ${c ?? 0} h${rem != null ? ` · restam ${rem} h` : ""}</span>` : ""}${t.priority === 1 ? '<span class="ty task">P1</span>' : ""}</div>
       <div class="act"><select data-move="${t.id}">${COLS.map(([k, n]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${n}</option>`).join("")}</select>
@@ -238,6 +236,8 @@ board.addEventListener("drop", async ev => {
 async function load(force) {
   try {
     const r = await (await fetch("/api/tasks")).json(); token = r.token; last = r;
+    if (r.newIds.length && !newIds.length) setTimeout(() => fetch("/api/tasks/seen", { method: "POST", headers: { "X-Token": token } }).then(() => (newIds = [])), 8000); // viu: a bolinha some
+    newIds = r.newIds.length ? r.newIds : newIds;
     const busy = document.getElementById("dlg").open || document.getElementById("hdlg").open || dragging || document.activeElement.closest?.(".hf");
     if (force || !busy) render(r);
   } catch (e) { document.getElementById("now").textContent = "Painel indisponível"; }
@@ -259,5 +259,6 @@ document.getElementById("hsend").addEventListener("click", async () => {
 });
 load(); setInterval(load, 30000);
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>

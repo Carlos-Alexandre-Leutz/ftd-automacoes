@@ -161,6 +161,17 @@ def pr_detail(pr_id):
     }
 
 
+def assigned_open():
+    """Itens (bug, tarefa, PBI) abertos e atribuídos a mim, em qualquer sprint: id e tipo."""
+    q = ("SELECT [System.Id] FROM workitems WHERE [System.AssignedTo] = @Me "
+         "AND [System.WorkItemType] IN ('Bug','Task','Product Backlog Item','Não Planejados') "
+         "AND [System.State] NOT IN ('Closed','Done','Removed','Resolved','Concluído','Removido')")
+    req = urllib.request.Request(f"{BASE}/_apis/wit/wiql?api-version=7.1", data=json.dumps({"query": q}).encode(), method="POST",
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return [w["id"] for w in json.load(r)["workItems"]]
+
+
 def current_sprints():
     """Sprints em andamento hoje, nos times de que faço parte."""
     from datetime import date

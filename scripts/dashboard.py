@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import events  # noqa: E402
 import horometro  # noqa: E402
+import teams  # noqa: E402
 import notify  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
@@ -139,6 +140,42 @@ def my_tasks():
     return _tasks
 
 
+_assigned = {"at": 0, "ids": []}
+SEEN_TASKS = os.path.join(RUNS, "tasks-seen.json")
+
+
+def assigned_ids():
+    if time.time() - _assigned["at"] > 60:
+        try:
+            _assigned.update(ids=azdo.assigned_open(), at=time.time())
+        except Exception:  # noqa: BLE001
+            _assigned["at"] = time.time() - 50
+    return _assigned["ids"]
+
+
+def new_task_ids():
+    """Itens que apareceram para mim desde a última vez que você abriu 'Minhas tarefas' (a 1ª leitura só marca o que já existe)."""
+    ids = assigned_ids()
+    try:
+        seen = set(json.load(open(SEEN_TASKS, encoding="utf-8")))
+    except (OSError, ValueError):
+        if ids:
+            json.dump(ids, open(SEEN_TASKS, "w", encoding="utf-8"))
+        return []
+    return [i for i in ids if i not in seen]
+
+
+def unread_prs():
+    """PRs que avisei (novo / revisão manual) e você ainda não abriu no painel, e que seguem abertos."""
+    sent, read, out = notify._load("notify.json"), notify._load("read.json"), []
+    for pr, info in sent.items():
+        if pr in read or time.time() - info.get("at", 0) > 86400 or info.get("kind") == "aprovado":
+            continue
+        if pr_live(pr)["status"] == "active":
+            out.append(pr)
+    return out
+
+
 def status():
     age = heartbeat_age()
     docker = running_reviews()
@@ -179,14 +216,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/(\d+)", self.path)
-        hm = self.path == "/api/horometro/send"
+        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
         if not ((m or hm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
             return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
         if hm:
-            return self.horometro_send()
+            return self.simple_post()
         action, pr = m.group(1), m.group(2)
         if action == "read":  # você abriu o PR no painel: cancela o lembrete
             notify.mark_read(pr)
@@ -216,6 +253,17 @@ class Handler(BaseHTTPRequestHandler):
             events.emit("error", pr, f"Falha ao {'aprovar' if action == 'approve' else 'comentar'} pelo painel: {msg} | {link}")
             body = {"ok": False, "error": msg}
         self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def simple_post(self):
+        """POSTs sem número no caminho: horômetro, 'visto' do Teams e 'vistas' das tarefas."""
+        if self.path == "/api/horometro/send":
+            return self.horometro_send()
+        if self.path == "/api/teams/seen":
+            n = int(self.headers.get("Content-Length") or 0)
+            teams.mark_seen((json.loads(self.rfile.read(min(n, 2000)) or b"{}")).get("id"))
+        else:
+            json.dump(assigned_ids(), open(SEEN_TASKS, "w", encoding="utf-8"))
+        self.send(200, b'{"ok":true}', "application/json")
 
     def horometro_send(self):
         """Deixa o texto do dia (já editado por você) pendente no Horômetro."""
@@ -257,7 +305,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, json.dumps(status(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/tasks":
             t = my_tasks()
-            self.send(200, json.dumps({**(t["data"] or {"sprints": [], "items": []}), "error": t["error"], "token": TOKEN}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+            self.send(200, json.dumps({**(t["data"] or {"sprints": [], "items": []}), "error": t["error"], "token": TOKEN, "newIds": new_task_ids()}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/teams":
+            self.send(200, json.dumps(teams.list_items(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/badges":
+            self.send(200, json.dumps({"prs": len(unread_prs()), "tasks": len(new_task_ids()), "teams": teams.list_items()["unseen"], "token": TOKEN}).encode(), "application/json")
+        elif self.path == "/nav.js":
+            self.send(200, open(os.path.join(HERE, "nav.js"), "rb").read(), "text/javascript; charset=utf-8")
         elif self.path.startswith("/api/horometro"):
             q = dict(x.split("=", 1) for x in self.path.partition("?")[2].split("&") if "=" in x)
             day = q.get("date") or time.strftime("%Y-%m-%d")

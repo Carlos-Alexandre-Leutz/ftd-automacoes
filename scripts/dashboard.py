@@ -17,6 +17,7 @@ import sys
 sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import events  # noqa: E402
+import horometro  # noqa: E402
 import notify  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
@@ -178,11 +179,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/(\d+)", self.path)
+        hm = self.path == "/api/horometro/send"
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
-        if not (m and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
+        if not ((m or hm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
             return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
+        if hm:
+            return self.horometro_send()
         action, pr = m.group(1), m.group(2)
         if action == "read":  # você abriu o PR no painel: cancela o lembrete
             notify.mark_read(pr)
@@ -213,6 +217,19 @@ class Handler(BaseHTTPRequestHandler):
             body = {"ok": False, "error": msg}
         self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
+    def horometro_send(self):
+        """Deixa o texto do dia (já editado por você) pendente no Horômetro."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            data = json.loads(self.rfile.read(min(n, 20000)) or b"{}")
+            horometro.enviar(str(data.get("day") or ""), data.get("text"))
+            done = horometro.enviados(); done[str(data["day"])] = "enviado"
+            json.dump(done, open(horometro.SENT, "w", encoding="utf-8"))
+            body = {"ok": True}
+        except Exception as e:  # noqa: BLE001
+            body = {"ok": False, "error": str(e)}
+        self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
     def task_action(self, action, wid):
         """Mover tarefa de coluna ou registrar horas (e comentário) no Azure Boards."""
         try:
@@ -241,6 +258,15 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/tasks":
             t = my_tasks()
             self.send(200, json.dumps({**(t["data"] or {"sprints": [], "items": []}), "error": t["error"], "token": TOKEN}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path.startswith("/api/horometro"):
+            q = dict(x.split("=", 1) for x in self.path.partition("?")[2].split("&") if "=" in x)
+            day = q.get("date") or time.strftime("%Y-%m-%d")
+            try:
+                body = {**horometro.montar(day), "configured": bool(horometro.load_conf()), "agenda": bool(azdo.ENV.get("AGENDA_ICS_URL")),
+                        "sent": horometro.enviados().get(day)}
+            except Exception as e:  # noqa: BLE001
+                body = {"error": str(e)}
+            self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif re.fullmatch(r"/api/item/\d+", self.path):
             try:
                 body = azdo.item_detail(int(self.path.rsplit("/", 1)[1]))

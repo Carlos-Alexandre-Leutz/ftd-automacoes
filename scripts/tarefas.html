@@ -108,6 +108,11 @@
   <div class="sub" id="now">carregando…</div>
   <div class="card alert" id="err" hidden></div>
   <div class="card" id="sprint"></div>
+  <details class="card" id="horo"><summary style="cursor:pointer;font-weight:600">Horômetro · resumo do dia <span class="muted" id="hstat" style="font-weight:400"></span></summary>
+    <div style="margin-top:10px"><label class="muted">Dia <input id="hday" type="date" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit"></label>
+      <textarea id="htext" rows="4" style="margin-top:8px" placeholder="Nada registrado neste dia."></textarea>
+      <div class="acts"><button class="comment" id="hsend">Enviar ao Horômetro</button><span id="hmsg" class="muted"></span></div>
+      <div class="muted" id="hhelp" style="margin-top:8px;font-size:13px"></div></div></details>
   <div class="board" id="board"></div>
 </main>
 <dialog id="hdlg" style="width:min(380px,92vw)"><form class="modal" id="hform" method="dialog">
@@ -237,6 +242,21 @@ async function load(force) {
     if (force || !busy) render(r);
   } catch (e) { document.getElementById("now").textContent = "Painel indisponível"; }
 }
+async function loadHoro() {
+  const day = document.getElementById("hday").value, r = await (await fetch("/api/horometro?date=" + day)).json();
+  document.getElementById("htext").value = r.error ? "" : r.text;
+  document.getElementById("hstat").textContent = r.sent ? "· já enviado" : "";
+  document.getElementById("hhelp").innerHTML = r.error ? esc(r.error) : [
+    r.configured ? "" : "Falta conectar o Horômetro: no site, Conectar IA → Gerar conexão, e cole o prompt em ~/.config/ftd-automacoes/horometro-prompt.txt.",
+    r.agenda ? "" : "Reuniões: ainda sem agenda. Publique o calendário do Outlook (link .ics) e ponha AGENDA_ICS_URL no .env."].filter(Boolean).join("<br>");
+}
+const hd = document.getElementById("hday"); hd.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+hd.addEventListener("change", loadHoro); document.getElementById("horo").addEventListener("toggle", e => e.target.open && loadHoro());
+document.getElementById("hsend").addEventListener("click", async () => {
+  const r = await (await fetch("/api/horometro/send", { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" },
+    body: JSON.stringify({ day: hd.value, text: document.getElementById("htext").value }) })).json();
+  document.getElementById("hmsg").textContent = r.ok ? "Enviado: aceite o texto no Horômetro." : r.error; if (r.ok) loadHoro();
+});
 load(); setInterval(load, 30000);
 </script>
 </body>

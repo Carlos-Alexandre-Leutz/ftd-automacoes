@@ -345,12 +345,45 @@ def item_detail(wid):
     }
 
 
+def day_activity(day):
+    """O que mexi em cada tarefa da sprint no dia (AAAA-MM-DD): iniciei, continuei ou fechei, pelo histórico de estados."""
+    from datetime import datetime
+    prog = re.compile(r"progress|desenvolvimento", re.I)
+
+    def local_day(iso):
+        return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone().date().isoformat()
+
+    out = {"iniciei": [], "continuei": [], "fechei": []}
+    for t in sprint_board()["items"]:
+        if t["type"] == "Product Backlog Item":
+            continue
+        revs = get(f"{BASE}/_apis/wit/workItems/{t['id']}/revisions", {"api-version": "7.1"})["value"]
+        rows = sorted(((local_day(r["fields"]["System.ChangedDate"]), r["fields"].get("System.State")) for r in revs), key=lambda x: x[0])
+        before = [st for d, st in rows if d < day]
+        today = [st for d, st in rows if d == day]
+        upto = before + today
+        if not upto:
+            continue
+        prev, end = (before[-1] if before else None), upto[-1]
+        worked = any(prog.search(st or "") for st in today)
+        item = {"id": t["id"], "title": t["title"], "pbi": t["parent"]["id"] if t.get("parent") else None,
+                "pai": t["parent"]["type"] if t.get("parent") else None}
+        if end in ("Done", "Closed", "Resolved"):
+            if prev not in ("Done", "Closed", "Resolved") and today:
+                out["fechei"].append({**item, "inicieiTambem": worked and not (prev and prog.search(prev))})
+        elif prog.search(end or ""):
+            (out["continuei"] if prev and prog.search(prev) else out["iniciei"]).append(item)
+    return out
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "prs":
         print(json.dumps(pending_prs(), ensure_ascii=False, indent=2))
     elif cmd == "item" and len(sys.argv) > 2:
         print(json.dumps(item_detail(sys.argv[2]), ensure_ascii=False, indent=2))
+    elif cmd == "day" and len(sys.argv) > 2:
+        print(json.dumps(day_activity(sys.argv[2]), ensure_ascii=False, indent=2))
     elif cmd == "canwrite":
         print(can_write_items())
     elif cmd == "tasks":

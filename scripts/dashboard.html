@@ -129,7 +129,7 @@ function renderPr(g) {
         <div class="acts">
           ${active && c && c.comentario ? `<button class="comment" data-pr="${esc(g.pr)}">Comentar no PR</button>` : ""}
           ${active ? `<button class="approve" data-pr="${esc(g.pr)}">Aprovar este PR</button>` : ""}
-          ${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">Abrir no Azure ↗</a>` : ""}
+          ${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${String(g.pr).startsWith("bb-") ? "Abrir no Bitbucket" : "Abrir no Azure"} ↗</a>` : ""}
           <span class="muted" id="msg-${esc(g.pr)}"></span></div></div>
       <div class="sec">O que o job fez</div>${steps}
       ${c ? `<div class="sec">Veredito</div>${list(c.feito, "g")}${list(c.faltou, "r")}${list(c.graves, "y")}` : ""}

@@ -19,6 +19,8 @@ import azdo  # noqa: E402
 import events  # noqa: E402
 import horometro  # noqa: E402
 import teams  # noqa: E402
+import config  # noqa: E402
+import agenda  # noqa: E402
 import notify  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
@@ -216,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/(\d+)", self.path)
-        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen")
+        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
@@ -258,6 +260,20 @@ class Handler(BaseHTTPRequestHandler):
         """POSTs sem número no caminho: horômetro, 'visto' do Teams e 'vistas' das tarefas."""
         if self.path == "/api/horometro/send":
             return self.horometro_send()
+        if self.path.startswith("/api/config/"):
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                data = json.loads(self.rfile.read(min(n, 50000)) or b"{}")
+                if self.path.endswith("/save"):
+                    config.save(data.get("values") or {})
+                    if (data.get("connection") or "").strip():
+                        config.save_connection(data["connection"])
+                    body = {"ok": True}
+                else:
+                    body = {"ok": True, "checks": config.test(str(data.get("section")))}
+            except Exception as e:  # noqa: BLE001
+                body = {"ok": False, "error": str(e)}
+            return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.path == "/api/teams/seen":
             n = int(self.headers.get("Content-Length") or 0)
             teams.mark_seen((json.loads(self.rfile.read(min(n, 2000)) or b"{}")).get("id"))
@@ -306,6 +322,20 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/tasks":
             t = my_tasks()
             self.send(200, json.dumps({**(t["data"] or {"sprints": [], "items": []}), "error": t["error"], "token": TOKEN, "newIds": new_task_ids()}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/config":
+            self.send(200, json.dumps(config.public(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/links":
+            self.send(200, json.dumps(config.links(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path.startswith("/api/meetings"):
+            q = dict(x.split("=", 1) for x in self.path.partition("?")[2].split("&") if "=" in x)
+            day = q.get("date") or time.strftime("%Y-%m-%d")
+            try:
+                body = {"day": day, "meetings": agenda.meetings(day, azdo.ENV.get("AGENDA_ICS_URL")), "configured": bool(azdo.ENV.get("AGENDA_ICS_URL"))}
+            except Exception as e:  # noqa: BLE001
+                body = {"day": day, "meetings": [], "configured": bool(azdo.ENV.get("AGENDA_ICS_URL")), "error": str(e)}
+            self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path in ("/configuracoes", "/reunioes"):
+            self.send(200, open(os.path.join(HERE, self.path[1:] + ".html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path == "/api/teams":
             self.send(200, json.dumps(teams.list_items(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/badges":

@@ -52,6 +52,7 @@ def events(text):
             if n == "DTSTART": cur["start"] = parse_dt(v, p)
             elif n == "DTEND": cur["end"] = parse_dt(v, p)
             elif n == "SUMMARY": cur["title"] = v.replace("\\,", ",").replace("\\;", ";").replace("\\n", " ").strip()
+            elif n in ("DESCRIPTION", "LOCATION", "URL"): cur["texto"] = cur.get("texto", "") + " " + v.replace("\\n", " ").replace("\\,", ",")
             elif n == "STATUS": cur["status"] = v.upper()
             elif n == "RRULE": cur["rrule"] = dict(x.split("=", 1) for x in v.split(";") if "=" in x)
             elif n == "EXDATE": cur["ex"] += [d for d in (parse_dt(x, p) for x in v.split(",")) if d]
@@ -124,7 +125,8 @@ def meetings(day, url):
         occ = occurs(ev, d)
         if occ:
             dur = (ev["end"] - ev["start"]) if ev.get("end") else timedelta(0)
-            out.append({"inicio": occ.strftime("%H:%M"), "fim": (occ + dur).strftime("%H:%M"), "titulo": ev["title"]})
+            link = next((u for u in re.findall(r"https?://[^\s<>\"\\]+", ev.get("texto", "")) if re.search(r"teams\.(microsoft|live)|zoom\.us|meet\.google|webex", u)), None)
+            out.append({"inicio": occ.strftime("%H:%M"), "fim": (occ + dur).strftime("%H:%M"), "titulo": ev["title"], "link": link})
     out = [m for m in out if not re.search(r"almo[cç]o|lunch|intervalo", m["titulo"], re.I)]  # pausas não são reunião
     seen = set()
     return sorted((m for m in out if not ((m["inicio"], m["titulo"]) in seen or seen.add((m["inicio"], m["titulo"])))), key=lambda m: m["inicio"])

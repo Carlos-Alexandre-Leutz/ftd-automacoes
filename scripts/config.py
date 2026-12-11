@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Configuração das integrações (Azure DevOps, Outlook, Horômetro, Teams), feita pela aba Configurações.
+
+Tudo fica em ~/.config/ftd-automacoes/ (fora do código e do GitHub). Segredos nunca voltam para a tela:
+ela só mostra "configurado". Quem baixar o projeto preenche isso na aba, sem editar arquivos.
+"""
+import json
+import os
+import re
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import agenda  # noqa: E402
+import azdo  # noqa: E402
+import horometro  # noqa: E402
+import teams  # noqa: E402
+
+# chave -> (seção, rótulo, segredo?)
+FIELDS = {
+    "AZDO_ORG": ("azure", "Organização (ex.: minha-empresa)", False),
+    "AZDO_PROJECT": ("azure", "Projeto dos PRs", False),
+    "AZDO_REPO": ("azure", "Repositório dos PRs", False),
+    "AZDO_WORK_PROJECT": ("azure", "Projeto das tarefas (Boards)", False),
+    "AZDO_TEAM": ("azure", "Time (para o link do board da sprint)", False),
+    "AZDO_PAT": ("azure", "Token de acesso (PAT)", True),
+    "AGENDA_ICS_URL": ("outlook", "Link .ics do calendário", True),
+    "HOROMETRO_URL": ("horometro", "Endereço do site do Horômetro", False),
+    "TEAMS_URL": ("teams", "Endereço do Teams", False),
+    "TEAMS_SOUND": ("teams", "Arquivo de som para mensagens (opcional)", False),
+    "TEAMS_MATCH": ("teams", "Filtro avançado das notificações (opcional)", False),
+}
+DEFAULTS = {"HOROMETRO_URL": "https://carlos-alexandre-leutz.github.io/pontoeletronico/index.html", "TEAMS_URL": "https://teams.cloud.microsoft/"}
+
+
+def public():
+    """Valores não secretos e, para todos, se já estão preenchidos."""
+    azdo.reload()
+    out = {k: {"section": sec, "label": lab, "secret": sec_, "set": bool(azdo.ENV.get(k)),
+               "value": "" if sec_ else azdo.ENV.get(k, DEFAULTS.get(k, ""))} for k, (sec, lab, sec_) in FIELDS.items()}
+    conf = horometro.load_conf()
+    out["_horometro_conexao"] = {"set": bool(conf), "value": f"…{conf['uid'][-4:]}" if conf else ""}
+    return out
+
+
+def save(values):
+    """Grava no arquivo de configuração; segredo vazio = mantém o atual."""
+    path = azdo.CONF
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    lines = open(path, encoding="utf-8").read().splitlines() if os.path.exists(path) else []
+    for k, v in values.items():
+        if k not in FIELDS:
+            continue
+        v = re.sub(r"[\r\n]", "", str(v or "")).strip()
+        if FIELDS[k][2] and not v:
+            continue
+        lines = [ln for ln in lines if not ln.startswith(k + "=")]
+        if v:
+            lines.append(f"{k}={v}")
+    open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    os.chmod(path, 0o600)
+    azdo.reload()
+
+
+def save_connection(text):
+    """Aceita o prompt inteiro (ou só o bloco JSON) que o Horômetro gera em 'Conectar IA'."""
+    m = re.search(r"\{[^{}]*\"projectId\"[^{}]*\}", text or "", re.S)
+    try:
+        conf = json.loads(m.group(0)) if m else None
+    except ValueError:
+        conf = None
+    if not conf or not all(conf.get(k) for k in ("projectId", "apiKey", "uid", "chave")):
+        raise ValueError("não achei a conexão: cole o prompt inteiro gerado em Conectar IA > Gerar conexão")
+    path = os.path.join(horometro.CONF_DIR, "horometro.json")
+    json.dump({k: conf[k] for k in ("projectId", "apiKey", "uid", "chave")}, open(path, "w", encoding="utf-8"))
+    os.chmod(path, 0o600)
+
+
+def test(section):
+    """Confere uma integração. Devolve lista de {ok, msg}."""
+    azdo.reload()
+    r = []
+    try:
+        if section == "azure":
+            if not azdo.configured():
+                return [{"ok": False, "msg": "preencha organização, projeto, repositório e token"}]
+            r.append({"ok": True, "msg": f"conectado como {azdo.get(f'{azdo.BASE}/_apis/connectionData', {'api-version': '7.1-preview'})['authenticatedUser']['providerDisplayName']}"})
+            try:
+                azdo.get(f"{azdo.repo_url()}/pullrequests", {"searchCriteria.status": "active", "$top": 1, "api-version": "7.1"})
+                r.append({"ok": True, "msg": "consegue ler os PRs"})
+            except Exception as e:  # noqa: BLE001
+                r.append({"ok": False, "msg": f"não leu os PRs ({e}): o token precisa de Code (Read)"})
+            w = azdo.can_write_items()
+            r.append({"ok": bool(w), "msg": "pode alterar tarefas (mover, horas, comentários)" if w else "sem permissão de escrita em tarefas: o token precisa de Work Items (Read & write)"})
+        elif section == "outlook":
+            url = azdo.ENV.get("AGENDA_ICS_URL")
+            if not url:
+                return [{"ok": False, "msg": "informe o link .ics do calendário"}]
+            os.path.exists(agenda.CACHE) and os.remove(agenda.CACHE)
+            ms = agenda.meetings(time.strftime("%Y-%m-%d"), url)
+            r.append({"ok": True, "msg": f"calendário lido: {len(ms)} reunião(ões) hoje"})
+        elif section == "horometro":
+            c = horometro.load_conf()
+            r.append({"ok": bool(c), "msg": "conexão guardada (o envio de teste não é feito para não criar um texto pendente)" if c else "falta colar a conexão gerada no site"})
+        elif section == "teams":
+            n = teams.list_items()["captured"]
+            r.append({"ok": n > 0, "msg": f"{n} notificação(ões) do Teams recebida(s)" if n else "ainda nenhuma notificação do Teams: deixe o Teams aberto no Chrome com as notificações permitidas"})
+        else:
+            r.append({"ok": False, "msg": "integração desconhecida"})
+    except Exception as e:  # noqa: BLE001
+        r.append({"ok": False, "msg": str(e)})
+    return r
+
+
+def links():
+    """Atalhos do menu, montados a partir da configuração."""
+    e = azdo.ENV
+    org, work = e.get("AZDO_ORG"), azdo.work_project()
+    out = [["Horômetro", e.get("HOROMETRO_URL") or DEFAULTS["HOROMETRO_URL"]]]
+    if org:
+        team = f"/{e['AZDO_TEAM'].replace(' ', '%20')}" if e.get("AZDO_TEAM") else ""
+        out.append(["Board da sprint", f"https://dev.azure.com/{org}/{work}/_sprints/taskboard{team}"])
+        if e.get("AZDO_PROJECT") and e.get("AZDO_REPO"):
+            out.append(["PRs no Azure", f"https://dev.azure.com/{org}/{e['AZDO_PROJECT']}/_git/{e['AZDO_REPO']}/pullrequests?_a=active"])
+    out += [["Teams", e.get("TEAMS_URL") or DEFAULTS["TEAMS_URL"]], ["Outlook · e-mail", "https://outlook.cloud.microsoft/mail/"],
+            ["Outlook · calendário", "https://outlook.cloud.microsoft/calendar/"]]
+    return out

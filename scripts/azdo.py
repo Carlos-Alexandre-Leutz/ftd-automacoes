@@ -22,6 +22,7 @@ CONF = os.path.expanduser("~/.config/ftd-automacoes/.env")
 
 
 def load_env():
+    """Lê o arquivo de configuração (e AZDO_* do ambiente). Não derruba nada se faltar algo: a aba Configurações mostra o que falta."""
     env = {}
     if os.path.exists(CONF):
         for line in open(CONF, encoding="utf-8"):
@@ -30,15 +31,33 @@ def load_env():
                 k, v = line.split("=", 1)
                 env[k.strip()] = v.strip().strip("'\"")
     env.update({k: v for k, v in os.environ.items() if k.startswith("AZDO_")})
-    for k in ("AZDO_PAT", "AZDO_ORG", "AZDO_PROJECT", "AZDO_REPO"):
-        if not env.get(k):
-            sys.exit(f"faltando {k} em {CONF}")
     return env
 
 
 ENV = load_env()
-BASE = f"https://dev.azure.com/{ENV['AZDO_ORG']}"
-AUTH = "Basic " + base64.b64encode(f":{ENV['AZDO_PAT']}".encode()).decode()
+BASE = ""
+AUTH = ""
+
+
+def reload():
+    """Relê a configuração sem reiniciar (usado pela aba Configurações)."""
+    global BASE, AUTH
+    new = load_env()
+    ENV.clear()
+    ENV.update(new)
+    BASE = f"https://dev.azure.com/{ENV.get('AZDO_ORG', '')}"
+    AUTH = "Basic " + base64.b64encode(f":{ENV.get('AZDO_PAT', '')}".encode()).decode()
+
+
+def configured():
+    return all(ENV.get(k) for k in ("AZDO_PAT", "AZDO_ORG", "AZDO_PROJECT", "AZDO_REPO"))
+
+
+def work_project():
+    return ENV.get("AZDO_WORK_PROJECT") or "FTD"
+
+
+reload()
 
 
 def get(url, params=None):
@@ -177,9 +196,9 @@ def current_sprints():
     from datetime import date
     today = date.today().isoformat()
     out = {}
-    for t in get(f"{BASE}/_apis/projects/FTD/teams", {"api-version": "7.1", "$mine": "true"})["value"]:
+    for t in get(f"{BASE}/_apis/projects/{urllib.parse.quote(work_project())}/teams", {"api-version": "7.1", "$mine": "true"})["value"]:
         try:
-            r = get(f"{BASE}/FTD/{urllib.parse.quote(t['name'])}/_apis/work/teamsettings/iterations", {"$timeframe": "current", "api-version": "7.1"})
+            r = get(f"{BASE}/{urllib.parse.quote(work_project())}/{urllib.parse.quote(t['name'])}/_apis/work/teamsettings/iterations", {"$timeframe": "current", "api-version": "7.1"})
         except Exception:  # noqa: BLE001 - time sem sprints configuradas
             continue
         for i in r["value"]:

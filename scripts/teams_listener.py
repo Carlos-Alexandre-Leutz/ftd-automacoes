@@ -54,14 +54,17 @@ def tratar(msg):
     if not IS_TEAMS.search(f"{app} {summary} {body}"):
         return
     texto = ORIGEM.sub("", body).strip() or body.strip()
+    if re.search(r"preview hidden|pr[eé]-?visualiza[cç][aã]o.*ocult|ocult.*pr[eé]", texto, re.I):
+        texto = "Nova mensagem (o Teams esconde a prévia nas notificações)"
     teams.add(summary.strip() or "Teams", texto)
+    notify.tocar_teams(1)  # o Chrome já mostra o aviso; aqui entra só o som do Teams
 
 
 def lembretes():
     while True:
         try:
             for it in teams.due_reminders():
-                notify.send("Mensagem no Teams sem resposta", f"{it['who']}: {it.get('last', '')[:120]}", "lembrete")
+                notify.send("Mensagem no Teams sem resposta", f"{it['who']}: {it.get('last', '')[:120]}", "teams")
         except Exception as e:  # noqa: BLE001
             print("lembrete:", e, file=sys.stderr)
         time.sleep(30)

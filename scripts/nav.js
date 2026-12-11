@@ -1,16 +1,9 @@
 // Menu superior (PRs, Minhas tarefas, Links) + bolinhas de novidade + caixa do Teams no canto inferior direito.
 // Carregado pelas duas páginas; atualiza sozinho, sem recarregar a tela.
 (() => {
-  const LINKS = [
-    ["Horômetro", "https://carlos-alexandre-leutz.github.io/pontoeletronico/index.html"],
-    ["Board da sprint", "https://dev.azure.com/ftd-educacao/FTD/_sprints/taskboard/Projeto%20-%20Squad%20Editorial"],
-    ["PRs no Azure", "https://dev.azure.com/ftd-educacao/Vulcano/_git/Vulcano/pullrequests?_a=active"],
-    ["Teams", "https://teams.cloud.microsoft/"],
-    ["Outlook · e-mail", "https://outlook.cloud.microsoft/mail/"],
-    ["Outlook · calendário", "https://outlook.cloud.microsoft/calendar/"],
-  ];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const here = location.pathname.startsWith("/tarefas") ? "tarefas" : "prs";
+  const here = ["tarefas", "reunioes", "configuracoes"].find(p => location.pathname.startsWith("/" + p)) || "prs";
+  const TABS = [["prs", "/", "PRs", "bd-prs"], ["tarefas", "/tarefas", "Minhas tarefas", "bd-tasks"], ["reunioes", "/reunioes", "Reuniões de hoje", ""], ["configuracoes", "/configuracoes", "Configurações", ""]];
   let token = "";
 
   const css = document.createElement("style");
@@ -21,11 +14,9 @@
   #top a.tab { text-decoration:none; color:var(--muted); padding:6px 12px; border-radius:8px; display:inline-flex; gap:8px; align-items:center }
   #top a.tab.on { color:var(--text); background:var(--bg); font-weight:600 }
   #top .bd { background:var(--bad); color:#fff; font-size:11px; font-weight:700; min-width:18px; height:18px; line-height:18px; text-align:center; border-radius:99px; padding:0 5px }
-  #top .sp { flex:1 }
-  #top details { position:relative } #top summary { cursor:pointer; list-style:none; color:var(--muted); padding:6px 12px; border:1px solid var(--line); border-radius:8px }
-  #top summary::-webkit-details-marker { display:none } #top summary::before { content:none }
-  #top .pop { position:absolute; right:0; top:110%; min-width:210px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px; box-shadow:0 8px 24px rgba(0,0,0,.35) }
-  #top .pop a { display:block; padding:7px 10px; border-radius:6px; text-decoration:none; color:var(--text) } #top .pop a:hover { background:var(--bg) }
+  #top .lks { border-top:1px solid var(--line); background:var(--bg) }
+  #top .lks .in { padding:5px 16px; font-size:13px; gap:14px } #top .lks span { color:var(--muted) }
+  #top .lks a { color:var(--text); text-decoration:none; opacity:.85 } #top .lks a:hover { opacity:1; text-decoration:underline }
   #tm { position:fixed; right:18px; bottom:18px; z-index:30; font:14px/1.4 system-ui,sans-serif }
   #tm .fab { width:54px; height:54px; border-radius:50%; border:0; background:#5b5fc7; color:#fff; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,.4); position:relative; display:flex; align-items:center; justify-content:center }
   #tm .fab .bd { position:absolute; top:-4px; right:-4px; background:var(--bad); color:#fff; font-size:12px; font-weight:700; min-width:20px; height:20px; line-height:20px; border-radius:99px; text-align:center; padding:0 5px }
@@ -44,12 +35,12 @@
   const top = document.createElement("header");
   top.id = "top";
   top.innerHTML = `<div class="in"><span class="brand">FTD automações</span>
-    <a class="tab ${here === "prs" ? "on" : ""}" href="/">PRs <span class="bd" id="bd-prs" hidden></span></a>
-    <a class="tab ${here === "tarefas" ? "on" : ""}" href="/tarefas">Minhas tarefas <span class="bd" id="bd-tasks" hidden></span></a>
-    <span class="sp"></span>
-    <details><summary>Links ▾</summary><div class="pop">${LINKS.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join("")}</div></details></div>`;
+    ${TABS.map(([k, href, nome, bd]) => `<a class="tab ${here === k ? "on" : ""}" href="${href}">${nome} ${bd ? `<span class="bd" id="${bd}" hidden></span>` : ""}</a>`).join("")}</div>
+    <div class="lks"><div class="in" id="lks"><span>Atalhos:</span></div></div>`;
   document.body.prepend(top);
-  document.addEventListener("click", e => { const d = top.querySelector("details"); if (d.open && !d.contains(e.target)) d.open = false; });
+  fetch("/api/links").then(r => r.json()).then(ls => {
+    document.getElementById("lks").insertAdjacentHTML("beforeend", ls.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join(""));
+  }).catch(() => {});
 
   const tm = document.createElement("div");
   tm.id = "tm";

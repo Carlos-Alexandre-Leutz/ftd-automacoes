@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configurações · FTD automações</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec; --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140; --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66 } }
+  * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
+  main { max-width:820px; margin:0 auto; padding:20px 16px 90px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px }
+  .card h2 { margin:0 0 4px; font-size:16px; display:flex; gap:10px; align-items:center } .muted { color:var(--muted); font-size:13px }
+  .st { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid currentColor; font-weight:600 } .st.ok { color:var(--ok) } .st.no { color:var(--warn) }
+  label { display:block; margin:12px 0 4px; font-size:13px; color:var(--muted) }
+  input, textarea { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit }
+  textarea { font:13px/1.4 ui-monospace,monospace }
+  .acts { display:flex; gap:10px; align-items:center; margin-top:14px; flex-wrap:wrap }
+  button { border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; background:var(--ok); color:#fff } button.sec { background:var(--bg); color:var(--text); border:1px solid var(--line) }
+  .res div { padding:2px 0 } .res .y::before { content:"✓ "; color:var(--ok) } .res .n::before { content:"✗ "; color:var(--bad) } .res .n { color:var(--bad) }
+  ol, ul { margin:6px 0; padding-left:20px } a { color:inherit }
+</style>
+</head>
+<body>
+<main>
+  <p class="muted" style="margin-top:0">Aqui ficam as integrações. Tudo é guardado só neste computador (pasta <code>~/.config/ftd-automacoes</code>), fora do código. Os segredos nunca voltam para a tela: ela mostra só se estão configurados.</p>
+  <div id="cards"></div>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SECTIONS = {
+  azure: ["Azure DevOps", `Lê os PRs, as tarefas da sprint e aprova/comenta/move quando você manda. Crie um token em <a id="patlink" target="_blank" rel="noopener" href="https://dev.azure.com/_usersSettings/tokens">Azure DevOps → Configurações do usuário → Tokens de acesso pessoal</a> com estas permissões: <b>Code (Read &amp; write)</b>, <b>Pull Request Threads (Read &amp; write)</b> e <b>Work Items (Read &amp; write)</b>.`],
+  outlook: ["Outlook · calendário", `Para listar as reuniões, avisar 5 min antes e preencher o Horômetro. No Outlook na web: Configurações → Calendário → Calendários compartilhados → <b>Publicar um calendário</b> (permissão "Pode ver todos os detalhes") e copie o link que termina em <b>.ics</b>. O link dá leitura do seu calendário: trate como senha.`],
+  horometro: ["Horômetro", `No site do Horômetro: <b>Conectar IA → Gerar conexão</b>, copie o prompt e cole abaixo (pode ser o prompt inteiro). A chave só consegue criar textos pendentes, que você aceita no site.`],
+  teams: ["Teams (mensagens)", `As mensagens aparecem aqui pelas notificações que o próprio Teams mostra no seu desktop: deixe o <b>Teams aberto no Chrome</b>, com as notificações permitidas. Opcional: um arquivo de som (.wav/.ogg/.oga) para o aviso de mensagem.`],
+};
+let cfg = null, token = "";
+async function post(p, b) { return (await fetch(p, { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(b) })).json(); }
+function card(sec) {
+  const [title, help] = SECTIONS[sec];
+  const keys = Object.keys(cfg).filter(k => cfg[k].section === sec);
+  const ok = sec === "azure" ? ["AZDO_ORG", "AZDO_PROJECT", "AZDO_REPO", "AZDO_PAT"].every(k => cfg[k].set)
+    : sec === "outlook" ? cfg.AGENDA_ICS_URL.set : sec === "horometro" ? cfg._horometro_conexao.set : true;
+  return `<div class="card" data-sec="${sec}"><h2>${title} <span class="st ${ok ? "ok" : "no"}">${ok ? "configurado" : "falta configurar"}</span></h2>
+    <div class="muted">${help}</div>
+    ${keys.map(k => `<label>${esc(cfg[k].label)}</label><input data-key="${k}" ${cfg[k].secret ? 'type="password" autocomplete="off"' : 'type="text"'}
+      value="${esc(cfg[k].value)}" placeholder="${cfg[k].secret ? (cfg[k].set ? "••••••••  configurado (deixe vazio para manter)" : "") : ""}">`).join("")}
+    ${sec === "horometro" ? `<label>Conexão do Horômetro ${cfg._horometro_conexao.set ? `(já guardada, usuário ${esc(cfg._horometro_conexao.value)}; cole outra para substituir)` : ""}</label><textarea data-conn rows="5" placeholder="Cole aqui o prompt gerado em Conectar IA"></textarea>` : ""}
+    <div class="acts"><button data-save>Salvar</button><button class="sec" data-test>Testar</button><span class="muted" data-msg></span></div>
+    <div class="res" data-res></div></div>`;
+}
+function paint() { document.getElementById("cards").innerHTML = Object.keys(SECTIONS).map(card).join(""); upd(); }
+function upd() { const o = document.querySelector('[data-key="AZDO_ORG"]'); const a = document.getElementById("patlink"); if (o && a) a.href = `https://dev.azure.com/${encodeURIComponent(o.value || "")}/_usersSettings/tokens`; }
+const showRes = (c, checks) => { c.querySelector("[data-res]").innerHTML = checks.map(x => `<div class="${x.ok ? "y" : "n"}">${esc(x.msg)}</div>`).join(""); };
+document.addEventListener("input", e => e.target.dataset.key === "AZDO_ORG" && upd());
+document.addEventListener("click", async e => {
+  const c = e.target.closest("[data-sec]"); if (!c) return;
+  const msg = c.querySelector("[data-msg]"), sec = c.dataset.sec;
+  if (e.target.closest("[data-save]")) {
+    const values = {}; c.querySelectorAll("[data-key]").forEach(i => (values[i.dataset.key] = i.value));
+    const conn = c.querySelector("[data-conn]");
+    const r = await post("/api/config/save", { values, connection: conn ? conn.value : "" });
+    if (!r.ok) { msg.textContent = r.error; return; }
+    msg.textContent = "Salvo. Testando…"; const t = await post("/api/config/test", { section: sec });
+    cfg = await (await fetch("/api/config")).json(); const keep = c.querySelector("[data-res]"); paint();
+    const n = document.querySelector(`[data-sec="${sec}"]`); showRes(n, t.checks || []); n.querySelector("[data-msg]").textContent = "Salvo.";
+  }
+  if (e.target.closest("[data-test]")) { msg.textContent = "Testando…"; const t = await post("/api/config/test", { section: sec }); msg.textContent = ""; showRes(c, t.checks || []); }
+});
+(async () => { cfg = await (await fetch("/api/config")).json(); token = (await (await fetch("/api/badges")).json()).token; paint(); })();
+</script>
+<script src="/nav.js"></script>
+</body>
+</html>

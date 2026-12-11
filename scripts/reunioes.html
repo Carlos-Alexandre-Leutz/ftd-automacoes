@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reuniões de hoje · FTD automações</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec; --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140; --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66 } }
+  * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
+  main { max-width:900px; margin:0 auto; padding:20px 16px 90px }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px }
+  .bar button, .bar input { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; cursor:pointer }
+  .muted { color:var(--muted) } .alert { border:1px solid var(--bad); color:var(--bad); border-radius:10px; padding:12px; margin-bottom:12px }
+  .m { display:flex; gap:14px; align-items:center; background:var(--card); border:1px solid var(--line); border-left:5px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px }
+  .m.now { border-left-color:var(--ok) } .m.next { border-left-color:var(--warn) } .m.past { opacity:.55 }
+  .t { font-variant-numeric:tabular-nums; font-weight:600; min-width:110px } .ttl { flex:1; overflow-wrap:anywhere }
+  .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid currentColor; flex:none } .now .tag { color:var(--ok) } .next .tag { color:var(--warn) }
+  a.j { background:var(--ok); color:#fff; text-decoration:none; padding:5px 12px; border-radius:8px; font-size:13px; flex:none }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar"><button id="prev">←</button><input id="day" type="date"><button id="next">→</button><button id="today">Hoje</button><span class="muted" id="sum"></span></div>
+  <div class="alert" id="err" hidden></div>
+  <div id="list"></div>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const day = document.getElementById("day"); day.value = iso(new Date());
+let data = null;
+function paint() {
+  const err = document.getElementById("err");
+  if (!data.configured) { err.hidden = false; err.innerHTML = 'Calendário não configurado. Vá em <a href="/configuracoes" style="color:inherit">Configurações</a> e informe o link .ics do Outlook.'; }
+  else if (data.error) { err.hidden = false; err.textContent = "Não consegui ler o calendário: " + data.error; } else err.hidden = true;
+  const isToday = data.day === iso(new Date()), now = new Date().toTimeString().slice(0, 5);
+  let nextFound = false;
+  document.getElementById("sum").textContent = `${data.meetings.length} reunião(ões)`;
+  document.getElementById("list").innerHTML = data.meetings.map(m => {
+    let cls = "", tag = "";
+    if (isToday) {
+      if (m.fim <= now) cls = "past"; else if (m.inicio <= now) { cls = "now"; tag = "agora"; }
+      else if (!nextFound) { nextFound = true; cls = "next"; tag = "próxima"; }
+    }
+    return `<div class="m ${cls}"><span class="t">${m.inicio} – ${m.fim}</span><span class="ttl">${esc(m.titulo)}</span>${tag ? `<span class="tag">${tag}</span>` : ""}${m.link ? `<a class="j" href="${esc(m.link)}" target="_blank" rel="noopener">Entrar</a>` : ""}</div>`;
+  }).join("") || (data.configured && !data.error ? '<div class="muted">Nenhuma reunião neste dia.</div>' : "");
+}
+async function load() { try { data = await (await fetch("/api/meetings?date=" + day.value)).json(); paint(); } catch (e) { /* reiniciando */ } }
+const shift = n => { const d = new Date(day.value + "T12:00:00"); d.setDate(d.getDate() + n); day.value = iso(d); load(); };
+document.getElementById("prev").onclick = () => shift(-1); document.getElementById("next").onclick = () => shift(1);
+document.getElementById("today").onclick = () => { day.value = iso(new Date()); load(); }; day.onchange = load;
+load(); setInterval(() => data && paint(), 30000); setInterval(load, 300000);
+</script>
+<script src="/nav.js"></script>
+</body>
+</html>

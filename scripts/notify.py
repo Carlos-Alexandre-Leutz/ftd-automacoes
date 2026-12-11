@@ -17,22 +17,38 @@ REMINDER_AFTER = 300  # 5 minutos
 
 
 def _play(name, times):
-    path = SOUNDS + name + ".oga"
+    path = name if name.startswith("/") else SOUNDS + name + ".oga"
     if not os.path.exists(path):
         return
     cmd = " ; ".join([f"pw-play '{path}'"] * times)
     subprocess.Popen(["sh", "-c", cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def teams_sound():
+    """Som das mensagens do Teams: o arquivo escolhido em Configurações (TEAMS_SOUND) ou o aviso de mensagem do sistema."""
+    try:
+        import azdo
+        custom = os.path.expanduser(azdo.ENV.get("TEAMS_SOUND") or "")
+    except Exception:  # noqa: BLE001
+        custom = ""
+    return custom if custom and os.path.exists(custom) else "message-new-instant"
+
+
+def tocar_teams(times=1):
+    _play(teams_sound(), times)
+
+
 def send(title, body="", kind="novo"):
-    """kind: novo / manual / lembrete (alarme, 2x), aprovado (som curto de conclusão) ou reuniao (toque de chamada, 2x)."""
+    """kind: novo / manual / lembrete (alarme, 2x), aprovado (som curto de conclusão) ou reuniao (toque de chamada, 3x) ou teams (som de mensagem, 2x)."""
     try:
         # urgência 'critical' aparece mesmo com 'Não perturbe' e fica na tela até você fechar
         subprocess.run(["notify-send", "-a", "FTD automações", "-u", "critical", "-i", "appointment-soon" if kind == "reuniao" else "dialog-information", title, body], timeout=5)
         if kind == "aprovado":
             _play("complete", 1)
         elif kind == "reuniao":
-            _play("phone-incoming-call", 2)  # toque diferente do alarme dos PRs
+            _play("phone-incoming-call", 3)  # toque diferente do alarme dos PRs, 3 vezes
+        elif kind == "teams":
+            tocar_teams(2)
         else:
             _play("alarm-clock-elapsed", 2)
     except (OSError, subprocess.SubprocessError):

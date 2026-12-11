@@ -51,7 +51,7 @@ const get = async (k, url) => { try { S[k] = await (await fetch(url)).json(); pa
 const set = (id, html) => { const e = document.getElementById(id); if (e.dataset.h !== html) { e.dataset.h = html; e.innerHTML = html; } };
 
 function paint() {
-  const { st, tk, mt, tm, hs } = S;
+  const { st, tk, mt, tm, hd } = S;
   const nowHM = new Date().toTimeString().slice(0, 5);
   const manual = st ? st.prs.filter(g => ["revisão manual", "erro"].includes(g.state)) : [];
   const doing = tk ? tk.items.filter(t => colOf(t.state) === "doing") : [];
@@ -81,13 +81,17 @@ function paint() {
 
   if (tm) set("c-teams", `<h2>Teams <a href="${esc(tm.url)}" target="_blank" rel="noopener">abrir Teams ↗</a></h2>` + (tm.items.filter(i => !i.seen).map(i => `<div class="row"><span class="x"><b>${esc(i.who)}</b>${i.count > 1 ? ` (${i.count})` : ""}<br><span class="muted">${esc(i.last)}</span></span><button class="s" data-seen="${esc(i.id)}">Visto</button></div>`).join("") || '<div class="empty">Nenhuma mensagem nova.</div>'));
 
-  const days = Object.entries(hs || {}).sort().slice(-3).reverse();
-  set("c-horo", `<h2>Horômetro <a id="hlink" href="#" target="_blank" rel="noopener">abrir ↗</a></h2>` + (days.map(([d, s]) => `<div class="row"><span class="t">${d.slice(8)}/${d.slice(5, 7)}</span><span class="x">${s === "enviado" ? "Texto enviado: aceite no site" : "Sem atividade registrada"}</span><span class="tag ${s === "enviado" ? "ok" : "warn"}">${s === "enviado" ? "enviado" : "vazio"}</span></div>`).join("") || '<div class="empty">Ainda nada enviado. O texto do dia anterior vai sozinho ao ligar o PC.</div>') + '<div class="muted" style="margin-top:8px;font-size:12px"><a href="/tarefas">Editar o texto do dia em Minhas tarefas</a></div>');
+  if (hd) set("c-horo", `<h2>Horômetro <a id="hlink" href="#" target="_blank" rel="noopener">abrir ↗</a></h2>` + hd.map(x => {
+    const lbl = x.today ? "Hoje" : `${x.day.slice(8)}/${x.day.slice(5, 7)}`, sub = x.today ? "" : x.weekday;
+    const tag = x.state === "enviado" ? '<span class="tag ok">enviado</span>' : x.today ? '<span class="tag warn">em andamento</span>'
+      : x.text ? '<span class="tag warn">vai ao ligar o PC</span>' : '<span class="tag">sem atividade</span>';
+    return `<div class="row"><span class="t"><b>${lbl}</b><br><span class="muted" style="font-size:12px">${sub}</span></span><span class="x">${x.text ? esc(x.text.length > 180 ? x.text.slice(0, 180) + "…" : x.text) : '<span class="muted">nada registrado</span>'}</span>${tag}</div>`;
+  }).join("") + '<div class="muted" style="margin-top:8px;font-size:12px"><a href="/tarefas">Editar e enviar o texto de um dia em Minhas tarefas</a></div>');
   fetch("/api/links").then(r => r.json()).then(l => { const a = document.getElementById("hlink"); if (a) a.href = l[0][1]; });
   document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
 }
 async function load(all) {
-  await Promise.all([get("st", "/api/status"), get("mt", "/api/meetings?date=" + iso(new Date())), get("tm", "/api/teams"), get("hs", "/api/horometro/state"), all ? get("tk", "/api/tasks") : 0]);
+  await Promise.all([get("st", "/api/status"), get("mt", "/api/meetings?date=" + iso(new Date())), get("tm", "/api/teams"), get("hd", "/api/horometro/days"), all ? get("tk", "/api/tasks") : 0]);
   paint();
 }
 document.addEventListener("click", async e => {

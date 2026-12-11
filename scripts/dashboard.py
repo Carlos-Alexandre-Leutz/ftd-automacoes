@@ -178,6 +178,29 @@ def unread_prs():
     return out
 
 
+_days = {"at": 0, "data": []}
+
+
+def horometro_days():
+    """Hoje e os 3 dias úteis anteriores, com o texto que iria ao Horômetro e se já foi enviado (cache de 2 min)."""
+    from datetime import date, timedelta
+    if time.time() - _days["at"] < 120 and _days["data"]:
+        return _days["data"]
+    sent, out, d = horometro.enviados(), [], date.today()
+    while len(out) < 4:
+        if d.weekday() < 5:
+            day = d.isoformat()
+            try:
+                text = horometro.montar(day)["text"]
+            except Exception as e:  # noqa: BLE001
+                text = ""
+            out.append({"day": day, "weekday": ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"][d.weekday()],
+                        "today": d == date.today(), "text": text, "state": sent.get(day)})
+        d -= timedelta(days=1)
+    _days.update(at=time.time(), data=out)
+    return out
+
+
 def status():
     age = heartbeat_age()
     docker = running_reviews()
@@ -218,10 +241,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/(\d+)", self.path)
-        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test")
+        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
-        origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
+        origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
+            or (self.path == "/api/teams/signal" and origin.startswith("chrome-extension://"))
         if not ((m or hm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
             return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
         if hm:
@@ -274,7 +298,11 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 body = {"ok": False, "error": str(e)}
             return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
-        if self.path == "/api/teams/seen":
+        if self.path == "/api/teams/signal":
+            n = int(self.headers.get("Content-Length") or 0)
+            s = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
+            teams.signal(int(s.get("unread") or 0), bool(s.get("focused")), str(s.get("title") or ""))
+        elif self.path == "/api/teams/seen":
             n = int(self.headers.get("Content-Length") or 0)
             teams.mark_seen((json.loads(self.rfile.read(min(n, 2000)) or b"{}")).get("id"))
         else:
@@ -337,11 +365,13 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path in ("/configuracoes", "/reunioes"):
             self.send(200, open(os.path.join(HERE, self.path[1:] + ".html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path == "/api/teams":
-            self.send(200, json.dumps(teams.list_items(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+            self.send(200, json.dumps({**teams.list_items(), "bridge": teams.bridge_age()}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/badges":
             self.send(200, json.dumps({"prs": len(unread_prs()), "tasks": len(new_task_ids()), "teams": teams.list_items()["unseen"], "token": TOKEN}).encode(), "application/json")
         elif self.path == "/nav.js":
             self.send(200, open(os.path.join(HERE, "nav.js"), "rb").read(), "text/javascript; charset=utf-8")
+        elif self.path == "/api/horometro/days":
+            self.send(200, json.dumps(horometro_days(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path.startswith("/api/horometro"):
             q = dict(x.split("=", 1) for x in self.path.partition("?")[2].split("&") if "=" in x)
             day = q.get("date") or time.strftime("%Y-%m-%d")
@@ -363,8 +393,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, open(PAGE, "rb").read(), "text/html; charset=utf-8")
         elif self.path in ("/", "/index.html", "/home"):
             self.send(200, open(os.path.join(HERE, "home.html"), "rb").read(), "text/html; charset=utf-8")
-        elif self.path == "/api/horometro/state":
-            self.send(200, json.dumps(horometro.enviados()).encode(), "application/json")
         else:
             self.send(404, b"nao encontrado", "text/plain")
 

@@ -105,6 +105,9 @@ def test(section):
             r.append({"ok": bool(c), "msg": "conexão guardada (o envio de teste não é feito para não criar um texto pendente)" if c else "falta colar a conexão gerada no site"})
         elif section == "teams":
             n = teams.list_items()["captured"]
+            age = teams.bridge_age()
+            r.append({"ok": age is not None and age < 120, "msg": "extensão do Chrome ativa: leitura e resposta atualizam o painel" if age is not None and age < 120
+                      else "extensão do Chrome não detectada: sem ela o painel não sabe quando você respondeu (instruções acima)"})
             r.append({"ok": n > 0, "msg": f"{n} notificação(ões) do Teams recebida(s)" if n else "ainda nenhuma notificação do Teams: deixe o Teams aberto no Chrome com as notificações permitidas"})
         else:
             r.append({"ok": False, "msg": "integração desconhecida"})

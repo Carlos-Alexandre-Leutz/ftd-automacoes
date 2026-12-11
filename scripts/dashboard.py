@@ -359,8 +359,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/tarefas":
             self.send(200, open(os.path.join(HERE, "tarefas.html"), "rb").read(), "text/html; charset=utf-8")
-        elif self.path in ("/", "/index.html"):
+        elif self.path == "/prs":
             self.send(200, open(PAGE, "rb").read(), "text/html; charset=utf-8")
+        elif self.path in ("/", "/index.html", "/home"):
+            self.send(200, open(os.path.join(HERE, "home.html"), "rb").read(), "text/html; charset=utf-8")
+        elif self.path == "/api/horometro/state":
+            self.send(200, json.dumps(horometro.enviados()).encode(), "application/json")
         else:
             self.send(404, b"nao encontrado", "text/plain")
 

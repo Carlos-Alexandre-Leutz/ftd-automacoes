@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · FTD automações</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec; --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d; --pbi:#3b82d6; --task:#d4a800 }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140; --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66 } }
+  * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
+  main { max-width:1200px; margin:0 auto; padding:18px 16px 90px }
+  .muted { color:var(--muted) } a { color:inherit }
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; text-decoration:none; display:block }
+  .tile .n { font-size:26px; font-weight:700; line-height:1.1 } .tile .l { color:var(--muted); font-size:13px } .tile.hot .n { color:var(--bad) }
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px }
+  .card h2 { margin:0 0 8px; font-size:15px; display:flex; gap:10px; align-items:baseline } .card h2 a { margin-left:auto; font-size:12px; font-weight:400; color:var(--muted) }
+  .row { display:flex; gap:10px; align-items:baseline; padding:6px 0; border-top:1px solid var(--line) } .row:first-of-type { border-top:0 }
+  .row .t { font-variant-numeric:tabular-nums; color:var(--muted); min-width:92px; flex:none } .row .x { flex:1; overflow-wrap:anywhere }
+  .tag { font-size:11px; padding:0 7px; border-radius:99px; border:1px solid currentColor; flex:none } .tag.ok { color:var(--ok) } .tag.warn { color:var(--warn) } .tag.bad { color:var(--bad) } .tag.pbi { color:var(--pbi) } .tag.task { color:var(--task) }
+  .row.now { font-weight:600 } .row.past { opacity:.5 }
+  a.j { background:var(--ok); color:#fff; text-decoration:none; padding:2px 10px; border-radius:6px; font-size:12px; flex:none }
+  .cols { display:grid; grid-template-columns:repeat(4,1fr); gap:10px } .cols h3 { margin:0 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); display:flex; justify-content:space-between; border-bottom:2px solid var(--line); padding-bottom:3px }
+  .cols div.c { min-width:0 } .cols a { display:block; text-decoration:none; font-size:13px; padding:3px 0; overflow-wrap:anywhere }
+  .empty { color:var(--muted); font-size:13px }
+  button.s { background:none; border:0; color:var(--muted); text-decoration:underline; cursor:pointer; font:inherit; font-size:12px }
+  @media (max-width:900px) { .tiles { grid-template-columns:1fr 1fr } .grid { grid-template-columns:1fr } .cols { grid-template-columns:1fr 1fr } }
+</style>
+</head>
+<body>
+<main>
+  <div class="muted" id="now" style="margin-bottom:10px">carregando…</div>
+  <div class="tiles" id="tiles"></div>
+  <div class="grid">
+    <div class="card" id="c-meet"></div>
+    <div class="card" id="c-prs"></div>
+    <div class="card" style="grid-column:1/-1" id="c-tasks"></div>
+    <div class="card" id="c-teams"></div>
+    <div class="card" id="c-horo"></div>
+  </div>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const COLS = [["todo", "To Do", /^(to do|new|planejado|design|approved|committed)$/i], ["doing", "Em progresso", /progress|desenvolvimento|qa|teste/i],
+  ["hold", "On Hold", /hold|bloquead/i], ["done", "Done", /^(done|closed|resolved|conclu|removed)/i]];
+const colOf = st => ["done", "hold", "todo", "doing"].find(k => COLS.find(c => c[0] === k)[2].test(st)) || "todo";
+const S = {}; // último dado de cada fonte
+const get = async (k, url) => { try { S[k] = await (await fetch(url)).json(); paint(); } catch (e) { /* painel reiniciando */ } };
+const set = (id, html) => { const e = document.getElementById(id); if (e.dataset.h !== html) { e.dataset.h = html; e.innerHTML = html; } };
+
+function paint() {
+  const { st, tk, mt, tm, hs } = S;
+  const nowHM = new Date().toTimeString().slice(0, 5);
+  const manual = st ? st.prs.filter(g => ["revisão manual", "erro"].includes(g.state)) : [];
+  const doing = tk ? tk.items.filter(t => colOf(t.state) === "doing") : [];
+  const next = mt ? mt.meetings.find(m => m.fim > nowHM) : null;
+  if (st && tk && mt && tm) set("tiles", `
+    <a class="tile ${manual.length ? "hot" : ""}" href="/prs"><div class="n">${manual.length}</div><div class="l">PR(s) para revisão manual · ${st.prs.length} visto(s) hoje</div></a>
+    <a class="tile" href="/tarefas"><div class="n">${doing.length}</div><div class="l">tarefa(s) em progresso · ${tk.items.length} na sprint</div></a>
+    <a class="tile" href="/reunioes"><div class="n">${mt.meetings.length}</div><div class="l">reunião(ões) hoje${next ? ` · próxima ${next.inicio}` : ""}</div></a>
+    <a class="tile ${tm.unseen ? "hot" : ""}" href="#" onclick="document.getElementById('tm-fab').click();return false"><div class="n">${tm.unseen}</div><div class="l">conversa(s) do Teams sem ver</div></a>`);
+
+  let nf = false;
+  if (mt) set("c-meet", `<h2>Reuniões de hoje <a href="/reunioes">ver tudo</a></h2>` + (mt.meetings.map(m => {
+    let cls = "", tag = "";
+    if (m.fim <= nowHM) cls = "past"; else if (m.inicio <= nowHM) { cls = "now"; tag = '<span class="tag ok">agora</span>'; } else if (!nf) { nf = true; tag = '<span class="tag warn">próxima</span>'; }
+    return `<div class="row ${cls}"><span class="t">${m.inicio}–${m.fim}</span><span class="x">${esc(m.titulo)}</span>${tag}${m.link && !cls ? `<a class="j" href="${esc(m.link)}" target="_blank" rel="noopener">Entrar</a>` : ""}</div>`;
+  }).join("") || `<div class="empty">${mt.configured ? "Nenhuma reunião hoje." : 'Calendário não configurado: veja <a href="/configuracoes">Configurações</a>.'}</div>`));
+
+  if (st) set("c-prs", `<h2>PRs de hoje <a href="/prs">ver tudo</a></h2>` + (st.prs.map(g => {
+    const cls = { "revisão manual": "bad", erro: "bad", aprovado: "ok", mesclado: "ok", rodando: "warn", "em andamento": "warn" }[g.state] || "warn";
+    return `<div class="row"><span class="tag ${cls}">${esc(g.state)}</span><span class="x"><b>PR ${esc(g.pr)}</b> · ${esc((g.title || "").replace(/^PR novo:\s*/, "").slice(0, 90))}</span></div>`;
+  }).join("") || '<div class="empty">Nenhum PR visto hoje.</div>') + `<div class="muted" style="margin-top:8px;font-size:12px">Job: ${esc(st.job.label)} · ${esc(st.job.detail)}</div>`);
+
+  if (tk) set("c-tasks", `<h2>Minhas tarefas · ${esc(tk.sprints[0]?.name || "sem sprint")} <a href="/tarefas">abrir quadro</a></h2><div class="cols">` + COLS.map(([k, n]) => {
+    const its = tk.items.filter(t => colOf(t.state) === k);
+    return `<div class="c"><h3><span>${n}</span><span>${its.length}</span></h3>${its.map(t => `<a href="${esc(t.link)}" target="_blank" rel="noopener"><span class="tag ${/bug/i.test(t.type) ? "bad" : "task"}">${/bug/i.test(t.type) ? "bug" : "tarefa"}</span> ${esc(t.title)}</a>`).join("") || '<div class="empty">—</div>'}</div>`;
+  }).join("") + "</div>");
+
+  if (tm) set("c-teams", `<h2>Teams <a href="${esc(tm.url)}" target="_blank" rel="noopener">abrir Teams ↗</a></h2>` + (tm.items.filter(i => !i.seen).map(i => `<div class="row"><span class="x"><b>${esc(i.who)}</b>${i.count > 1 ? ` (${i.count})` : ""}<br><span class="muted">${esc(i.last)}</span></span><button class="s" data-seen="${esc(i.id)}">Visto</button></div>`).join("") || '<div class="empty">Nenhuma mensagem nova.</div>'));
+
+  const days = Object.entries(hs || {}).sort().slice(-3).reverse();
+  set("c-horo", `<h2>Horômetro <a id="hlink" href="#" target="_blank" rel="noopener">abrir ↗</a></h2>` + (days.map(([d, s]) => `<div class="row"><span class="t">${d.slice(8)}/${d.slice(5, 7)}</span><span class="x">${s === "enviado" ? "Texto enviado: aceite no site" : "Sem atividade registrada"}</span><span class="tag ${s === "enviado" ? "ok" : "warn"}">${s === "enviado" ? "enviado" : "vazio"}</span></div>`).join("") || '<div class="empty">Ainda nada enviado. O texto do dia anterior vai sozinho ao ligar o PC.</div>') + '<div class="muted" style="margin-top:8px;font-size:12px"><a href="/tarefas">Editar o texto do dia em Minhas tarefas</a></div>');
+  fetch("/api/links").then(r => r.json()).then(l => { const a = document.getElementById("hlink"); if (a) a.href = l[0][1]; });
+  document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
+}
+async function load(all) {
+  await Promise.all([get("st", "/api/status"), get("mt", "/api/meetings?date=" + iso(new Date())), get("tm", "/api/teams"), get("hs", "/api/horometro/state"), all ? get("tk", "/api/tasks") : 0]);
+  paint();
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-seen]"); if (!b) return;
+  const token = (await (await fetch("/api/badges")).json()).token;
+  await fetch("/api/teams/seen", { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify({ id: b.dataset.seen }) }); load();
+});
+load(true); setInterval(load, 10000); setInterval(() => load(true), 60000);
+</script>
+<script src="/nav.js"></script>
+</body>
+</html>

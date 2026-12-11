@@ -90,11 +90,32 @@ def occurs(ev, day):
     return None if any(e.date() == day for e in ev["ex"]) else occ
 
 
+CACHE = __file__.rsplit("/", 1)[0] + "/../runs/agenda.ics"
+
+
+def fetch_ics(url, max_age=600):
+    """Baixa o calendário no máximo a cada 10 min (o job roda a cada 1 min); sem rede, usa a última cópia."""
+    import os
+    import time
+    if os.path.exists(CACHE) and time.time() - os.path.getmtime(CACHE) < max_age:
+        return open(CACHE, encoding="utf-8").read()
+    try:
+        text = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "ftd-automacoes"}), timeout=30).read().decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        if os.path.exists(CACHE):
+            return open(CACHE, encoding="utf-8").read()
+        raise
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    open(CACHE, "w", encoding="utf-8").write(text)
+    os.chmod(CACHE, 0o600)
+    return text
+
+
 def meetings(day, url):
     """Reuniões de `day` (AAAA-MM-DD): lista de {inicio, fim, titulo}, em ordem."""
     if not url:
         return []
-    text = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "ftd-automacoes"}), timeout=30).read().decode("utf-8", "replace")
+    text = fetch_ics(url)
     d = date.fromisoformat(day)
     out = []
     for ev in events(text):

@@ -25,11 +25,16 @@ def _play(name, times):
 
 
 def send(title, body="", kind="novo"):
-    """kind: novo / manual / lembrete (alarme, 2x) ou aprovado (som curto de conclusão)."""
+    """kind: novo / manual / lembrete (alarme, 2x), aprovado (som curto de conclusão) ou reuniao (toque de chamada, 2x)."""
     try:
         # urgência 'critical' aparece mesmo com 'Não perturbe' e fica na tela até você fechar
-        subprocess.run(["notify-send", "-a", "FTD automações", "-u", "critical", "-i", "dialog-information", title, body], timeout=5)
-        _play("complete", 1) if kind == "aprovado" else _play("alarm-clock-elapsed", 2)
+        subprocess.run(["notify-send", "-a", "FTD automações", "-u", "critical", "-i", "appointment-soon" if kind == "reuniao" else "dialog-information", title, body], timeout=5)
+        if kind == "aprovado":
+            _play("complete", 1)
+        elif kind == "reuniao":
+            _play("phone-incoming-call", 2)  # toque diferente do alarme dos PRs
+        else:
+            _play("alarm-clock-elapsed", 2)
     except (OSError, subprocess.SubprocessError):
         pass  # aviso é só um extra: nunca derruba o job
 

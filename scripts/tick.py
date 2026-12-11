@@ -22,6 +22,7 @@ sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import events  # noqa: E402
 import notify  # noqa: E402
+import reunioes  # noqa: E402
 
 RUNS = os.path.join(HERE, "..", "runs")
 SEEN = os.path.join(RUNS, "seen.json")
@@ -110,6 +111,11 @@ def main():
                 return status == "active" and vote == 0
             notify.remind_due(ainda_pendente)
         except Exception:  # noqa: BLE001
+            pass
+    if not dry_run and not only:
+        try:  # avisa 5 min antes das reuniões (também antes do lock)
+            reunioes.avisar()
+        except Exception:  # noqa: BLE001 - agenda fora do ar não pode atrapalhar os PRs
             pass
     lock = open(os.path.join(RUNS, "tick.lock"), "w")
     try:

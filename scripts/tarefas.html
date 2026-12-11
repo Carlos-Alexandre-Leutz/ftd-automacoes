@@ -72,6 +72,7 @@
   .cell { min-height:40px; padding:2px 10px 0 } .cell.over { background:rgba(128,138,160,.14) }
   .pbi { grid-column:1/-1; margin:18px 0 8px; padding:10px 12px; background:var(--card); border:1px solid var(--line); border-left:5px solid var(--c-other); border-radius:10px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap }
   .pbi .ttl { font-weight:600; cursor:pointer; flex:1 1 300px } .pbi .ttl:hover, .k .t1:hover { text-decoration:underline }
+  a.lk { color:var(--c-pbi); text-decoration:none; font-weight:600 } a.lk:hover { text-decoration:underline }
   .id { color:var(--muted); font-variant-numeric:tabular-nums }
   .pbi.pbi-t { border-left-color:var(--c-pbi) } .pbi.bug { border-left-color:var(--c-bug) } .pbi.task { border-left-color:var(--c-task) } .pbi.np { border-left-color:var(--c-np) }
   .ty { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid currentColor; flex:none; font-weight:600 }
@@ -157,7 +158,7 @@ function render(r) {
     : '<span class="muted">Nenhuma sprint em andamento para os seus times.</span>';
   const groups = new Map();
   r.items.forEach(t => {
-    const p = t.parent || (t.type === "Product Backlog Item" ? { id: t.id, title: t.title, type: t.type, state: t.state } : null);
+    const p = t.parent || (t.type === "Product Backlog Item" ? { id: t.id, title: t.title, type: t.type, state: t.state, link: t.link } : null);
     const key = p ? p.id : 0;
     if (!groups.has(key)) groups.set(key, { p, items: [] });
     if (t.parent || !p) groups.get(key).items.push(t);
@@ -166,7 +167,7 @@ function render(r) {
     const cur = colOf(t.state), c = t.completed, rem = t.remaining;
     return `<div class="k ${typeCls(t.type)}" draggable="true" data-id="${t.id}">
       <div class="t1" data-open="${t.id}">${esc(t.title)}</div>
-      <div class="m"><span>#${t.id}</span><span class="ty ${typeCls(t.type)}">${esc(typeName(t.type))}</span><span>${esc(t.state)}</span>
+      <div class="m"><a class="lk" href="${esc(t.link)}" target="_blank" rel="noopener" title="Abrir no Azure">#${t.id} ↗</a><span class="ty ${typeCls(t.type)}">${esc(typeName(t.type))}</span><span>${esc(t.state)}</span>
         ${c != null || rem != null ? `<span>⏱ ${c ?? 0} h${rem != null ? ` · restam ${rem} h` : ""}</span>` : ""}${t.priority === 1 ? '<span class="ty task">P1</span>' : ""}</div>
       <div class="act"><select data-move="${t.id}">${COLS.map(([k, n]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${n}</option>`).join("")}</select>
         <button data-hours="${t.id}">+ horas</button></div>
@@ -176,7 +177,7 @@ function render(r) {
   const count = k => r.items.filter(t => colOf(t.state) === k).length;
   document.getElementById("board").innerHTML = COLS.map(([k, name], i) => `<div class="ch ${k} c${i}"><span>${name}</span><span>${count(k)}</span></div>`).join("") +
     [...groups.values()].map(g => `<div class="pbi ${g.p ? typeCls(g.p.type) : ""}">${g.p
-        ? `<span class="id">#${g.p.id}</span><span class="ttl" data-open="${g.p.id}">${esc(g.p.title)}</span><span class="ty ${typeCls(g.p.type)}">${esc(typeName(g.p.type))}</span><span class="tag">${esc(g.p.state)}</span>`
+        ? `<a class="id lk" href="${esc(g.p.link)}" target="_blank" rel="noopener" title="Abrir no Azure">#${g.p.id} ↗</a><span class="ttl" data-open="${g.p.id}">${esc(g.p.title)}</span><span class="ty ${typeCls(g.p.type)}">${esc(typeName(g.p.type))}</span><span class="tag">${esc(g.p.state)}</span>`
         : '<span class="ttl">Sem PBI vinculado</span>'}</div>` +
       COLS.map(([k], i) => `<div class="cell c${i}" data-col="${k}">${g.items.filter(t => colOf(t.state) === k).map(card).join("")}</div>`).join("")).join("");
   document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
@@ -188,7 +189,7 @@ async function openItem(id) {
   m.innerHTML = '<span class="muted">carregando…</span>'; if (!dlg.open) dlg.showModal();
   const d = await (await fetch("/api/item/" + id)).json();
   if (d.error) { m.innerHTML = `<button class="x" data-close>×</button><div class="alert card">${esc(d.error)}</div>`; return; }
-  const rel = x => `<div class="rel" data-open="${x.id}"><span class="id">#${x.id}</span><span class="ty ${typeCls(x.type)}">${esc(typeName(x.type))}</span><span class="tt">${esc(x.title)}</span><span class="muted">· ${esc(x.state)}${x.who ? " · " + esc(x.who) : ""}</span></div>`;
+  const rel = x => `<div class="rel" data-open="${x.id}"><a class="id lk" href="${esc(x.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">#${x.id} ↗</a><span class="ty ${typeCls(x.type)}">${esc(typeName(x.type))}</span><span class="tt">${esc(x.title)}</span><span class="muted">· ${esc(x.state)}${x.who ? " · " + esc(x.who) : ""}</span></div>`;
   const h = d.hours;
   m.innerHTML = `<button class="x" data-close>×</button>
     <div class="head"><span class="ty ${typeCls(d.type)}">${esc(typeName(d.type))}</span><span class="id">#${d.id}</span><b>${esc(d.title)}</b></div>

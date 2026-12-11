@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -120,6 +121,15 @@ def main():
             reunioes.avisar()
         except Exception:  # noqa: BLE001 - agenda fora do ar não pode atrapalhar os PRs
             pass
+    scan = os.path.join(RUNS, "last-scan.json")
+    if REVIEW_PRS and not only and not dry_run:
+        try:  # intervalo entre buscas de PRs novos (Configurações > Avisos); o job em si roda a cada minuto
+            if time.time() - json.load(open(scan))["at"] < azdo.minutes("PR_CHECK_MINUTES", 1) * 60 - 5:
+                events.heartbeat()
+                return
+        except (OSError, ValueError, KeyError):
+            pass
+        json.dump({"at": time.time()}, open(scan, "w"))
     if not REVIEW_PRS and not only:
         events.heartbeat()
         return  # review de PRs desligado: este job só cuida dos avisos de reunião e lembretes

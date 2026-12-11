@@ -30,6 +30,10 @@ FIELDS = {
     "BB_EMAIL": ("bitbucket", "E-mail da sua conta Atlassian", False),
     "BB_TOKEN": ("bitbucket", "Token de API do Bitbucket", True),
     "BB_AUTO_APPROVE": ("bitbucket", "Aprovar PRs do Bitbucket sozinho (1 = sim, vazio = só avisar)", False),
+    "PR_CHECK_MINUTES": ("avisos", "Buscar PRs novos a cada (minutos)", False),
+    "MEETING_ALERT_MINUTES": ("avisos", "Avisar da reunião quantos minutos antes", False),
+    "TEAMS_REMIND_MINUTES": ("avisos", "Lembrar de mensagem do Teams sem resposta após (minutos)", False),
+    "PR_REMIND_MINUTES": ("avisos", "Lembrar de PR não aberto após (minutos)", False),
     "REVIEW_PRS": ("revisao", "Revisar PRs automaticamente (1 = sim, vazio = não)", False),
     "AUTO_APPROVE": ("revisao", "Aprovar sozinho quando tudo estiver certo (1 = sim, 0 = só avisar)", False),
     "AGENDA_ICS_URL": ("outlook", "Link .ics do calendário", True),
@@ -38,7 +42,7 @@ FIELDS = {
     "TEAMS_SOUND": ("teams", "Arquivo de som para mensagens (opcional)", False),
     "TEAMS_MATCH": ("teams", "Filtro avançado das notificações (opcional)", False),
 }
-DEFAULTS = {"BB_WORKSPACE": "ftd-desenvolvimento", "BB_REPO": "vulcano", "HOROMETRO_URL": "https://carlos-alexandre-leutz.github.io/pontoeletronico/index.html", "TEAMS_URL": "https://teams.cloud.microsoft/"}
+DEFAULTS = {"PR_CHECK_MINUTES": "1", "MEETING_ALERT_MINUTES": "5", "TEAMS_REMIND_MINUTES": "5", "PR_REMIND_MINUTES": "5", "BB_WORKSPACE": "ftd-desenvolvimento", "BB_REPO": "vulcano", "HOROMETRO_URL": "https://carlos-alexandre-leutz.github.io/pontoeletronico/index.html", "TEAMS_URL": "https://teams.cloud.microsoft/"}
 
 
 def public():

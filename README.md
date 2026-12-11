@@ -135,6 +135,10 @@ Para testar sem votar: `python3 scripts/tick.py --only <id-do-pr> --dry-run`.
 
 **Segurança:** mudanças em banco, rotas, configuração, login, permissões e CI nunca são aprovadas sozinhas. Os testes rodam isolados, com segredos esvaziados.
 
+## Avisos e intervalos
+
+Em **Configurações → Avisos e intervalos** você escolhe, em minutos: de quanto em quanto tempo buscar PRs novos (`PR_CHECK_MINUTES`, padrão 1), quantos minutos antes avisar da reunião (`MEETING_ALERT_MINUTES`, padrão 5), após quanto tempo lembrar de uma mensagem do Teams sem resposta (`TEAMS_REMIND_MINUTES`, padrão 5) e de um PR não aberto (`PR_REMIND_MINUTES`, padrão 5). Vale na hora, sem reiniciar. O job em si roda a cada minuto e custa pouco: cerca de 1 s e 4 chamadas de API por busca; o Claude só é usado quando aparece um PR novo.
+
 ## Segurança e privacidade
 
 - O painel escuta só em `127.0.0.1`; ações (aprovar, comentar, mover tarefa, enviar ao Horômetro) exigem um token aleatório gerado a cada início e checam `Host`/`Origin`.

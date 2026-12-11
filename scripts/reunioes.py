@@ -15,7 +15,6 @@ import azdo  # noqa: E402
 import notify  # noqa: E402
 
 STATE = os.path.join(HERE, "..", "runs", "reunioes.json")
-ANTES = 5  # minutos
 
 
 def avisar(now=None, state_path=STATE):
@@ -23,6 +22,7 @@ def avisar(now=None, state_path=STATE):
     if not url:
         return
     now = now or datetime.now()
+    antes = azdo.minutes("MEETING_ALERT_MINUTES", 5)
     try:
         state = json.load(open(state_path, encoding="utf-8"))
     except (OSError, ValueError):
@@ -33,7 +33,7 @@ def avisar(now=None, state_path=STATE):
         key = f"{day} {m['inicio']} {m['titulo']}"
         start = datetime.strptime(f"{day} {m['inicio']}", "%Y-%m-%d %H:%M")
         falta = (start - now).total_seconds() / 60
-        if key in state or not 0 < falta <= ANTES:
+        if key in state or not 0 < falta <= antes:
             continue
         state[key] = True
         quanto = max(1, round(falta))

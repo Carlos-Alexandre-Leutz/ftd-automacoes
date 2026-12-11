@@ -13,7 +13,15 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNS = os.path.join(HERE, "..", "runs")
 SOUNDS = "/usr/share/sounds/freedesktop/stereo/"
-REMINDER_AFTER = 300  # 5 minutos
+
+
+def _after():
+    """Segundos até o lembrete de um PR não aberto (Configurações > Avisos)."""
+    try:
+        import azdo
+        return azdo.minutes("PR_REMIND_MINUTES", 5) * 60
+    except Exception:  # noqa: BLE001
+        return 300
 
 
 def _play(name, times):
@@ -85,7 +93,7 @@ def remind_due(still_pending):
     """Um único lembrete por PR que precisa de revisão manual e que você não abriu em 5 minutos."""
     state, read, changed = _load("notify.json"), _load("read.json"), False
     for pr, s in state.items():
-        if s["kind"] != "manual" or s["reminded"] or time.time() - s["at"] < REMINDER_AFTER:
+        if s["kind"] != "manual" or s["reminded"] or time.time() - s["at"] < _after():
             continue
         if read.get(pr, 0) >= s["at"]:
             s["reminded"], changed = True, True   # você já olhou: não precisa lembrar

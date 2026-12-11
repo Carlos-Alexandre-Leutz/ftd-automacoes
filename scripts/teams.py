@@ -15,7 +15,6 @@ RUNS = os.path.join(HERE, "..", "runs")
 STORE = os.path.join(RUNS, "teams.json")
 LOCK = os.path.join(RUNS, "teams.lock")
 TEAMS_URL = "https://teams.cloud.microsoft/"
-REMIND_AFTER = 300  # 5 minutos
 
 
 def _with_lock(fn):
@@ -72,9 +71,11 @@ def mark_seen(key=None):
 def due_reminders(now=None):
     """Conversas não vistas há 5 min e ainda sem lembrete (marca como lembradas: só UM lembrete)."""
     now = now or time.time()
+    import azdo
+    after = azdo.minutes("TEAMS_REMIND_MINUTES", 5) * 60
 
     def go(d):
-        due = [it for it in d["items"].values() if not it["seen"] and not it["reminded"] and now - it["since"] >= REMIND_AFTER]
+        due = [it for it in d["items"].values() if not it["seen"] and not it["reminded"] and now - it["since"] >= after]
         for it in due:
             it["reminded"] = True
         return due

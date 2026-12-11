@@ -83,6 +83,14 @@ def reload():
     AUTH = "Basic " + base64.b64encode(f":{ENV.get('AZDO_PAT', '')}".encode()).decode()
 
 
+def minutes(key, default):
+    """Minutos configurados em Configurações > Avisos (lidos do arquivo na hora: vale sem reiniciar). Mínimo 1."""
+    try:
+        return max(1.0, float(load_env().get(key) or default))
+    except ValueError:
+        return float(default)
+
+
 def configured():
     return all(ENV.get(k) for k in ("AZDO_PAT", "AZDO_ORG", "AZDO_PROJECT", "AZDO_REPO"))
 

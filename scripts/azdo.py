@@ -159,27 +159,53 @@ def pr_detail(pr_id):
     }
 
 
-def my_tasks():
-    """Itens (bug, PBI, tarefa) atribuídos a mim e ainda abertos, mais recentes primeiro. Exige Work Items (Read)."""
-    q = ("SELECT [System.Id] FROM workitems WHERE [System.AssignedTo] = @Me "
-         "AND [System.State] NOT IN ('Closed','Done','Removed','Resolved','Concluído','Removido') "
-         "ORDER BY [System.ChangedDate] DESC")
-    req = urllib.request.Request(f"{BASE}/_apis/wit/wiql?api-version=7.1&$top=100", data=json.dumps({"query": q}).encode(),
+def current_sprints():
+    """Sprints em andamento hoje, nos times de que faço parte."""
+    from datetime import date
+    today = date.today().isoformat()
+    out = {}
+    for t in get(f"{BASE}/_apis/projects/FTD/teams", {"api-version": "7.1", "$mine": "true"})["value"]:
+        try:
+            r = get(f"{BASE}/FTD/{urllib.parse.quote(t['name'])}/_apis/work/teamsettings/iterations", {"$timeframe": "current", "api-version": "7.1"})
+        except Exception:  # noqa: BLE001 - time sem sprints configuradas
+            continue
+        for i in r["value"]:
+            a = i["attributes"]
+            if (a.get("startDate") or "")[:10] <= today <= (a.get("finishDate") or "")[:10]:
+                out[i["path"]] = {"name": i["name"], "path": i["path"], "start": a["startDate"][:10], "finish": a["finishDate"][:10]}
+    return list(out.values())
+
+
+def sprint_board():
+    """Meus itens da sprint atual (tarefas e bugs; PBIs só quando não têm tarefa minha). Exige Work Items (Read)."""
+    sprints = current_sprints()
+    if not sprints:
+        return {"sprints": [], "items": []}
+    cond = " OR ".join(f"[System.IterationPath] = '{sp['path']}'" for sp in sprints)
+    q = f"SELECT [System.Id] FROM workitems WHERE [System.AssignedTo] = @Me AND ({cond})"
+    req = urllib.request.Request(f"{BASE}/_apis/wit/wiql?api-version=7.1", data=json.dumps({"query": q}).encode(),
                                  method="POST", headers={"Authorization": AUTH, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=30) as r:
         ids = [w["id"] for w in json.load(r)["workItems"]]
+    fields = "System.Id,System.Title,System.WorkItemType,System.State,System.TeamProject,System.ChangedDate,System.Parent,System.IterationPath,Microsoft.VSTS.Common.Priority"
+    items = get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, ids)), "api-version": "7.1", "fields": fields})["value"] if ids else []
+    parents = {w["fields"].get("System.Parent") for w in items} - {None}
+    ptitle = {}
+    if parents:
+        for w in get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, parents)), "api-version": "7.1", "fields": "System.Title"})["value"]:
+            ptitle[w["id"]] = w["fields"]["System.Title"]
     out = []
-    for i in range(0, len(ids), 100):
-        data = get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, ids[i:i + 100])), "api-version": "7.1",
-                   "fields": "System.Id,System.Title,System.WorkItemType,System.State,System.TeamProject,System.ChangedDate,Microsoft.VSTS.Common.Priority,Microsoft.VSTS.Common.Severity"})
-        for w in data["value"]:
-            f = w["fields"]
-            out.append({"id": w["id"], "title": f.get("System.Title"), "type": f.get("System.WorkItemType"),
-                        "state": f.get("System.State"), "project": f.get("System.TeamProject"),
-                        "changed": f.get("System.ChangedDate"), "priority": f.get("Microsoft.VSTS.Common.Priority"),
-                        "severity": f.get("Microsoft.VSTS.Common.Severity"),
-                        "link": f"{BASE}/{urllib.parse.quote(f.get('System.TeamProject') or '')}/_workitems/edit/{w['id']}"})
-    return sorted(out, key=lambda t: t["changed"] or "", reverse=True)
+    for w in items:
+        f = w["fields"]
+        kind = f.get("System.WorkItemType")
+        if kind == "Product Backlog Item" and any(o["fields"].get("System.Parent") == w["id"] for o in items):
+            continue  # o PBI já aparece como grupo das próprias tarefas
+        p = f.get("System.Parent")
+        out.append({"id": w["id"], "title": f.get("System.Title"), "type": kind, "state": f.get("System.State"),
+                    "changed": f.get("System.ChangedDate"), "priority": f.get("Microsoft.VSTS.Common.Priority"),
+                    "parent": {"id": p, "title": ptitle.get(p)} if p else None,
+                    "link": f"{BASE}/{urllib.parse.quote(f.get('System.TeamProject') or '')}/_workitems/edit/{w['id']}"})
+    return {"sprints": sprints, "items": sorted(out, key=lambda t: t["id"])}
 
 
 if __name__ == "__main__":
@@ -187,7 +213,7 @@ if __name__ == "__main__":
     if cmd == "prs":
         print(json.dumps(pending_prs(), ensure_ascii=False, indent=2))
     elif cmd == "tasks":
-        print(json.dumps(my_tasks(), ensure_ascii=False, indent=2))
+        print(json.dumps(sprint_board(), ensure_ascii=False, indent=2))
     elif cmd == "pr" and len(sys.argv) > 2:
         print(json.dumps(pr_detail(sys.argv[2]), ensure_ascii=False, indent=2))
     else:

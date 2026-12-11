@@ -63,14 +63,19 @@
   @media (max-width:520px) { .grid { grid-template-columns:1fr } }
 </style>
 <style>
-  .t { display:flex; gap:10px; align-items:baseline; padding:8px 0; border-top:1px solid var(--line) }
-  .t:first-child { border-top:0 } .t a { text-decoration:none } .t a:hover { text-decoration:underline }
-  .id { color:var(--muted); font-variant-numeric:tabular-nums; flex:none }
-  .gh { font-size:13px; color:var(--muted); margin:14px 0 2px; font-weight:600 }
-  .tag.bug { color:var(--bad); border-color:var(--bad) }
-  .tag.p1 { color:var(--warn); border-color:var(--warn) }
-  .when { color:var(--muted); font-size:13px; margin-left:auto; flex:none }
-  #q { width:100%; margin-bottom:12px }
+  main { max-width:1200px }
+  .board { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; align-items:start }
+  .col { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px; min-height:120px }
+  .col h2 { display:flex; justify-content:space-between; font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:2px 2px 10px }
+  .col.todo { border-top:3px solid var(--idle) } .col.doing { border-top:3px solid var(--warn) }
+  .col.hold { border-top:3px solid var(--bad) } .col.done { border-top:3px solid var(--ok) }
+  .k { display:block; text-decoration:none; background:var(--bg); border:1px solid var(--line); border-left:4px solid var(--idle); border-radius:8px; padding:9px 10px; margin-bottom:8px }
+  .k:hover { border-color:var(--muted) } .k.Task { border-left-color:#c9a400 } .k.Bug { border-left-color:var(--bad) } .k.Product { border-left-color:#3b82d6 }
+  .k .t1 { font-weight:600; overflow-wrap:anywhere } .k .m { color:var(--muted); font-size:12px; margin-top:6px; display:flex; gap:8px; flex-wrap:wrap; align-items:center }
+  .k .pb { color:var(--muted); font-size:12px; margin-top:6px; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+  .empty { color:var(--muted); font-size:13px; padding:6px 2px }
+  .k.fin .t1 { color:var(--muted); text-decoration:line-through }
+  @media (max-width:900px) { .board { grid-template-columns:1fr 1fr } } @media (max-width:520px) { .board { grid-template-columns:1fr } }
 </style>
 </head>
 <body>
@@ -79,51 +84,39 @@
   <nav class="nav"><a href="/">PRs</a><a class="on" href="/tarefas">Minhas tarefas</a></nav>
   <div class="sub" id="now">carregando…</div>
   <div class="card alert" id="err" hidden></div>
-  <div class="card"><div class="grid">
-    <div><div class="num" id="nAll">0</div><div class="lbl">abertas para mim</div></div>
-    <div><div class="num" id="nBug">0</div><div class="lbl">bugs</div></div>
-    <div><div class="num" id="nDoing">0</div><div class="lbl">em andamento</div></div></div></div>
-  <div class="card">
-    <input id="q" type="search" placeholder="Filtrar por título, número ou estado" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit">
-    <div id="list"></div>
-  </div>
+  <div class="card" id="sprint"></div>
+  <div class="board" id="board"></div>
 </main>
 <script>
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const DOING = /progress|desenvolvimento/i;
-const ORDER = ["Em desenvolvimento", "In Progress", "Bloqueado", "Aguardando QA (testes)", "To Do", "New", "Planejado", "Design", "On Hold"];
-let tasks = [];
-function ago(iso) {
-  const d = Math.floor((Date.now() - new Date(iso)) / 86400000);
-  return d <= 0 ? "hoje" : d === 1 ? "ontem" : d < 60 ? `há ${d} dias` : `há ${Math.floor(d / 30)} meses`;
-}
-function render() {
-  const q = document.getElementById("q").value.trim().toLowerCase();
-  const shown = tasks.filter(t => !q || `${t.id} ${t.title} ${t.state} ${t.type}`.toLowerCase().includes(q));
-  const by = {};
-  shown.forEach(t => (by[t.state] = by[t.state] || []).push(t));
-  const states = Object.keys(by).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
-  document.getElementById("list").innerHTML = states.map(s => `<div class="gh">${esc(s)} · ${by[s].length}</div>` +
-    by[s].map(t => `<div class="t"><span class="id">#${t.id}</span>
-      <a class="ttl" href="${esc(t.link)}" target="_blank" rel="noopener">${esc(t.title)}</a>
-      ${t.type === "Bug" ? '<span class="tag bug">bug</span>' : `<span class="tag">${esc(t.type)}</span>`}
-      ${t.priority === 1 ? '<span class="tag p1">P1</span>' : ""}
-      <span class="when">${ago(t.changed)}</span></div>`).join("")).join("") || '<div class="muted">Nenhuma tarefa.</div>';
+const COLS = [
+  ["todo", "To Do", /^(to do|new|planejado|design|approved|committed)$/i],
+  ["doing", "Em progresso", /progress|desenvolvimento|qa|teste/i],
+  ["hold", "On Hold", /hold|bloquead/i],
+  ["done", "Done", /^(done|closed|resolved|conclu|removed)/i],
+];
+const colOf = st => ["done", "hold", "todo", "doing"].find(k => COLS.find(c => c[0] === k)[2].test(st)) || "todo";
+function render(r) {
+  const e = document.getElementById("err"); e.hidden = !r.error; e.textContent = r.error || "";
+  const sp = r.sprints[0];
+  document.getElementById("sprint").innerHTML = sp
+    ? `<b>${esc(sp.name)}</b> <span class="muted">· ${sp.start.split("-").reverse().slice(0,2).join("/")} a ${sp.finish.split("-").reverse().slice(0,2).join("/")} · ${r.items.length} item(ns) seus</span>`
+    : '<span class="muted">Nenhuma sprint em andamento para os seus times.</span>';
+  document.getElementById("board").innerHTML = COLS.map(([k, name]) => {
+    const its = r.items.filter(t => colOf(t.state) === k);
+    return `<div class="col ${k}"><h2><span>${name}</span><span>${its.length}</span></h2>` + (its.map(t => `
+      <a class="k ${esc(t.type.split(" ")[0])} ${k === "done" ? "fin" : ""}" href="${esc(t.link)}" target="_blank" rel="noopener">
+        <div class="t1">${esc(t.title)}</div>
+        ${t.parent && t.parent.title ? `<div class="pb">↳ #${t.parent.id} ${esc(t.parent.title)}</div>` : ""}
+        <div class="m"><span>#${t.id}</span><span>${esc(t.type === "Product Backlog Item" ? "PBI" : t.type)}</span><span>${esc(t.state)}</span>${t.priority === 1 ? '<span class="tag p1">P1</span>' : ""}</div>
+      </a>`).join("") || '<div class="empty">Nada aqui.</div>') + "</div>";
+  }).join("");
+  document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
 }
 async function load() {
-  try {
-    const r = await (await fetch("/api/tasks")).json();
-    const e = document.getElementById("err");
-    e.hidden = !r.error; e.textContent = r.error || "";
-    tasks = r.tasks;
-    document.getElementById("nAll").textContent = tasks.length;
-    document.getElementById("nBug").textContent = tasks.filter(t => t.type === "Bug").length;
-    document.getElementById("nDoing").textContent = tasks.filter(t => DOING.test(t.state)).length;
-    document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
-    if (document.activeElement.id !== "q") render();
-  } catch (e) { document.getElementById("now").textContent = "Painel indisponível"; }
+  try { render(await (await fetch("/api/tasks")).json()); }
+  catch (e) { document.getElementById("now").textContent = "Painel indisponível"; }
 }
-document.getElementById("q").addEventListener("input", render);
 load(); setInterval(load, 30000);
 </script>
 </body>

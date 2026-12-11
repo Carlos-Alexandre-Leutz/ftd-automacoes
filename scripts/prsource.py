@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Uma interface única para PRs do Azure DevOps e do Bitbucket.
+
+O id de um PR do Bitbucket é "bb-<número>" (para não colidir com os números do Azure). Cada origem tem o seu
+clone espelho: ~/reviews/vulcano.git (Azure) e ~/reviews/vulcano-bb.git (Bitbucket).
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import azdo  # noqa: E402
+import bitbucket  # noqa: E402
+
+
+def is_bb(pid):
+    return str(pid).startswith("bb-")
+
+
+def num(pid):
+    return str(pid).removeprefix("bb-")
+
+
+def label(pid):
+    return f"Bitbucket #{num(pid)}" if is_bb(pid) else f"PR {pid}"
+
+
+def mirror(pid):
+    return os.path.expanduser("~/reviews/vulcano-bb.git" if is_bb(pid) else os.environ.get("REVIEW_MIRROR", "~/reviews/vulcano.git"))
+
+
+def env_for(pid, base=None):
+    """Ambiente dos scripts de review: aponta para o espelho certo."""
+    e = dict(base if base is not None else os.environ)
+    e["REVIEW_MIRROR"] = mirror(pid)
+    return e
+
+
+def link(pid):
+    return bitbucket.pr_link(num(pid)) if is_bb(pid) else azdo.pr_link(pid)
+
+
+def detail(pid):
+    return bitbucket.pr_detail(num(pid)) if is_bb(pid) else azdo.pr_detail(pid)
+
+
+def my_vote(pid):
+    return bitbucket.my_vote(num(pid)) if is_bb(pid) else azdo.my_vote(pid)
+
+
+def approve(pid):
+    return bitbucket.approve(num(pid)) if is_bb(pid) else azdo.approve(pid)
+
+
+def comment(pid, text):
+    return bitbucket.comment(num(pid), text) if is_bb(pid) else azdo.comment(pid, text)
+
+
+def auto_approve(pid):
+    """Aprovar sozinho? Azure: AUTO_APPROVE (padrão 1). Bitbucket: BB_AUTO_APPROVE (padrão 0: só avisa)."""
+    if is_bb(pid):
+        return (azdo.ENV.get("BB_AUTO_APPROVE") or os.environ.get("BB_AUTO_APPROVE") or "0") == "1"
+    return (azdo.ENV.get("AUTO_APPROVE") or os.environ.get("AUTO_APPROVE") or "1") == "1"
+
+
+def pending():
+    """PRs pendentes de todas as origens configuradas; cada item ganha 'source' ('azure' ou 'bitbucket')."""
+    out = []
+    if azdo.configured():
+        out += [{**p, "source": "azure"} for p in azdo.pending_prs()]
+    if bitbucket.configured():
+        try:
+            out += [{**p, "id": f"bb-{p['id']}", "source": "bitbucket"} for p in bitbucket.pending_prs()]
+        except Exception as e:  # noqa: BLE001 - uma origem fora do ar não derruba a outra
+            print("bitbucket:", e, file=sys.stderr)
+    return out

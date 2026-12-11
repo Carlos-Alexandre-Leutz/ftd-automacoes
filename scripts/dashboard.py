@@ -20,6 +20,8 @@ import events  # noqa: E402
 import horometro  # noqa: E402
 import teams  # noqa: E402
 import config  # noqa: E402
+import prsource  # noqa: E402
+import resumo  # noqa: E402
 import agenda  # noqa: E402
 import notify  # noqa: E402
 
@@ -74,7 +76,7 @@ def pr_live(pr):
     if c and time.time() - c["at"] < 60:
         return c
     try:
-        status, vote, _ = azdo.my_vote(pr)
+        status, vote, _ = prsource.my_vote(pr)
         c = {"status": status, "vote": vote, "at": time.time()}
     except Exception:  # noqa: BLE001
         c = c or {"status": None, "vote": 0, "at": 0}
@@ -201,6 +203,30 @@ def horometro_days():
     return out
 
 
+_resumo = {"at": 0, "data": None}
+
+
+def resumo_dia():
+    """Resumo do topo da Home (cache de 1 min). Os PRs para revisar vêm do que o painel já sabe."""
+    if time.time() - _resumo["at"] < 60 and _resumo["data"]:
+        return _resumo["data"]
+    prs = []
+    try:
+        for g in group_by_pr(read_events_today(), []):
+            if g["state"] in ("revisão manual", "erro", "veredito", "em andamento") and g["state"] not in ("mesclado", "abandonado"):
+                prs.append((prsource.label(g["pr"]), g["title"].replace("PR novo: ", ""), g["link"]))
+    except Exception:  # noqa: BLE001
+        pass
+    data = {"hoje": resumo.hoje(prs), "ontem": resumo.ontem()}
+    _resumo.update(at=time.time(), data=data)
+    return data
+
+
+def read_events_today():
+    today = time.strftime("%Y-%m-%d")
+    return [e for e in read_events() if e["ts"].startswith(today)]
+
+
 def status():
     age = heartbeat_age()
     docker = running_reviews()
@@ -240,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/(\d+)", self.path)
+        m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/((?:bb-)?\d+)", self.path)
         hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal", "/api/horometro/mark")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
@@ -256,22 +282,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, b'{"ok":true}', "application/json")
         if action in ("move", "hours"):
             return self.task_action(action, int(pr))
-        link = azdo.pr_link(pr)
+        link = prsource.link(pr)
         try:
-            state, vote, _ = azdo.my_vote(pr)
+            state, vote, _ = prsource.my_vote(pr)
             if state != "active":
                 raise RuntimeError(f"o PR não está aberto (status: {state})")
             if action == "approve":
                 if vote != 0:
                     raise RuntimeError("você já votou neste PR")
-                azdo.approve(pr)
+                prsource.approve(pr)
                 events.emit("approved", pr, f"Aprovado manualmente pelo painel | {link}")
             else:
                 n = int(self.headers.get("Content-Length") or 0)
                 text = (json.loads(self.rfile.read(min(n, 20000)) or b"{}").get("text") or "").strip()
                 if not text:
                     raise RuntimeError("o comentário está vazio")
-                azdo.comment(pr, text[:4000])
+                prsource.comment(pr, text[:4000])
                 events.emit("commented", pr, f"Comentário postado no PR pelo painel | {link}")
             body = {"ok": True}
         except Exception as e:  # noqa: BLE001
@@ -377,6 +403,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, json.dumps({"prs": len(unread_prs()), "tasks": len(new_task_ids()), "teams": teams.list_items()["unseen"], "token": TOKEN}).encode(), "application/json")
         elif self.path == "/nav.js":
             self.send(200, open(os.path.join(HERE, "nav.js"), "rb").read(), "text/javascript; charset=utf-8")
+        elif self.path == "/api/resumo":
+            try:
+                body = resumo_dia()
+            except Exception as e:  # noqa: BLE001
+                body = {"hoje": [], "ontem": None, "error": str(e)}
+            self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/horometro/days":
             self.send(200, json.dumps(horometro_days(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path.startswith("/api/horometro"):
@@ -410,7 +442,7 @@ def aquecer():
 
     def loop():
         while True:
-            for fn in (my_tasks, horometro_days, new_task_ids):
+            for fn in (my_tasks, horometro_days, new_task_ids, resumo_dia):
                 try:
                     fn()
                 except Exception:  # noqa: BLE001

@@ -110,6 +110,16 @@ def enviar(day, text):
 SENT = os.path.join(RUNS, "horometro.json")
 
 
+def dia_anterior(hoje=None):
+    """Último dia útil antes de `hoje` (AAAA-MM-DD)."""
+    from datetime import date, timedelta
+    d = date.fromisoformat(hoje) if hoje else date.today()
+    d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d.isoformat()
+
+
 def enviados():
     try:
         return json.load(open(SENT, encoding="utf-8"))

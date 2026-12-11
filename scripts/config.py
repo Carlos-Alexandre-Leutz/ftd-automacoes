@@ -50,11 +50,23 @@ def public():
     return out
 
 
+def _q(v):
+    """Aspas para o valor caber no .env e também ser lido pelos scripts de shell (source)."""
+    return "'" + v + "'" if "'" not in v else '"' + re.sub(r'(["\\$`])', r"\\\1", v) + '"'
+
+
+def _quote_line(ln):
+    m = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)", ln)
+    if not m or (m.group(2)[:1] in ("'", '"') and m.group(2)[-1:] == m.group(2)[:1] and len(m.group(2)) > 1):
+        return ln
+    return f"{m.group(1)}={_q(m.group(2))}" if re.search(r"[^A-Za-z0-9_./:@%+=,-]", m.group(2)) else ln
+
+
 def save(values):
     """Grava no arquivo de configuração; segredo vazio = mantém o atual."""
     path = azdo.CONF
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    lines = open(path, encoding="utf-8").read().splitlines() if os.path.exists(path) else []
+    lines = [_quote_line(ln) for ln in open(path, encoding="utf-8").read().splitlines()] if os.path.exists(path) else []
     for k, v in values.items():
         if k not in FIELDS:
             continue
@@ -63,7 +75,7 @@ def save(values):
             continue
         lines = [ln for ln in lines if not ln.startswith(k + "=")]
         if v:
-            lines.append(f"{k}={v}")
+            lines.append(f"{k}={_q(v)}")
     open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     os.chmod(path, 0o600)
     azdo.reload()

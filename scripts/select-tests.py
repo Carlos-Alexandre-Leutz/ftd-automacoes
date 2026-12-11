@@ -15,6 +15,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import azdo  # noqa: E402
+import prsource  # noqa: E402
 
 MIRROR = os.path.expanduser(os.environ.get("REVIEW_MIRROR", "~/reviews/vulcano.git"))
 MAX_CLASSES = int(os.environ.get("MAX_RELATED_TESTS", "60"))
@@ -26,7 +27,7 @@ def git(*a):
 
 
 def main():
-    d = azdo.pr_detail(sys.argv[1])
+    d = prsource.detail(sys.argv[1])
     src, tgt = d["source"], d["targetCommit"]
     git("fetch", "-q", "origin", src, tgt)
     base = git("merge-base", tgt, src).strip()

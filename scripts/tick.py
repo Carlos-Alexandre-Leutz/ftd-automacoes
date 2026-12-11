@@ -22,6 +22,7 @@ sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import events  # noqa: E402
 import notify  # noqa: E402
+import prsource  # noqa: E402
 import reunioes  # noqa: E402
 
 RUNS = os.path.join(HERE, "..", "runs")
@@ -45,24 +46,24 @@ def load_seen():
 def conclude(pid, commit, dry_run):
     """Aplica o veredito: aprova ou manda para revisão manual (sem escrever nada no PR)."""
     verdict = json.load(open(os.path.join(RUNS, f"pr-{pid}", "verdict.json"), encoding="utf-8"))
-    link = azdo.pr_link(pid)
+    link = prsource.link(pid)
     if verdict["final"] != "aprovar":
         if not dry_run:
-            notify.pr_event(pid, "manual", f"PR {pid} precisa de revisão manual", verdict["curto"]["acao"][:140])
+            notify.pr_event(pid, "manual", f"{prsource.label(pid)} precisa de revisão manual", verdict["curto"]["acao"][:140])
         events.emit("manual", pid, f"{verdict['curto']['acao']} | {link}")
         return
-    if dry_run or not AUTO_APPROVE:
+    if dry_run or not prsource.auto_approve(pid):
         events.emit("manual", pid, f"Veredito: aprovar (aprovação automática desligada neste teste) | {link}")
         return
     # confirma que nada mudou desde a análise antes de votar
-    status, vote, source = azdo.my_vote(pid)
+    status, vote, source = prsource.my_vote(pid)
     if status != "active" or vote != 0 or source != verdict.get("commit"):
         events.emit("manual", pid, f"PR mudou durante a análise (status {status}, commit novo ou já votado): revisar manualmente | {link}")
         return
     try:
-        azdo.approve(pid)
+        prsource.approve(pid)
         events.emit("approved", pid, f"Aprovado automaticamente | {link}")
-        notify.pr_event(pid, "aprovado", f"PR {pid} aprovado automaticamente", "Requisitos atendidos e testes passaram.")
+        notify.pr_event(pid, "aprovado", f"{prsource.label(pid)} aprovado automaticamente", "Requisitos atendidos e testes passaram.")
     except Exception as e:  # noqa: BLE001
         events.emit("error", pid, f"Não consegui aprovar ({e}). O token precisa de Code (Read & write). Revisar manualmente | {link}")
 
@@ -71,17 +72,17 @@ def process(pr, commit, dry_run):
     pid = str(pr["id"])
     events.heartbeat()
     if not dry_run:
-        notify.pr_event(pid, "novo", "Novo PR para revisar", f"PR {pid}: {limpo(pr['title'])[:120]}")
-    events.emit("start", pid, f"PR novo: {pr['title']} (de {pr['author']}, branch {pr['branch']} → {pr['target']}) | {azdo.pr_link(pid)}")
+        notify.pr_event(pid, "novo", "Novo PR para revisar", f"{prsource.label(pid)}: {limpo(pr['title'])[:120]}")
+    events.emit("start", pid, f"PR novo: {pr['title']} (de {pr['author']}, branch {pr['branch']} → {pr['target']}) | {prsource.link(pid)}")
     sel = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "select-tests.py"), pid],
-                                    capture_output=True, text=True).stdout or "{}")
+                                    capture_output=True, text=True, env=prsource.env_for(pid)).stdout or "{}")
     out = os.path.join(RUNS, f"pr-{pid}")
     os.makedirs(out, exist_ok=True)
     json.dump(sel, open(os.path.join(out, "selection.json"), "w", encoding="utf-8"), ensure_ascii=False)
     if sel.get("mode") != "none":
       events.emit("step", pid, {"related": f"Testes do bloco escolhidos: {len(sel.get('classes', []))} classe(s)",
                               "full": "Código compartilhado: vai rodar a suíte inteira"}.get(sel.get("mode"), "Seleção de testes indisponível"))
-    env = dict(os.environ)
+    env = prsource.env_for(pid)
     if sel.get("mode") == "related":
         env["TEST_FILTER"] = "|".join(sel["classes"])
     if sel.get("mode") == "none":
@@ -91,7 +92,7 @@ def process(pr, commit, dry_run):
         t = subprocess.run([os.path.join(HERE, "run-tests.sh"), pid, pr["branch"]], capture_output=True, text=True, env=env)
     if t.returncode != 0:
         events.emit("error", pid, f"Testes não rodaram (código {t.returncode}). Veja runs/pr-{pid}/backend.log")
-    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "review.py"), pid], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "review.py"), pid], capture_output=True, text=True, env=prsource.env_for(pid))
     if r.returncode != 0:
         return False  # review.py já registrou o erro; tenta de novo no próximo ciclo
     vp = os.path.join(out, "verdict.json")
@@ -109,7 +110,7 @@ def main():
     if not dry_run and not only:
         try:  # lembrete roda antes do lock: não espera um review longo terminar
             def ainda_pendente(pid):
-                status, vote, _ = azdo.my_vote(pid)
+                status, vote, _ = prsource.my_vote(pid)
                 return status == "active" and vote == 0
             notify.remind_due(ainda_pendente)
         except Exception:  # noqa: BLE001
@@ -130,16 +131,16 @@ def main():
     events.heartbeat()
     try:
         if only:
-            d = azdo.pr_detail(only)
+            d = prsource.detail(only)
             prs = [{"id": int(only), "title": d["title"], "author": "(teste)", "branch": d["branch"], "target": d["target"]}]
         else:
-            prs = azdo.pending_prs()
+            prs = prsource.pending()
     except Exception as e:  # noqa: BLE001
         events.emit("error", None, f"Não consegui consultar o Azure DevOps: {e}")
         return
     seen = load_seen()
     for pr in prs:
-        commit = azdo.pr_detail(pr["id"])["source"]
+        commit = prsource.detail(str(pr["id"]))["source"]
         if not only and seen.get(str(pr["id"])) == commit:
             continue
         if process(pr, commit, dry_run) and not only:

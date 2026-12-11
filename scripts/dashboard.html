@@ -84,6 +84,7 @@
   <div class="card"><h2>PRs de hoje</h2><div id="prs" class="muted">Nenhum PR novo hoje.</div></div>
 </main>
 <script>
+const prLabel = pr => String(pr).startsWith("bb-") ? "Bitbucket #" + String(pr).slice(3) : "PR " + pr;
 const KIND = {start:"iniciou", tests:"testes", verdict:"veredito", error:"erro", done:"concluído", manual:"manual", approved:"aprovado"};
 const STATE = {rodando:"rodando", mesclado:"mesclado (já aprovado)", abandonado:"abandonado", aprovado:"aprovado", "revisão manual":"revisão manual", veredito:"veredito pronto", erro:"erro", "em andamento":"em andamento"};
 const $ = id => document.getElementById(id);
@@ -118,7 +119,7 @@ function renderPr(g) {
   const todo = active && c ? c.acoes : [g.acao];
   return `<details data-pr="${esc(g.pr)}" ${open.has(g.pr) ? "open" : ""}>
     <summary>${unread.has(g.pr) ? '<span class="new">novo</span>' : ""}<span class="tag ${cls(esc(g.state))}">${esc(STATE[g.state] || g.state)}</span>
-      <span class="ttl" title="${esc(g.title)}"><b>PR ${esc(g.pr)}</b> · ${esc(title.length > 90 ? title.slice(0, 90) + "…" : title)}</span>
+      <span class="ttl" title="${esc(g.title)}"><b>${esc(prLabel(g.pr))}</b> · ${esc(title.length > 90 ? title.slice(0, 90) + "…" : title)}</span>
       <span class="muted">${esc(g.steps[0].ts.slice(11,16))}</span></summary>
     <div class="body">
       <div class="todo"><b>O que fazer</b>
@@ -153,7 +154,7 @@ async function refresh() {
     s.prs.sort((a, b) => unread.has(b.pr) - unread.has(a.pr));          // novos primeiro
     $("newbox").hidden = !unread.size;
     $("newbox").innerHTML = "<b>Novos para revisar</b>" + s.prs.filter(g => unread.has(g.pr)).map(g =>
-      `<div class="li"><span>🔴</span><a href="#" data-goto="${esc(g.pr)}">PR ${esc(g.pr)} · ${esc(short(g.title).slice(0, 80))}</a> <span class="muted">(${esc(STATE[g.state] || g.state)})</span></div>`).join("");
+      `<div class="li"><span>🔴</span><a href="#" data-goto="${esc(g.pr)}">${esc(prLabel(g.pr))} · ${esc(short(g.title).slice(0, 80))}</a> <span class="muted">(${esc(STATE[g.state] || g.state)})</span></div>`).join("");
     const sig = JSON.stringify(s.prs) + [...unread].join();
     if (sig === lastSig || document.activeElement?.tagName === "TEXTAREA") return;   // não apaga o que você está editando
     lastSig = sig; lastData = s.prs;

@@ -24,6 +24,12 @@
   .cols { display:grid; grid-template-columns:repeat(4,1fr); gap:10px } .cols h3 { margin:0 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); display:flex; justify-content:space-between; border-bottom:2px solid var(--line); padding-bottom:3px }
   .cols div.c { min-width:0 } .cols a { display:block; text-decoration:none; font-size:13px; padding:3px 0; overflow-wrap:anywhere }
   .empty { color:var(--muted); font-size:13px }
+  .res { display:grid; grid-template-columns:3fr 2fr; gap:22px } @media (max-width:900px) { .res { grid-template-columns:1fr } }
+  .res h3 { margin:0 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted) }
+  .res .it { display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid var(--line) } .res .it:first-of-type { border-top:0 }
+  .res .it a { text-decoration:none } .res .it a:hover { text-decoration:underline } .res .it.forte { font-weight:700; color:var(--bad) }
+  .res .sub { margin:8px 0 2px; font-size:12px; color:var(--muted) } .res ul { margin:0; padding-left:18px } .res li { padding:1px 0 }
+  .res button { background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; padding:2px 10px; cursor:pointer; font:inherit; font-size:12px }
   button.s { background:none; border:0; color:var(--muted); text-decoration:underline; cursor:pointer; font:inherit; font-size:12px }
   @media (max-width:900px) { .tiles { grid-template-columns:1fr 1fr } .grid { grid-template-columns:1fr } .cols { grid-template-columns:1fr 1fr } }
 </style>
@@ -31,6 +37,7 @@
 <body>
 <main>
   <div class="muted" id="now" style="margin-bottom:10px">carregando…</div>
+  <div class="card" id="c-resumo" style="margin-bottom:14px"></div>
   <div class="tiles" id="tiles"></div>
   <div class="grid">
     <div class="card" id="c-meet"></div>
@@ -41,6 +48,7 @@
   </div>
 </main>
 <script>
+const prLabel = pr => String(pr).startsWith("bb-") ? "Bitbucket #" + String(pr).slice(3) : "PR " + pr;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const COLS = [["todo", "To Do", /^(to do|new|planejado|design|approved|committed)$/i], ["doing", "Em progresso", /progress|desenvolvimento|qa|teste/i],
@@ -51,7 +59,7 @@ const get = async (k, url) => { try { S[k] = await (await fetch(url)).json(); pa
 const set = (id, html) => { const e = document.getElementById(id); if (e.dataset.h !== html) { e.dataset.h = html; e.innerHTML = html; } };
 
 function paint() {
-  const { st, tk, mt, tm, hd } = S;
+  const { st, tk, mt, tm, hd, rs } = S;
   const nowHM = new Date().toTimeString().slice(0, 5);
   const manual = st ? st.prs.filter(g => ["revisão manual", "erro"].includes(g.state)) : [];
   const doing = tk ? tk.items.filter(t => colOf(t.state) === "doing") : [];
@@ -72,7 +80,7 @@ function paint() {
 
   if (st) set("c-prs", `<h2>PRs de hoje <a href="/prs">ver tudo</a></h2>` + (st.prs.map(g => {
     const cls = { "revisão manual": "bad", erro: "bad", aprovado: "ok", mesclado: "ok", rodando: "warn", "em andamento": "warn" }[g.state] || "warn";
-    return `<div class="row"><span class="tag ${cls}">${esc(g.state)}</span><span class="x"><b>PR ${esc(g.pr)}</b> · ${esc((g.title || "").replace(/^PR novo:\s*/, "").slice(0, 90))}</span></div>`;
+    return `<div class="row"><span class="tag ${cls}">${esc(g.state)}</span><span class="x"><b>${esc(prLabel(g.pr))}</b> · ${esc((g.title || "").replace(/^PR novo:\s*/, "").slice(0, 90))}</span></div>`;
   }).join("") || '<div class="empty">Nenhum PR visto hoje.</div>') + `<div class="muted" style="margin-top:8px;font-size:12px">Job: ${esc(st.job.label)} · ${esc(st.job.detail)}</div>`);
 
   if (tk) set("c-tasks", `<h2>Minhas tarefas · ${esc(tk.sprints[0]?.name || "sem sprint")} <a href="/tarefas">abrir quadro</a></h2><div class="cols">` + COLS.map(([k, n]) => {
@@ -82,6 +90,23 @@ function paint() {
 
   if (tm) set("c-teams", `<h2>Teams <a href="${esc(tm.url)}" target="_blank" rel="noopener">abrir Teams ↗</a></h2>` + (tm.items.filter(i => !i.seen).map(i => `<div class="row"><span class="x"><b>${esc(i.who)}</b>${i.count > 1 ? ` (${i.count})` : ""}<br><span class="muted">${esc(i.last)}</span></span><span style="text-align:right;white-space:nowrap"><a class="s" href="${esc(tm.url)}" target="_blank" rel="noopener" data-open="${esc(i.id)}" style="color:var(--muted);font-size:12px">Abrir no Teams ↗</a><br><button class="s" data-seen="${esc(i.id)}">Visto</button></span></div>`).join("") || '<div class="empty">Nenhuma mensagem nova.</div>'));
 
+  if (rs) {
+    const hr = new Date().getHours(), saud = hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite";
+    const TAG = { bug: ["bug", "bad"], tarefa: ["tarefa", "task"], pr: ["PR", "warn"], teams: ["Teams", "pbi"], reuniao: ["reunião", "warn"] };
+    const o = rs.ontem, li = a => a.map(x => `<li>${esc(x.texto)}</li>`).join("");
+    const daily = o ? ["Ontem (" + o.label + "):", ...(o.fechei.length ? ["Fechei: " + o.fechei.map(x => x.texto).join("; ")] : []),
+      ...(o.continuei.length ? ["Continuei: " + o.continuei.map(x => x.texto).join("; ")] : []), ...(o.iniciei.length ? ["Iniciei: " + o.iniciei.map(x => x.texto).join("; ")] : []),
+      ...(o.prs.length ? ["Revisei os PRs " + o.prs.join(", ")] : [])].join("\n") : "";
+    set("c-resumo", `<div class="res"><div><h3>${saud}! O que fazer hoje</h3>` + (rs.hoje.map(x => {
+      const [t, c] = TAG[x.tipo] || ["", "task"];
+      const txt = x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.texto)}</a>` : esc(x.texto);
+      return `<div class="it ${x.forte ? "forte" : ""}"><span class="tag ${c}">${t}</span><span>${txt}</span></div>`;
+    }).join("") || '<div class="empty">Nada pendente por enquanto.</div>') + `</div><div><h3>Ontem${o ? " · " + esc(o.label) : ""} — para a daily</h3>` +
+      (o ? ((o.fechei.length ? `<div class="sub">Fechei</div><ul>${li(o.fechei)}</ul>` : "") + (o.continuei.length ? `<div class="sub">Continuei</div><ul>${li(o.continuei)}</ul>` : "") +
+        (o.iniciei.length ? `<div class="sub">Iniciei</div><ul>${li(o.iniciei)}</ul>` : "") + (o.prs.length ? `<div class="sub">PRs revisados</div><ul><li>${o.prs.map(esc).join(", ")}</li></ul>` : "") +
+        (o.reunioes.length ? `<div class="sub">Reuniões</div><ul>${o.reunioes.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : "") +
+        `<div style="margin-top:8px"><button data-copy="${esc(daily)}">Copiar para a daily</button></div>`) : '<div class="empty">Sem dados de ontem.</div>') + "</div></div>");
+  }
   const prev = hd ? hd.find(x => !x.today) : null;
   if (hd) set("c-horo", `<h2>Horômetro <a id="hlink" href="#" target="_blank" rel="noopener">abrir ↗</a></h2>` + hd.map(x => {
     const lbl = x.today ? "Hoje" : `${x.day.slice(8)}/${x.day.slice(5, 7)}`, sub = x.today ? "" : x.weekday;
@@ -94,10 +119,12 @@ function paint() {
   document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
 }
 async function load(all) {
-  await Promise.all([get("st", "/api/status"), get("mt", "/api/meetings?date=" + iso(new Date())), get("tm", "/api/teams"), get("hd", "/api/horometro/days"), all ? get("tk", "/api/tasks") : 0]);
+  await Promise.all([get("st", "/api/status"), get("mt", "/api/meetings?date=" + iso(new Date())), get("tm", "/api/teams"), get("hd", "/api/horometro/days"), get("rs", "/api/resumo"), all ? get("tk", "/api/tasks") : 0]);
   paint();
 }
 document.addEventListener("click", async e => {
+  const cp = e.target.closest("[data-copy]");
+  if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); cp.textContent = "Copiado!"; } catch (x) { cp.textContent = "Copie manualmente"; } setTimeout(() => (cp.textContent = "Copiar para a daily"), 1500); return; }
   const m = e.target.closest("[data-mark],[data-unmark]");
   if (m) {
     const token = (await (await fetch("/api/badges")).json()).token;

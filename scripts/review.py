@@ -17,6 +17,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import azdo  # noqa: E402
+import prsource  # noqa: E402
 import events  # noqa: E402
 
 MIRROR = os.path.expanduser(os.environ.get("REVIEW_MIRROR", "~/reviews/vulcano.git"))
@@ -286,7 +287,7 @@ def main():
     no_tests = "--no-tests" in sys.argv
     events.emit("step", pr_id, "Lendo a tarefa e analisando o código")
     try:
-        detail = azdo.pr_detail(pr_id)
+        detail = prsource.detail(pr_id)
         files, diff = get_diff(detail)
         prompt = (PROMPT.replace("{id}", str(detail["id"])).replace("{title}", detail["title"])
                   .replace("{branch}", detail["branch"]).replace("{target}", detail["target"])

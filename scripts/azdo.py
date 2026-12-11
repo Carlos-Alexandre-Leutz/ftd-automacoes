@@ -168,12 +168,8 @@ def pending_prs():
     return out
 
 
-def pr_detail(pr_id):
-    pr = get(f"{repo_url()}/pullrequests/{pr_id}", {"api-version": "7.1"})
-    links = get(f"{repo_url()}/pullrequests/{pr_id}/workitems", {"api-version": "7.1"})["value"]
-    ids = {int(w["id"]) for w in links}
-    # também aceita links de PBI escritos na descrição (…/_workitems/edit/123)
-    ids |= {int(m) for m in re.findall(r"_workitems/edit/(\d+)", pr.get("description") or "")}
+def work_items(ids):
+    """Tarefas/PBIs/bugs (por número) com descrição, critérios, passos e relações: o que o review precisa ler."""
     items = []
     for wid in sorted(ids):
         w = get(f"{BASE}/_apis/wit/workitems/{wid}", {"$expand": "all", "api-version": "7.1"})
@@ -197,6 +193,16 @@ def pr_detail(pr_id):
             "acceptance": strip_html(f.get("Microsoft.VSTS.Common.AcceptanceCriteria")),
             "repro": strip_html(f.get("Microsoft.VSTS.TCM.ReproSteps")),
         })
+    return items
+
+
+def pr_detail(pr_id):
+    pr = get(f"{repo_url()}/pullrequests/{pr_id}", {"api-version": "7.1"})
+    links = get(f"{repo_url()}/pullrequests/{pr_id}/workitems", {"api-version": "7.1"})["value"]
+    ids = {int(w["id"]) for w in links}
+    # também aceita links de PBI escritos na descrição (…/_workitems/edit/123)
+    ids |= {int(m) for m in re.findall(r"_workitems/edit/(\d+)", pr.get("description") or "")}
+    items = work_items(ids)
     threads = get(f"{repo_url()}/pullrequests/{pr_id}/threads", {"api-version": "7.1"})["value"]
     comments = [{"author": c["author"]["displayName"], "text": html.unescape(c["content"]),
                  "file": (t.get("threadContext") or {}).get("filePath")}
@@ -237,6 +243,27 @@ def cached(key, ttl, fn):
     val = fn()
     _cache[key] = (time.time(), val)
     return val
+
+
+def assigned_details():
+    """Meus itens abertos (bug, tarefa, não planejado) em qualquer sprint, com prioridade e severidade (cache de 1 min)."""
+    def go():
+        ids = assigned_open()
+        if not ids:
+            return []
+        out = []
+        fields = "System.Title,System.WorkItemType,System.State,System.TeamProject,System.ChangedDate,Microsoft.VSTS.Common.Priority,Microsoft.VSTS.Common.Severity"
+        for i in range(0, len(ids), 100):
+            for w in get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, ids[i:i + 100])), "api-version": "7.1", "fields": fields})["value"]:
+                f = w["fields"]
+                if f.get("System.WorkItemType") == "Product Backlog Item":
+                    continue  # o trabalho está nas tarefas
+                out.append({"id": w["id"], "title": f.get("System.Title"), "type": f.get("System.WorkItemType"), "state": f.get("System.State"),
+                            "priority": f.get("Microsoft.VSTS.Common.Priority"), "severity": f.get("Microsoft.VSTS.Common.Severity"),
+                            "changed": f.get("System.ChangedDate"),
+                            "link": f"{BASE}/{urllib.parse.quote(f.get('System.TeamProject') or '')}/_workitems/edit/{w['id']}"})
+        return out
+    return cached("assigned", 60, go)
 
 
 def current_sprints():

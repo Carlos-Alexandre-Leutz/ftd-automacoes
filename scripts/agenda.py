@@ -104,7 +104,9 @@ def meetings(day, url):
         if occ:
             dur = (ev["end"] - ev["start"]) if ev.get("end") else timedelta(0)
             out.append({"inicio": occ.strftime("%H:%M"), "fim": (occ + dur).strftime("%H:%M"), "titulo": ev["title"]})
-    return sorted(out, key=lambda m: m["inicio"])
+    out = [m for m in out if not re.search(r"almo[cç]o|lunch|intervalo", m["titulo"], re.I)]  # pausas não são reunião
+    seen = set()
+    return sorted((m for m in out if not ((m["inicio"], m["titulo"]) in seen or seen.add((m["inicio"], m["titulo"])))), key=lambda m: m["inicio"])
 
 
 if __name__ == "__main__":

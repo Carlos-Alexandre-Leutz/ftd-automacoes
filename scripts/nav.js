@@ -63,7 +63,7 @@
   function paint() {
     set("tm-bd", data.unseen);
     box.innerHTML = `<div class="hd"><span>Teams · ${data.unseen ? data.unseen + " com mensagem nova" : "sem mensagens novas"}</span>
-        ${data.unseen ? '<button data-all>marcar tudo como visto</button>' : ""}<a href="${esc(data.url)}" target="_blank" rel="noopener">abrir Teams ↗</a></div>` +
+        ${data.unseen ? '<button data-all>marcar tudo como visto</button>' : ""}<a href="${esc(data.url)}" target="_blank" rel="noopener">abrir Teams ↗</a><button data-close title="Fechar" aria-label="Fechar" style="text-decoration:none;font-size:20px;line-height:1;margin-left:4px">×</button></div>` +
       (data.items.length ? data.items.map(i => `<div class="cv ${i.seen ? "old" : ""}"><b>${esc(i.who)}${i.count > 1 ? ` <small style="margin:0">(${i.count})</small>` : ""}<small>${ago(i.at)}</small></b>
         <p>${esc(i.last)}</p><div class="ac"><a href="${esc(data.url)}" target="_blank" rel="noopener" data-open="${esc(i.id)}">Abrir no Teams ↗</a>${i.seen ? "" : `<button data-seen="${esc(i.id)}">Visto</button>`}</div></div>`).join("")
         : `<div class="em">${data.captured ? "Nada por aqui." : "Ainda não recebi nenhuma notificação do Teams. Deixe o Teams aberto no Chrome com as notificações permitidas."}</div>`)
@@ -85,11 +85,14 @@
   document.getElementById("tm-fab").onclick = () => { box.hidden = !box.hidden; toast.hidden = true; };
   toast.onclick = () => { box.hidden = false; toast.hidden = true; };
   box.addEventListener("click", async e => {
+    if (e.target.closest("[data-close]")) { box.hidden = true; return; }
     const s = e.target.closest("[data-seen]"), o = e.target.closest("[data-open]"), a = e.target.closest("[data-all]");
     if (s) { await post("/api/teams/seen", { id: s.dataset.seen }); teams(); }
     if (o) { await post("/api/teams/seen", { id: o.dataset.open }); setTimeout(teams, 300); }
     if (a) { await post("/api/teams/seen", {}); teams(); }
   });
 
+  document.addEventListener("keydown", e => { if (e.key === "Escape") box.hidden = true; });
+  document.addEventListener("click", e => { if (!box.hidden && !tm.contains(e.target)) box.hidden = true; });
   badges(); teams(); setInterval(badges, 8000); setInterval(teams, 5000);
 })();

@@ -64,12 +64,13 @@
 </style>
 <style>
   main { max-width:1200px }
-  .board { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0 12px; align-items:start }
+  .board { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; align-items:stretch }
   .ch { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); display:flex; justify-content:space-between; padding:8px 4px; border-bottom:3px solid var(--idle) }
   .ch.doing { border-color:var(--warn) } .ch.hold { border-color:var(--bad) } .ch.done { border-color:var(--ok) }
   .pbi { grid-column:1/-1; margin:18px 0 8px; padding:10px 12px; background:var(--card); border:1px solid var(--line); border-radius:10px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap }
   .pbi a { font-weight:600; text-decoration:none } .pbi a:hover { text-decoration:underline } .pbi .id { color:var(--muted) }
-  .cell { min-height:24px }
+  .cell { min-height:40px; padding:0 10px } .ch { padding-left:10px; padding-right:10px }
+  .c1, .c2, .c3 { border-left:2px solid rgba(128,138,160,.45) } .cell.c1, .cell.c2, .cell.c3 { padding-top:2px }
   .k { display:block; text-decoration:none; background:var(--bg); border:1px solid var(--line); border-left:4px solid var(--idle); border-radius:8px; padding:9px 10px; margin-bottom:8px }
   .k:hover { border-color:var(--muted) } .k.Task { border-left-color:#c9a400 } .k.Bug { border-left-color:var(--bad) } .k.Product { border-left-color:#3b82d6 }
   .k .t1 { font-weight:600; overflow-wrap:anywhere } .k .m { color:var(--muted); font-size:12px; margin-top:6px; display:flex; gap:8px; flex-wrap:wrap; align-items:center }
@@ -113,11 +114,11 @@ function render(r) {
       <div class="t1">${esc(t.title)}</div>
       <div class="m"><span>#${t.id}</span><span>${esc(t.type === "Product Backlog Item" ? "PBI" : t.type)}</span><span>${esc(t.state)}</span>${t.priority === 1 ? '<span class="tag p1">P1</span>' : ""}</div></a>`;
   const count = k => r.items.filter(t => colOf(t.state) === k).length;
-  document.getElementById("board").innerHTML = COLS.map(([k, name]) => `<div class="ch ${k}"><span>${name}</span><span>${count(k)}</span></div>`).join("") +
+  document.getElementById("board").innerHTML = COLS.map(([k, name], i) => `<div class="ch ${k} c${i}"><span>${name}</span><span>${count(k)}</span></div>`).join("") +
     [...groups.values()].map(g => `<div class="pbi">${g.p
         ? `<span class="id">#${g.p.id}</span><a href="${esc(g.p.link)}" target="_blank" rel="noopener">${esc(g.p.title)}</a><span class="tag">${esc(g.p.type === "Product Backlog Item" ? "PBI" : g.p.type)}</span><span class="tag">${esc(g.p.state)}</span>`
         : '<a>Sem PBI vinculado</a>'}</div>` +
-      COLS.map(([k]) => `<div class="cell">${g.items.filter(t => colOf(t.state) === k).map(t => card(t, k)).join("")}</div>`).join("")).join("");
+      COLS.map(([k], i) => `<div class="cell c${i}">${g.items.filter(t => colOf(t.state) === k).map(t => card(t, k)).join("")}</div>`).join("")).join("");
   document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
 }
 async function load() {

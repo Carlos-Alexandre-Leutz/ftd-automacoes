@@ -53,6 +53,8 @@ def events(text):
             elif n == "DTEND": cur["end"] = parse_dt(v, p)
             elif n == "SUMMARY": cur["title"] = v.replace("\\,", ",").replace("\\;", ";").replace("\\n", " ").strip()
             elif n in ("DESCRIPTION", "LOCATION", "URL"): cur["texto"] = cur.get("texto", "") + " " + v.replace("\\n", " ").replace("\\,", ",")
+            elif n == "UID": cur["uid"] = v
+            elif n == "RECURRENCE-ID": cur["recid"] = parse_dt(v, p)
             elif n == "STATUS": cur["status"] = v.upper()
             elif n == "RRULE": cur["rrule"] = dict(x.split("=", 1) for x in v.split(";") if "=" in x)
             elif n == "EXDATE": cur["ex"] += [d for d in (parse_dt(x, p) for x in v.split(",")) if d]
@@ -119,7 +121,11 @@ def meetings(day, url):
     text = fetch_ics(url)
     d = date.fromisoformat(day)
     out = []
-    for ev in events(text):
+    evs = events(text)
+    movidas = {(e.get("uid"), e["recid"].date()) for e in evs if e.get("recid")}  # ocorrências remarcadas ou apagadas da série
+    for ev in evs:
+        if not ev.get("recid") and ev.get("rrule") and (ev.get("uid"), d) in movidas:
+            continue
         if ev.get("status") == "CANCELLED" or ev.get("declined") or not ev.get("title") or re.match(r"(cancelad[oa]|canceled|cancelled)\s*:", ev["title"], re.I):
             continue
         occ = occurs(ev, d)

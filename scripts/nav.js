@@ -66,8 +66,10 @@
         ${data.unseen ? '<button data-all>marcar tudo como visto</button>' : ""}<a href="${esc(data.url)}" target="_blank" rel="noopener">abrir Teams ↗</a></div>` +
       (data.items.length ? data.items.map(i => `<div class="cv ${i.seen ? "old" : ""}"><b>${esc(i.who)}${i.count > 1 ? ` <small style="margin:0">(${i.count})</small>` : ""}<small>${ago(i.at)}</small></b>
         <p>${esc(i.last)}</p><div class="ac"><a href="${esc(data.url)}" target="_blank" rel="noopener" data-open="${esc(i.id)}">Abrir no Teams ↗</a>${i.seen ? "" : `<button data-seen="${esc(i.id)}">Visto</button>`}</div></div>`).join("")
-        : `<div class="em">${data.captured ? "Nada por aqui." : "Ainda não recebi nenhuma notificação do Teams. Deixe o Teams aberto no Chrome com as notificações permitidas."}</div>`);
+        : `<div class="em">${data.captured ? "Nada por aqui." : "Ainda não recebi nenhuma notificação do Teams. Deixe o Teams aberto no Chrome com as notificações permitidas."}</div>`)
+      + (hidden() ? `<div class="em" style="border-top:1px solid var(--line);font-size:12px">Para ler o texto aqui, ative a prévia no Teams: <b>Configurações → Notificações → Mostrar prévia da mensagem</b>.</div>` : "");
   }
+  const hidden = () => data.items.some(i => i.last.startsWith("Nova mensagem ("));
   async function teams() {
     try {
       data = await (await fetch("/api/teams")).json();

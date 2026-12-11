@@ -109,6 +109,10 @@
   <div class="card" id="sprint"></div>
   <div class="board" id="board"></div>
 </main>
+<dialog id="hdlg" style="width:min(380px,92vw)"><form class="modal" id="hform" method="dialog">
+  <b>Finalizar tarefa</b><p class="muted" style="margin:6px 0 10px">Quantas horas foram gastas? Vão para Original Estimate e Remaining Work antes de marcar como Done.</p>
+  <input id="hval" type="number" step="0.25" min="0.25" max="999" required style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit;width:100%">
+  <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end"><button type="button" id="hno">Cancelar</button><button class="go" style="background:var(--ok);color:#fff;border:0">Finalizar</button></div></form></dialog>
 <dialog id="dlg"><div class="modal" id="modal"></div></dialog>
 <script>
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -126,6 +130,19 @@ let token = "", last = null, dragging = false;
 function toast(msg, bad) {
   const t = document.createElement("div"); t.className = "toast" + (bad ? " err" : ""); t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), bad ? 6000 : 2500);
+}
+function askHours() {
+  return new Promise(res => {
+    const d = document.getElementById("hdlg"), v = document.getElementById("hval"); v.value = ""; let out = null;
+    document.getElementById("hform").onsubmit = () => { out = parseFloat(v.value); };
+    document.getElementById("hno").onclick = () => d.close();
+    d.onclose = () => res(out); d.showModal(); v.focus();
+  });
+}
+async function moveTo(id, col) {
+  const state = COLS.find(c => c[0] === col)[3], body = { state };
+  if (col === "done") { body.hours = await askHours(); if (!body.hours) return load(true); }
+  await post("/api/move/" + id, body);
 }
 async function post(path, body) {
   const r = await (await fetch(path, { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -195,7 +212,7 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("change", async ev => {
   const s = ev.target.closest("[data-move]"); if (!s) return;
-  await post("/api/move/" + s.dataset.move, { state: COLS.find(c => c[0] === s.value)[3] });
+  await moveTo(s.dataset.move, s.value);
 });
 document.addEventListener("submit", async ev => {
   const f = ev.target.closest("[data-form]"); if (!f) return; ev.preventDefault();
@@ -209,13 +226,13 @@ board.addEventListener("dragleave", ev => { const c = ev.target.closest(".cell")
 board.addEventListener("drop", async ev => {
   const c = ev.target.closest(".cell"); if (!c) return; ev.preventDefault();
   const id = ev.dataTransfer.getData("text/plain"), item = last.items.find(t => String(t.id) === id);
-  if (item && colOf(item.state) !== c.dataset.col) await post("/api/move/" + id, { state: COLS.find(x => x[0] === c.dataset.col)[3] });
+  if (item && colOf(item.state) !== c.dataset.col) await moveTo(id, c.dataset.col);
 });
 
 async function load(force) {
   try {
     const r = await (await fetch("/api/tasks")).json(); token = r.token; last = r;
-    const busy = document.getElementById("dlg").open || dragging || document.activeElement.closest?.(".hf");
+    const busy = document.getElementById("dlg").open || document.getElementById("hdlg").open || dragging || document.activeElement.closest?.(".hf");
     if (force || !busy) render(r);
   } catch (e) { document.getElementById("now").textContent = "Painel indisponível"; }
 }

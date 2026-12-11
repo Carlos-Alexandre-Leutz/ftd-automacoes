@@ -222,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
                 state = str(data.get("state") or "").strip()
                 if state not in ("To Do", "In Progress", "On Hold", "Done"):
                     raise RuntimeError("estado inválido")
-                azdo.move_item(wid, state)
+                azdo.move_item(wid, state, float(data.get("hours") or 0) or None)
             else:
                 hours = float(data.get("hours") or 0)
                 if not 0 < hours <= 24:

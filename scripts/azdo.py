@@ -270,7 +270,13 @@ def can_write_items():
         return False if e.code in (401, 403) else None
 
 
-def move_item(wid, state):
+def move_item(wid, state, hours=None):
+    """Muda o estado. Para 'Done' as horas gastas vão ANTES para Original Estimate e Remaining Work."""
+    if state == "Done":
+        if not hours or hours <= 0:
+            raise ValueError("informe as horas gastas para finalizar a tarefa")
+        _patch(wid, [{"op": "add", "path": "/fields/Microsoft.VSTS.Scheduling.OriginalEstimate", "value": hours},
+                     {"op": "add", "path": "/fields/Microsoft.VSTS.Scheduling.RemainingWork", "value": hours}])
     return _patch(wid, [{"op": "add", "path": "/fields/System.State", "value": state}])
 
 

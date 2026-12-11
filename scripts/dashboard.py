@@ -184,7 +184,7 @@ _days = {"at": 0, "data": []}
 def horometro_days():
     """Hoje e os 3 dias úteis anteriores, com o texto que iria ao Horômetro e se já foi enviado (cache de 2 min)."""
     from datetime import date, timedelta
-    if time.time() - _days["at"] < 120 and _days["data"]:
+    if time.time() - _days["at"] < 55 and _days["data"]:
         return _days["data"]
     sent, out, d = horometro.enviados(), [], date.today()
     while len(out) < 4:
@@ -397,6 +397,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, b"nao encontrado", "text/plain")
 
 
+def aquecer():
+    """Mantém prontas as consultas lentas (tarefas e texto do Horômetro) para a Home abrir na hora."""
+    import threading
+
+    def loop():
+        while True:
+            for fn in (my_tasks, horometro_days, new_task_ids):
+                try:
+                    fn()
+                except Exception:  # noqa: BLE001
+                    pass
+            time.sleep(60)
+    threading.Thread(target=loop, daemon=True).start()
+
+
 if __name__ == "__main__":
+    aquecer()
     print(f"Painel em http://127.0.0.1:{PORT}")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

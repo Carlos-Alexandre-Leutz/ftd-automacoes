@@ -18,6 +18,40 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import socket
+
+_boa = {}  # host -> último endereço que respondeu
+
+
+def _conectar(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None, **_):
+    """Como socket.create_connection, mas com 4 s por endereço e lembrando o que funcionou.
+    O Azure resolve vários IPs e um deles às vezes não responde: o padrão esperava 30 s nele a cada requisição."""
+    host, port = address
+    try:
+        todos = [(r[0], r[1], r[2], r[4]) for r in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)]
+    except socket.gaierror:
+        raise
+    if _boa.get(host) in [t[3] for t in todos]:
+        todos.sort(key=lambda t: t[3] != _boa[host])
+    erro = None
+    for af, tp, proto, sa in todos:
+        s = socket.socket(af, tp, proto)
+        try:
+            s.settimeout(4 if timeout is socket._GLOBAL_DEFAULT_TIMEOUT else min(timeout, 4))
+            if source_address:
+                s.bind(source_address)
+            s.connect(sa)
+            s.settimeout(None if timeout is socket._GLOBAL_DEFAULT_TIMEOUT else timeout)
+            _boa[host] = sa
+            return s
+        except OSError as e:
+            erro = erro or e
+            s.close()
+    raise erro or OSError("sem endereço para " + host)
+
+
+socket.create_connection = _conectar
+
 CONF = os.path.expanduser("~/.config/ftd-automacoes/.env")
 
 
@@ -191,7 +225,25 @@ def assigned_open():
         return [w["id"] for w in json.load(r)["workItems"]]
 
 
+_cache = {}
+
+
+def cached(key, ttl, fn):
+    """Guarda o resultado por `ttl` segundos (as telas e o job chamam as mesmas consultas várias vezes por minuto)."""
+    import time
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    val = fn()
+    _cache[key] = (time.time(), val)
+    return val
+
+
 def current_sprints():
+    return cached("sprints", 3600, _current_sprints)
+
+
+def _current_sprints():
     """Sprints em andamento hoje, nos times de que faço parte."""
     from datetime import date
     today = date.today().isoformat()
@@ -209,6 +261,10 @@ def current_sprints():
 
 
 def sprint_board():
+    return cached("board", 45, _sprint_board)
+
+
+def _sprint_board():
     """Meus itens da sprint atual (tarefas e bugs; PBIs só quando não têm tarefa minha). Exige Work Items (Read)."""
     sprints = current_sprints()
     if not sprints:
@@ -387,7 +443,7 @@ def day_activity(day):
     for t in sprint_board()["items"]:
         if t["type"] == "Product Backlog Item":
             continue
-        revs = get(f"{BASE}/_apis/wit/workItems/{t['id']}/revisions", {"api-version": "7.1"})["value"]
+        revs = cached(("revs", t["id"], t["changed"]), 600, lambda t=t: get(f"{BASE}/_apis/wit/workItems/{t['id']}/revisions", {"api-version": "7.1"})["value"])
         rows = sorted(((local_day(r["fields"]["System.ChangedDate"]), r["fields"].get("System.State")) for r in revs), key=lambda x: x[0])
         before = [st for d, st in rows if d < day]
         today = [st for d, st in rows if d == day]

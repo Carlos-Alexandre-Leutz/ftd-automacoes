@@ -81,10 +81,11 @@ function paint() {
 
   if (tm) set("c-teams", `<h2>Teams <a href="${esc(tm.url)}" target="_blank" rel="noopener">abrir Teams ↗</a></h2>` + (tm.items.filter(i => !i.seen).map(i => `<div class="row"><span class="x"><b>${esc(i.who)}</b>${i.count > 1 ? ` (${i.count})` : ""}<br><span class="muted">${esc(i.last)}</span></span><button class="s" data-seen="${esc(i.id)}">Visto</button></div>`).join("") || '<div class="empty">Nenhuma mensagem nova.</div>'));
 
+  const prev = hd ? hd.find(x => !x.today) : null;
   if (hd) set("c-horo", `<h2>Horômetro <a id="hlink" href="#" target="_blank" rel="noopener">abrir ↗</a></h2>` + hd.map(x => {
     const lbl = x.today ? "Hoje" : `${x.day.slice(8)}/${x.day.slice(5, 7)}`, sub = x.today ? "" : x.weekday;
     const tag = x.state === "enviado" ? '<span class="tag ok">enviado</span>' : x.today ? '<span class="tag warn">em andamento</span>'
-      : x.text ? '<span class="tag warn">vai ao ligar o PC</span>' : '<span class="tag">sem atividade</span>';
+      : x.text ? (x === prev ? '<span class="tag warn">vai ao ligar o PC</span>' : '<span class="tag warn">não enviado</span>') : '<span class="tag">sem atividade</span>';
     return `<div class="row"><span class="t"><b>${lbl}</b><br><span class="muted" style="font-size:12px">${sub}</span></span><span class="x">${x.text ? esc(x.text.length > 180 ? x.text.slice(0, 180) + "…" : x.text) : '<span class="muted">nada registrado</span>'}</span>${tag}</div>`;
   }).join("") + '<div class="muted" style="margin-top:8px;font-size:12px"><a href="/tarefas">Editar e enviar o texto de um dia em Minhas tarefas</a></div>');
   fetch("/api/links").then(r => r.json()).then(l => { const a = document.getElementById("hlink"); if (a) a.href = l[0][1]; });

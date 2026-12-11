@@ -80,7 +80,7 @@ function paint() {
     return `<div class="c"><h3><span>${n}</span><span>${its.length}</span></h3>${its.map(t => `<a href="${esc(t.link)}" target="_blank" rel="noopener"><span class="tag ${/bug/i.test(t.type) ? "bad" : "task"}">${/bug/i.test(t.type) ? "bug" : "tarefa"}</span> ${esc(t.title)}</a>`).join("") || '<div class="empty">—</div>'}</div>`;
   }).join("") + "</div>");
 
-  if (tm) set("c-teams", `<h2>Teams <a href="${esc(tm.url)}" target="_blank" rel="noopener">abrir Teams ↗</a></h2>` + (tm.items.filter(i => !i.seen).map(i => `<div class="row"><span class="x"><b>${esc(i.who)}</b>${i.count > 1 ? ` (${i.count})` : ""}<br><span class="muted">${esc(i.last)}</span></span><button class="s" data-seen="${esc(i.id)}">Visto</button></div>`).join("") || '<div class="empty">Nenhuma mensagem nova.</div>'));
+  if (tm) set("c-teams", `<h2>Teams <a href="${esc(tm.url)}" target="_blank" rel="noopener">abrir Teams ↗</a></h2>` + (tm.items.filter(i => !i.seen).map(i => `<div class="row"><span class="x"><b>${esc(i.who)}</b>${i.count > 1 ? ` (${i.count})` : ""}<br><span class="muted">${esc(i.last)}</span></span><span style="text-align:right;white-space:nowrap"><a class="s" href="${esc(tm.url)}" target="_blank" rel="noopener" data-open="${esc(i.id)}" style="color:var(--muted);font-size:12px">Abrir no Teams ↗</a><br><button class="s" data-seen="${esc(i.id)}">Visto</button></span></div>`).join("") || '<div class="empty">Nenhuma mensagem nova.</div>'));
 
   const prev = hd ? hd.find(x => !x.today) : null;
   if (hd) set("c-horo", `<h2>Horômetro <a id="hlink" href="#" target="_blank" rel="noopener">abrir ↗</a></h2>` + hd.map(x => {
@@ -103,6 +103,12 @@ document.addEventListener("click", async e => {
     const token = (await (await fetch("/api/badges")).json()).token;
     await fetch("/api/horometro/mark", { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify({ day: m.dataset.mark || m.dataset.unmark, on: !!m.dataset.mark }) });
     return load(true);
+  }
+  const o = e.target.closest("[data-open]");
+  if (o) {  // abre o Teams e já marca a conversa como vista (o link segue normalmente)
+    const token = (await (await fetch("/api/badges")).json()).token;
+    fetch("/api/teams/seen", { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify({ id: o.dataset.open }) }).then(() => load());
+    return;
   }
   const b = e.target.closest("[data-seen]"); if (!b) return;
   const token = (await (await fetch("/api/badges")).json()).token;

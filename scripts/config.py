@@ -25,6 +25,8 @@ FIELDS = {
     "AZDO_WORK_PROJECT": ("azure", "Projeto das tarefas (Boards)", False),
     "AZDO_TEAM": ("azure", "Time (para o link do board da sprint)", False),
     "AZDO_PAT": ("azure", "Token de acesso (PAT)", True),
+    "REVIEW_PRS": ("revisao", "Revisar PRs automaticamente (1 = sim, vazio = não)", False),
+    "AUTO_APPROVE": ("revisao", "Aprovar sozinho quando tudo estiver certo (1 = sim, 0 = só avisar)", False),
     "AGENDA_ICS_URL": ("outlook", "Link .ics do calendário", True),
     "HOROMETRO_URL": ("horometro", "Endereço do site do Horômetro", False),
     "TEAMS_URL": ("teams", "Endereço do Teams", False),

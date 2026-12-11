@@ -26,7 +26,9 @@ import reunioes  # noqa: E402
 
 RUNS = os.path.join(HERE, "..", "runs")
 SEEN = os.path.join(RUNS, "seen.json")
-AUTO_APPROVE = os.environ.get("AUTO_APPROVE", "1") == "1"
+AUTO_APPROVE = (azdo.ENV.get("AUTO_APPROVE") or os.environ.get("AUTO_APPROVE") or "1") == "1"
+# o review automático de PRs (com testes em Docker) é específico do Vulcano: só roda se REVIEW_PRS=1 na configuração
+REVIEW_PRS = (azdo.ENV.get("REVIEW_PRS") or os.environ.get("REVIEW_PRS") or "0") == "1"
 
 
 def limpo(titulo):
@@ -117,6 +119,9 @@ def main():
             reunioes.avisar()
         except Exception:  # noqa: BLE001 - agenda fora do ar não pode atrapalhar os PRs
             pass
+    if not REVIEW_PRS and not only:
+        events.heartbeat()
+        return  # review de PRs desligado: este job só cuida dos avisos de reunião e lembretes
     lock = open(os.path.join(RUNS, "tick.lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

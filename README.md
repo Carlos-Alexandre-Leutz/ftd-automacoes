@@ -1,10 +1,161 @@
 # FTD automações
 
-Review automático de PRs do Vulcano (Azure DevOps).
+Painel local que concentra o dia de trabalho de quem desenvolve no Azure DevOps: **PRs, tarefas da sprint, reuniões, mensagens do Teams e o Horômetro**, com avisos na tela e em som. Roda no seu computador (Linux com GNOME), sobe sozinho ao ligar e **não envia nada para servidores de terceiros**: o painel só escuta em `127.0.0.1`.
 
-Fase 1: listar PRs pendentes, ler o PBI, rodar testes isolados, gerar veredito (modo sombra).
-Fase 2: correção automática de bugs atribuídos.
+## O que faz
 
-- `scripts/setup-mirror.sh` clone bare dedicado (não usa seus clones de trabalho)
-- `scripts/run-tests.sh <pr> <branch>` testes em container descartável
-- Token do Azure: `~/.config/ftd-automacoes/.env` (fora do repo)
+| Tela | O que mostra / faz |
+|---|---|
+| **Home** | Resumo de tudo: PRs, tarefas em andamento, reuniões que ainda faltam hoje, mensagens do Teams e os últimos dias do Horômetro. |
+| **PRs** | PRs em que você é revisor, com veredito, o que fazer, comentário sugerido e botões *Aprovar* e *Comentar*. (O review automático com testes é opcional e específico do Vulcano, veja abaixo.) |
+| **Minhas tarefas** | Quadro da sprint atual (To Do, Em progresso, On Hold, Done), agrupado por PBI. Arraste para mover, lance horas, leia a descrição completa. Tudo é gravado no Azure Boards. |
+| **Reuniões de hoje** | Agenda do Outlook (link `.ics`), com botão *Entrar* nas reuniões do Teams. |
+| **Configurações** | Onde você preenche as chaves e links. Nada fica no código. |
+| **Caixa do Teams** (canto inferior direito) | Conversas com mensagem nova, com o texto, *Visto* e *Abrir no Teams*. |
+
+Avisos automáticos:
+- **Reunião:** 5 minutos antes, uma vez, com toque de chamada 3 vezes.
+- **Mensagem do Teams:** som ao chegar e **um** lembrete se ficar 5 minutos sem ser vista.
+- **PR novo / precisa de revisão / aprovado** (se o review automático estiver ligado).
+- **Bolinha vermelha** nas abas *PRs* e *Minhas tarefas* quando há novidade.
+- **Horômetro:** ao ligar o PC, o texto do dia útil anterior (tarefas iniciadas, continuadas e fechadas, reuniões e PRs revisados) vai como **pendente** para o seu Horômetro; você aceita no site.
+
+## Requisitos
+
+- Linux com **GNOME** e **systemd** (usa serviços de usuário). Testado no Ubuntu.
+- **Python 3.10+** (só biblioteca padrão, não há `pip install`), `git`.
+- Para avisos: `notify-send` (pacote `libnotify-bin`) e `pw-play` (pacote `pipewire-utils`).
+- Para o Teams: `busctl` (já vem com o systemd) e o Chrome.
+- Só para o review automático de PRs: **Docker** e o **Claude Code** (CLI) logado.
+
+## Instalação
+
+```bash
+git clone <url-deste-repositorio> ftd-automacoes
+cd ftd-automacoes
+scripts/install-services.sh
+```
+
+O instalador cria e liga 4 itens do systemd (usuário): o **painel**, o **ouvinte do Teams**, o **job de 1 minuto** (avisos de reunião) e o **job do Horômetro**. Abra **http://127.0.0.1:8765** e vá em **Configurações**.
+
+### Ligar sempre que o PC ligar
+
+Os serviços ficam *habilitados*: iniciam sozinhos quando você **entra na sua sessão** do computador (e os jobs agendados, 2 e 3 minutos depois de ligar). Conferir:
+
+```bash
+systemctl --user status ftd-dashboard ftd-teams
+systemctl --user list-timers | grep ftd
+```
+
+Para iniciar mesmo antes de você fazer login (opcional; os avisos na tela só aparecem com a sessão aberta):
+
+```bash
+sudo loginctl enable-linger "$USER"
+```
+
+Comandos úteis:
+
+```bash
+systemctl --user restart ftd-dashboard      # reiniciar o painel
+journalctl --user -u ftd-dashboard -n 50    # ver o log do painel
+scripts/install-services.sh --remove        # desligar e apagar tudo
+```
+
+## Configuração (aba Configurações)
+
+Os dados ficam só neste computador, em `~/.config/ftd-automacoes/` (permissão `600`), **fora do repositório**. Segredos nunca voltam para a tela: ela só mostra "configurado". Cada cartão tem **Salvar** e **Testar**.
+
+### 1. Azure DevOps
+
+Preencha organização, projeto e repositório dos PRs, o projeto das tarefas (Boards) e o time (para o link do board). Crie um **token de acesso pessoal (PAT)** em  
+`https://dev.azure.com/<sua-organizacao>/_usersSettings/tokens` com estas permissões:
+
+- **Code**: Read & write (listar e aprovar PRs)
+- **Pull Request Threads**: Read & write (comentar em PRs)
+- **Work Items**: Read & write (listar, mover, lançar horas e comentar em tarefas)
+
+Cole o token no campo e clique em **Salvar**: o teste mostra com quem você está conectado e o que o token consegue fazer.
+
+### 2. Outlook (reuniões)
+
+No Outlook na web: **Configurações → Calendário → Calendários compartilhados → Publicar um calendário** (permissão *Pode ver todos os detalhes*) e copie o link que termina em **`.ics`**. Cole em *Link .ics do calendário*. O link dá leitura do seu calendário: **trate como senha**. Se a sua empresa bloquear a publicação, as reuniões não aparecem e você pode digitá-las no texto do Horômetro.
+
+### 3. Horômetro
+
+No site do Horômetro: **Conectar IA → Gerar conexão**, copie o prompt e cole no campo *Conexão do Horômetro* (o prompt inteiro serve). A chave só consegue **criar textos pendentes**; não lê nem altera o seu ponto. Quem aceita o texto é você, no site. Para dias que você preencheu à mão, use o botão **já preenchi** na Home, para o painel não enviar de novo.
+
+### 4. Teams (mensagens)
+
+O painel não usa a API do Teams (que exige aprovação da TI). Ele lê as **notificações que o próprio Teams mostra no seu desktop**:
+
+1. Deixe o **Teams aberto no Chrome**, com as notificações permitidas.
+2. No Teams: **Configurações → Notificações e atividade → Display** e marque **"Show message and content previews in notifications"**, para o texto da mensagem aparecer no painel.
+3. Instale a **extensão do Chrome** (abaixo): é ela que avisa o painel quando você **leu ou respondeu**.
+
+Opcional: um arquivo de som (`.wav`/`.ogg`) para o aviso de mensagem, no campo *Arquivo de som*.
+
+### Extensão do Chrome (ponte do Teams)
+
+Sem ela, o painel não sabe quando você respondeu e o lembrete de 5 minutos tocaria mesmo assim.
+
+1. Abra `chrome://extensions` e ligue o **Modo do desenvolvedor** (canto superior direito).
+2. Clique em **Carregar sem compactação** e escolha a pasta `extensao-chrome` deste projeto.
+3. Recarregue a aba do Teams (`F5`).
+4. Em **Configurações → Teams → Testar** deve aparecer "extensão do Chrome ativa".
+
+O que a extensão envia ao painel local: o número de não lidas do título da aba, se a aba está em foco e o título da aba. **Nenhum conteúdo de conversa.** O painel só aceita esses sinais de uma extensão do Chrome e com o token da sessão.
+
+## Review automático de PRs (opcional, específico do Vulcano)
+
+Desligado por padrão. Quando ligado, a cada minuto o job procura PRs em que você é revisor, baixa a branch, roda os testes do bloco alterado em um container, confere a tarefa vinculada e **aprova sozinho se tudo estiver certo**; caso contrário avisa no painel com o que fazer. Nunca comenta nem reprova sozinho.
+
+Pré-requisitos (uma vez):
+
+```bash
+scripts/setup-mirror.sh        # clone bare dedicado (~/reviews/vulcano.git); usa VULCANO_LOCAL_CLONE
+scripts/make-test-env.sh       # gera o .env de teste sem segredos a partir do seu .env de desenvolvimento
+scripts/snapshot-db.sh         # copia um banco (SNAPSHOT_SOURCE_DB) para o volume base de testes
+```
+
+Também é preciso o **Claude Code** instalado e logado (`claude`, depois `/login`) e Docker funcionando. Em `~/.config/ftd-automacoes/.env` ficam, além das chaves da aba:
+
+```
+REVIEW_PRS=1        # liga o review automático
+AUTO_APPROVE=1      # 0 = só avisar, nunca aprovar
+BASE_DB_PASSWORD=…  SNAPSHOT_SOURCE_DB=…   # usados pelo snapshot do banco de testes
+```
+
+Para testar sem votar: `python3 scripts/tick.py --only <id-do-pr> --dry-run`.
+
+**Segurança:** mudanças em banco, rotas, configuração, login, permissões e CI nunca são aprovadas sozinhas. Os testes rodam isolados, com segredos esvaziados.
+
+## Segurança e privacidade
+
+- O painel escuta só em `127.0.0.1`; ações (aprovar, comentar, mover tarefa, enviar ao Horômetro) exigem um token aleatório gerado a cada início e checam `Host`/`Origin`.
+- Segredos ficam em `~/.config/ftd-automacoes/` com permissão `600`, nunca no repositório (`runs/` e `.env` estão no `.gitignore`).
+- Mensagens do Teams e o estado do dia ficam em `runs/` (local). Nada é enviado a terceiros, exceto o que você manda ao Azure DevOps e ao seu Horômetro.
+
+## Solução de problemas
+
+| Sintoma | O que fazer |
+|---|---|
+| Página não abre | `systemctl --user status ftd-dashboard` e `journalctl --user -u ftd-dashboard -n 50`. |
+| Azure: "sem permissão" | Revise as 3 permissões do token em *Configurações → Azure DevOps → Testar*. |
+| Nenhuma reunião | Confira o link `.ics` em *Configurações → Outlook → Testar*. |
+| Mensagem do Teams sem texto | Ligue a prévia nas notificações do Teams (passo 2 do Teams). |
+| Lembrete do Teams mesmo depois de responder | Instale ou reative a extensão do Chrome. |
+| Sem som | Confira `pw-play` e o volume do sistema. Use *Arquivo de som* para trocar. |
+| Horômetro: "recusou a chave" | Gere uma nova conexão no site (a antiga foi substituída) e cole de novo. |
+
+## Estrutura
+
+```
+scripts/                 código (Python, sem dependências) e páginas do painel
+  dashboard.py           servidor local e API        install-services.sh  instala/remove os serviços
+  azdo.py                cliente do Azure DevOps     teams_listener.py    lê as notificações do Teams
+  horometro.py           texto do dia e envio        agenda.py            lê o calendário .ics
+  tick.py                job de 1 minuto             review.py, run-tests.sh  review de PRs (opcional)
+extensao-chrome/         extensão da ponte do Teams
+config.example.env       exemplo das chaves (o arquivo real fica em ~/.config/ftd-automacoes/)
+runs/                    estado e registros locais (não vai para o git)
+```

@@ -55,11 +55,12 @@ function paint() {
   const nowHM = new Date().toTimeString().slice(0, 5);
   const manual = st ? st.prs.filter(g => ["revisão manual", "erro"].includes(g.state)) : [];
   const doing = tk ? tk.items.filter(t => colOf(t.state) === "doing") : [];
-  const next = mt ? mt.meetings.find(m => m.fim > nowHM) : null;
+  const faltam = mt ? mt.meetings.filter(m => m.fim > nowHM) : [];
+  const next = faltam[0] || null;
   if (st && tk && mt && tm) set("tiles", `
     <a class="tile ${manual.length ? "hot" : ""}" href="/prs"><div class="n">${manual.length}</div><div class="l">PR(s) para revisão manual · ${st.prs.length} visto(s) hoje</div></a>
     <a class="tile" href="/tarefas"><div class="n">${doing.length}</div><div class="l">tarefa(s) em progresso · ${tk.items.length} na sprint</div></a>
-    <a class="tile" href="/reunioes"><div class="n">${mt.meetings.length}</div><div class="l">reunião(ões) hoje${next ? ` · próxima ${next.inicio}` : ""}</div></a>
+    <a class="tile" href="/reunioes"><div class="n">${faltam.length}</div><div class="l">${faltam.length === 1 ? "reunião" : "reuniões"} ainda hoje${next ? ` · ${next.inicio <= nowHM ? "em andamento" : "próxima " + next.inicio}` : ""}</div></a>
     <a class="tile ${tm.unseen ? "hot" : ""}" href="#" onclick="document.getElementById('tm-fab').click();return false"><div class="n">${tm.unseen}</div><div class="l">conversa(s) do Teams sem ver</div></a>`);
 
   let nf = false;

@@ -36,7 +36,8 @@ function paint() {
   else if (data.error) { err.hidden = false; err.textContent = "Não consegui ler o calendário: " + data.error; } else err.hidden = true;
   const isToday = data.day === iso(new Date()), now = new Date().toTimeString().slice(0, 5);
   let nextFound = false;
-  document.getElementById("sum").textContent = `${data.meetings.length} reunião(ões)`;
+  const faltam = isToday ? data.meetings.filter(m => m.fim > now).length : data.meetings.length;
+  document.getElementById("sum").textContent = isToday ? `${faltam} ainda hoje · ${data.meetings.length} no dia` : `${data.meetings.length} reunião(ões)`;
   document.getElementById("list").innerHTML = data.meetings.map(m => {
     let cls = "", tag = "";
     if (isToday) {

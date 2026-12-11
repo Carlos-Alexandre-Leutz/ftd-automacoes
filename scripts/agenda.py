@@ -120,7 +120,7 @@ def meetings(day, url):
     d = date.fromisoformat(day)
     out = []
     for ev in events(text):
-        if ev.get("status") == "CANCELLED" or ev.get("declined") or not ev.get("title"):
+        if ev.get("status") == "CANCELLED" or ev.get("declined") or not ev.get("title") or re.match(r"(cancelad[oa]|canceled|cancelled)\s*:", ev["title"], re.I):
             continue
         occ = occurs(ev, d)
         if occ:

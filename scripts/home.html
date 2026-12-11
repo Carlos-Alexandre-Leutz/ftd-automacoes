@@ -84,9 +84,10 @@ function paint() {
   const prev = hd ? hd.find(x => !x.today) : null;
   if (hd) set("c-horo", `<h2>Horômetro <a id="hlink" href="#" target="_blank" rel="noopener">abrir ↗</a></h2>` + hd.map(x => {
     const lbl = x.today ? "Hoje" : `${x.day.slice(8)}/${x.day.slice(5, 7)}`, sub = x.today ? "" : x.weekday;
-    const tag = x.state === "enviado" ? '<span class="tag ok">enviado</span>' : x.today ? '<span class="tag warn">em andamento</span>'
-      : x.text ? (x === prev ? '<span class="tag warn">vai ao ligar o PC</span>' : '<span class="tag warn">não enviado</span>') : '<span class="tag">sem atividade</span>';
-    return `<div class="row"><span class="t"><b>${lbl}</b><br><span class="muted" style="font-size:12px">${sub}</span></span><span class="x">${x.text ? esc(x.text.length > 180 ? x.text.slice(0, 180) + "…" : x.text) : '<span class="muted">nada registrado</span>'}</span>${tag}</div>`;
+    const tag = x.state === "manual" ? '<span class="tag ok">preenchido por você</span>' : x.state === "enviado" ? '<span class="tag ok">enviado</span>' : x.today ? '<span class="tag warn">em andamento</span>'
+      : x.text ? (x === prev ? '<span class="tag warn">vai ao ligar o PC</span>' : '<span class="tag">não enviado por aqui</span>') : '<span class="tag">sem atividade</span>';
+    const btn = !x.today && x.text && !["enviado", "manual"].includes(x.state) ? `<button class="s" data-mark="${x.day}">já preenchi</button>` : x.state === "manual" ? `<button class="s" data-unmark="${x.day}">desfazer</button>` : "";
+    return `<div class="row"><span class="t"><b>${lbl}</b><br><span class="muted" style="font-size:12px">${sub}</span></span><span class="x">${x.text ? esc(x.text.length > 180 ? x.text.slice(0, 180) + "…" : x.text) : '<span class="muted">nada registrado</span>'}</span><span style="text-align:right">${tag}<br>${btn}</span></div>`;
   }).join("") + '<div class="muted" style="margin-top:8px;font-size:12px"><a href="/tarefas">Editar e enviar o texto de um dia em Minhas tarefas</a></div>');
   fetch("/api/links").then(r => r.json()).then(l => { const a = document.getElementById("hlink"); if (a) a.href = l[0][1]; });
   document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
@@ -96,6 +97,12 @@ async function load(all) {
   paint();
 }
 document.addEventListener("click", async e => {
+  const m = e.target.closest("[data-mark],[data-unmark]");
+  if (m) {
+    const token = (await (await fetch("/api/badges")).json()).token;
+    await fetch("/api/horometro/mark", { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify({ day: m.dataset.mark || m.dataset.unmark, on: !!m.dataset.mark }) });
+    return load(true);
+  }
   const b = e.target.closest("[data-seen]"); if (!b) return;
   const token = (await (await fetch("/api/badges")).json()).token;
   await fetch("/api/teams/seen", { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify({ id: b.dataset.seen }) }); load();

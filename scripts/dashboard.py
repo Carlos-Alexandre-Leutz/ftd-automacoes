@@ -241,7 +241,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/(\d+)", self.path)
-        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal")
+        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal", "/api/horometro/mark")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
@@ -298,7 +298,14 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 body = {"ok": False, "error": str(e)}
             return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
-        if self.path == "/api/teams/signal":
+        if self.path == "/api/horometro/mark":
+            n = int(self.headers.get("Content-Length") or 0)
+            s = json.loads(self.rfile.read(min(n, 500)) or b"{}")
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(s.get("day"))):
+                done = horometro.enviados(); done[s["day"]] = "manual" if s.get("on", True) else None
+                json.dump({k: v for k, v in done.items() if v}, open(horometro.SENT, "w", encoding="utf-8"))
+                _days["at"] = 0
+        elif self.path == "/api/teams/signal":
             n = int(self.headers.get("Content-Length") or 0)
             s = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
             teams.signal(int(s.get("unread") or 0), bool(s.get("focused")), str(s.get("title") or ""))

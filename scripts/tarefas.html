@@ -245,7 +245,7 @@ async function load(force) {
 async function loadHoro() {
   const day = document.getElementById("hday").value, r = await (await fetch("/api/horometro?date=" + day)).json();
   document.getElementById("htext").value = r.error ? "" : r.text;
-  document.getElementById("hstat").textContent = r.sent ? "· já enviado" : "";
+  document.getElementById("hstat").textContent = r.sent === "manual" ? "· preenchido por você" : r.sent ? "· já enviado" : "";
   document.getElementById("hhelp").innerHTML = r.error ? esc(r.error) : [
     r.configured ? "" : "Falta conectar o Horômetro: no site, Conectar IA → Gerar conexão, e cole o prompt em ~/.config/ftd-automacoes/horometro-prompt.txt.",
     r.agenda ? "" : "Reuniões: ainda sem agenda. Publique o calendário do Outlook (link .ics) e ponha AGENDA_ICS_URL no .env."].filter(Boolean).join("<br>");

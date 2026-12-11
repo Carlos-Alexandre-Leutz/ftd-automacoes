@@ -25,6 +25,10 @@ FIELDS = {
     "AZDO_WORK_PROJECT": ("azure", "Projeto das tarefas (Boards)", False),
     "AZDO_TEAM": ("azure", "Time (para o link do board da sprint)", False),
     "AZDO_PAT": ("azure", "Token de acesso (PAT)", True),
+    "BB_WORKSPACE": ("bitbucket", "Workspace do Bitbucket", False),
+    "BB_REPO": ("bitbucket", "Repositório", False),
+    "BB_EMAIL": ("bitbucket", "E-mail da sua conta Atlassian", False),
+    "BB_TOKEN": ("bitbucket", "Token de API do Bitbucket", True),
     "REVIEW_PRS": ("revisao", "Revisar PRs automaticamente (1 = sim, vazio = não)", False),
     "AUTO_APPROVE": ("revisao", "Aprovar sozinho quando tudo estiver certo (1 = sim, 0 = só avisar)", False),
     "AGENDA_ICS_URL": ("outlook", "Link .ics do calendário", True),
@@ -33,7 +37,7 @@ FIELDS = {
     "TEAMS_SOUND": ("teams", "Arquivo de som para mensagens (opcional)", False),
     "TEAMS_MATCH": ("teams", "Filtro avançado das notificações (opcional)", False),
 }
-DEFAULTS = {"HOROMETRO_URL": "https://carlos-alexandre-leutz.github.io/pontoeletronico/index.html", "TEAMS_URL": "https://teams.cloud.microsoft/"}
+DEFAULTS = {"BB_WORKSPACE": "ftd-desenvolvimento", "BB_REPO": "vulcano", "HOROMETRO_URL": "https://carlos-alexandre-leutz.github.io/pontoeletronico/index.html", "TEAMS_URL": "https://teams.cloud.microsoft/"}
 
 
 def public():
@@ -95,6 +99,17 @@ def test(section):
                 r.append({"ok": False, "msg": f"não leu os PRs ({e}): o token precisa de Code (Read)"})
             w = azdo.can_write_items()
             r.append({"ok": bool(w), "msg": "pode alterar tarefas (mover, horas, comentários)" if w else "sem permissão de escrita em tarefas: o token precisa de Work Items (Read & write)"})
+        elif section == "bitbucket":
+            import bitbucket
+            if not bitbucket.configured():
+                return [{"ok": False, "msg": "preencha workspace, repositório, e-mail e token"}]
+            u = bitbucket.me()
+            r.append({"ok": True, "msg": f"conectado como {u.get('display_name')}"})
+            try:
+                n = len(bitbucket.pending_prs())
+                r.append({"ok": True, "msg": f"consegue ler os PRs ({n} aguardando a sua revisão)"})
+            except Exception as e:  # noqa: BLE001
+                r.append({"ok": False, "msg": f"não leu os PRs ({e}): o token precisa de read:pullrequest:bitbucket e read:repository:bitbucket"})
         elif section == "outlook":
             url = azdo.ENV.get("AGENDA_ICS_URL")
             if not url:

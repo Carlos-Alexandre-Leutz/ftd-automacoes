@@ -30,6 +30,7 @@
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const SECTIONS = {
   azure: ["Azure DevOps", `Lê os PRs, as tarefas da sprint e aprova/comenta/move quando você manda. Crie um token em <a id="patlink" target="_blank" rel="noopener" href="https://dev.azure.com/_usersSettings/tokens">Azure DevOps → Configurações do usuário → Tokens de acesso pessoal</a> com estas permissões: <b>Code (Read &amp; write)</b>, <b>Pull Request Threads (Read &amp; write)</b> e <b>Work Items (Read &amp; write)</b>.`],
+  bitbucket: ["Bitbucket · PRs do Vulcano", `Lê os PRs abertos em que você é revisor. Crie um <b>token de API</b> em <a target="_blank" rel="noopener" href="https://id.atlassian.com/manage-profile/security/api-tokens">id.atlassian.com → Segurança → Tokens de API</a> (opção "com escopos", app Bitbucket) com: <b>read:user</b>, <b>read:repository</b>, <b>read:pullrequest</b> e, para aprovar e comentar, <b>write:pullrequest</b>. O e-mail é o da sua conta Atlassian.`],
   revisao: ["Revisão automática de PRs (opcional)", `Específica do projeto Vulcano: baixa a branch, roda os testes do bloco alterado em Docker e confere a tarefa. Exige Docker, o clone espelho e o ambiente de testes descritos no README, e o <b>Claude Code</b> logado. Desligada por padrão. Com <b>REVIEW_PRS=1</b> ela roda a cada minuto; com <b>AUTO_APPROVE=1</b> ela <b>aprova PRs sozinha</b> quando tudo passa, e com 0 só avisa.`],
   outlook: ["Outlook · calendário", `Para listar as reuniões, avisar 5 min antes e preencher o Horômetro. No Outlook na web: Configurações → Calendário → Calendários compartilhados → <b>Publicar um calendário</b> (permissão "Pode ver todos os detalhes") e copie o link que termina em <b>.ics</b>. O link dá leitura do seu calendário: trate como senha.`],
   horometro: ["Horômetro", `No site do Horômetro: <b>Conectar IA → Gerar conexão</b>, copie o prompt e cole abaixo (pode ser o prompt inteiro). A chave só consegue criar textos pendentes, que você aceita no site.`],
@@ -41,6 +42,7 @@ function card(sec) {
   const [title, help] = SECTIONS[sec];
   const keys = Object.keys(cfg).filter(k => cfg[k].section === sec);
   const ok = sec === "azure" ? ["AZDO_ORG", "AZDO_PROJECT", "AZDO_REPO", "AZDO_PAT"].every(k => cfg[k].set)
+      : sec === "bitbucket" ? ["BB_WORKSPACE", "BB_REPO", "BB_EMAIL", "BB_TOKEN"].every(k => cfg[k].set)
       : sec === "revisao" ? cfg.REVIEW_PRS.value === "1" : sec === "outlook" ? cfg.AGENDA_ICS_URL.set : sec === "horometro" ? cfg._horometro_conexao.set : true;
   return `<div class="card" data-sec="${sec}"><h2>${title} <span class="st ${ok ? "ok" : "no"}">${ok ? "configurado" : "falta configurar"}</span></h2>
     <div class="muted">${help}</div>

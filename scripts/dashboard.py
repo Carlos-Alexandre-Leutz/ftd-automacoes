@@ -24,6 +24,7 @@ import prsource  # noqa: E402
 import resumo  # noqa: E402
 import agenda  # noqa: E402
 import notify  # noqa: E402
+import assist  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
 RUNS = os.path.join(HERE, "..", "runs")
@@ -267,11 +268,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/((?:bb-)?\d+)", self.path)
-        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal", "/api/horometro/mark")
+        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
-            or (self.path == "/api/teams/signal" and origin.startswith("chrome-extension://"))
+            or (self.path in ("/api/teams/signal", "/api/assist", "/api/meeting/chunk") and origin.startswith("chrome-extension://"))
         if not ((m or hm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
             return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
         if hm:
@@ -331,6 +332,17 @@ class Handler(BaseHTTPRequestHandler):
                 done = horometro.enviados(); done[s["day"]] = "manual" if s.get("on", True) else None
                 json.dump({k: v for k, v in done.items() if v}, open(horometro.SENT, "w", encoding="utf-8"))
                 _days["at"] = 0
+        elif self.path in ("/api/assist", "/api/meeting/chunk"):
+            n = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(min(n, 200000)) or b"{}")
+            try:
+                if self.path == "/api/assist":
+                    body = {"ok": True, "resultado": assist.run(str(d.get("modo")), d.get("mensagens"), str(d.get("dica") or ""), str(d.get("chat") or ""))}
+                else:
+                    body = {"ok": True, **assist.meeting_chunk(str(d.get("reuniao")), str(d.get("titulo") or ""), d.get("linhas"), bool(d.get("final")))}
+            except Exception as e:  # noqa: BLE001
+                body = {"ok": False, "error": str(e)}
+            return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/teams/signal":
             n = int(self.headers.get("Content-Length") or 0)
             s = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
@@ -399,6 +411,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, open(os.path.join(HERE, self.path[1:] + ".html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path == "/api/teams":
             self.send(200, json.dumps({**teams.list_items(), "bridge": teams.bridge_age()}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/meeting/list":
+            self.send(200, json.dumps(assist.meeting_list(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/badges":
             self.send(200, json.dumps({"prs": len(unread_prs()), "tasks": len(new_task_ids()), "teams": teams.list_items()["unseen"], "token": TOKEN}).encode(), "application/json")
         elif self.path == "/nav.js":

@@ -40,6 +40,9 @@ FIELDS = {
     "HOROMETRO_URL": ("horometro", "Endereço do site do Horômetro", False),
     "TEAMS_URL": ("teams", "Endereço do Teams", False),
     "TEAMS_SOUND": ("teams", "Arquivo de som para mensagens (opcional)", False),
+    "TEAMS_AI": ("teams", "IA no Teams: resumir e sugerir resposta (1 = ligada, 0 = desligada)", False),
+    "TEAMS_MY_NAME": ("teams", "Seu nome como aparece no Teams (para a IA saber o que é seu)", False),
+    "MEETING_SUMMARY_MINUTES": ("teams", "Resumo da reunião a cada (minutos)", False),
     "TEAMS_MATCH": ("teams", "Filtro avançado das notificações (opcional)", False),
 }
 DEFAULTS = {"PR_CHECK_MINUTES": "1", "MEETING_ALERT_MINUTES": "5", "TEAMS_REMIND_MINUTES": "5", "PR_REMIND_MINUTES": "5", "BB_WORKSPACE": "ftd-desenvolvimento", "BB_REPO": "vulcano", "HOROMETRO_URL": "https://carlos-alexandre-leutz.github.io/pontoeletronico/index.html", "TEAMS_URL": "https://teams.cloud.microsoft/"}

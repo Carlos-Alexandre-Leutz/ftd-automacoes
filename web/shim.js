@@ -13,7 +13,11 @@
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
   const SEM_DADO = { error: "O computador ainda não enviou esta informação (está ligado e com o painel rodando?)" };
 
-  let ready, fb, uid, filaRef, db;
+  let ready, fb, uid, filaRef, db, pronto = false;
+  // Última cópia de cada seção no navegador: a tela abre na hora com o que viu da última vez e atualiza assim que o Firebase responde.
+  const lerCache = (sec) => { try { const v = localStorage.getItem("ftd:" + sec); return v === null ? undefined : JSON.parse(v); } catch { return undefined; } };
+  const gravarCache = (sec, d) => { try { localStorage.setItem("ftd:" + sec, JSON.stringify(d)); } catch { /* cheio ou bloqueado */ } };
+  const limparCache = () => { try { Object.keys(localStorage).filter((k) => k.startsWith("ftd:")).forEach((k) => localStorage.removeItem(k)); } catch { /* ok */ } };
   const pendentes = new Map(); // id do pedido -> resolve
   const secoes = new Map(); // seção -> { data, first }
   const emMemoria = new Map(); // leitura sob demanda -> { at, data }
@@ -52,6 +56,7 @@
     document.addEventListener("visibilitychange", vida);
     ouvirResultados();
     faixa();
+    pronto = true;
   }
 
   function ouvirResultados() {
@@ -80,7 +85,7 @@
     const sair = document.createElement("a");
     sair.textContent = " · sair";
     sair.href = "#";
-    sair.onclick = (e) => { e.preventDefault(); fb.signOut(fb.getAuth()).then(() => location.reload()); };
+    sair.onclick = (e) => { e.preventDefault(); fb.signOut(fb.getAuth()).then(() => { limparCache(); location.reload(); }); };
     f.append(sair);
   }
 
@@ -91,6 +96,7 @@
       e.first = new Promise((ok) => fb.onSnapshot(fb.doc(db, "painel", uid, "dados", sec), (snap) => {
         const v = snap.data();
         try { e.data = v ? JSON.parse(v.json) : null; } catch { e.data = null; }
+        if (e.data !== null) gravarCache(sec, e.data);
         ok();
       }, () => ok()));
       secoes.set(sec, e);
@@ -122,9 +128,9 @@
   }
 
   async function api(metodo, u, init) {
-    await ready;
     const chave = u.pathname + u.search;
     if (metodo === "POST") {
+      await ready;
       let body = {};
       try { body = init?.body ? JSON.parse(init.body) : {}; } catch { /* sem corpo */ }
       let r = await pedir("POST", chave, body);
@@ -137,6 +143,11 @@
     }
     const publicado = PUBLICADOS.some((p) => p.test(u.pathname) && !u.search) || (u.pathname === "/api/meetings" && u.search === "?date=" + hojeISO());
     const sec = secaoDe(chave);
+    if (publicado && !pronto) { // ainda conectando: mostra o que já tinha visto (e a conexão continua em segundo plano)
+      const c = lerCache(sec);
+      if (c !== undefined && c !== null) return json(c);
+    }
+    await ready;
     if (publicado) {
       const e = secao(sec);
       await e.first;

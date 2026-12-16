@@ -728,7 +728,7 @@ def atualizar_caches():
 
 
 def nuvem_loop():
-    """Lê os pedidos do site e publica o que mudou. Com o site fechado confere a cada 30 s (poucas leituras); com o site aberto
+    """Lê os pedidos do site e publica o que mudou. Com o site fechado confere a cada 15 s (poucas leituras); com o site aberto
     (sinal de vida nos últimos 3 min) a cada 5 s, publica a cada 15 s e avisa que o computador está vivo a cada 60 s."""
     ultimo = vivo = 0
     while True:
@@ -738,7 +738,7 @@ def nuvem_loop():
             if nuvem.ligado(azdo.ENV):
                 fila = nuvem.ler_fila()
                 ativo = time.time() * 1000 - fila["visto"] < 180_000
-                espera = 5 if ativo else 30
+                espera = 5 if ativo else 15
                 res = {}
                 for pid, it in nuvem.pendentes(fila):
                     agora = time.strftime("%Y-%m-%dT%H:%M:%S")

@@ -31,8 +31,8 @@ tela (scripts/*.html) --fetch("/api/x")--> local: dashboard.py (127.0.0.1)
 ## Economia do Firebase (regra)
 
 - **Só grava o que mudou**: hash do conteúdo de cada seção (em `runs/nuvem.json`, sobrevive a reinício). Igual = nenhuma escrita.
-- **Site fechado**: o computador confere a fila a cada **30 s** e publica a cada 60 s. **Site aberto** (sinal de vida a cada 60 s): fila a cada 5 s, publica a cada 15 s e avisa "online" a cada 60 s.
-- O site usa `onSnapshot` e guarda a última versão: as telas que consultam a cada 2–10 s não geram leitura extra.
+- **Site fechado**: o computador confere a fila a cada **15 s** (≈ 11 mil leituras/dia, abaixo dos 50 mil grátis) e publica a cada 60 s. **Site aberto** (sinal de vida a cada 60 s): fila a cada 5 s, publica a cada 15 s e avisa "online" a cada 60 s.
+- **Abertura rápida**: o site guarda no navegador (`localStorage`, chaves `ftd:*`; apagado ao sair) a última cópia de cada seção e mostra na hora enquanto conecta. O site usa `onSnapshot` e guarda a última versão: as telas que consultam a cada 2–10 s não geram leitura extra.
 - Uma seção tem no máximo 190 000 caracteres; se passar, o log de teste e depois o relatório completo dos PRs saem da cópia.
 
 ## Regras

@@ -227,6 +227,30 @@ def new_task_ids():
     return [i for i in ids if i not in seen]
 
 
+_meus = {"at": 0, "prs": [], "error": None}
+
+
+def meus_prs():
+    """PRs abertos que eu criei, com o último resultado do teste e se está rodando agora. Não rodam sozinhos: só pelo botão (Rodar de novo)."""
+    if time.time() - _meus["at"] > 60:
+        try:
+            _meus.update(prs=prsource.mine(), error=None)
+        except Exception as e:  # noqa: BLE001
+            _meus.update(error=str(e)[:200])
+        _meus["at"] = time.time()
+    out = []
+    for p in _meus["prs"]:
+        pid = str(p["id"])
+        try:
+            v = json.load(open(os.path.join(RUNS, f"pr-{pid}", "verdict.json"), encoding="utf-8"))
+            ultimo = {"final": v.get("final"), "titulo": (v.get("curto") or {}).get("titulo", ""), "acao": (v.get("curto") or {}).get("acao", "")}
+        except (OSError, ValueError):
+            ultimo = None
+        rodando = subprocess.run(["pgrep", "-f", f"tick.py --only {pid}$"], capture_output=True).returncode == 0
+        out.append({**p, "id": pid, "link": prsource.link(pid), "ultimo": ultimo, "rodando": rodando})
+    return {"prs": out, "error": _meus["error"]}
+
+
 def unread_prs():
     """PRs que avisei (novo / revisão manual) e você ainda não abriu no painel, e que seguem abertos."""
     sent, read, out = notify._load("notify.json"), notify._load("read.json"), []
@@ -373,6 +397,8 @@ class Handler(BaseHTTPRequestHandler):
             if action == "approve":
                 if vote != 0:
                     raise RuntimeError("você já votou neste PR")
+                if prsource.is_mine(pr):
+                    raise RuntimeError("este PR é seu: não dá para aprovar o próprio PR")
                 prsource.approve(pr)
                 events.emit("approved", pr, f"Aprovado manualmente pelo painel | {link}")
             else:
@@ -546,6 +572,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send(code, body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode(), ctype + "; charset=utf-8" if ctype.startswith("text") or ctype == "application/json" else ctype)
 
     def do_GET(self):
+        if self.path == "/api/myprs":
+            return self.send(200, json.dumps(meus_prs(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.path == "/qa":  # FTD automações QA (o mesmo código de qa/)
             return self.send(200, qa_painel.pagina(), "text/html; charset=utf-8")
         if self.path.startswith("/api/qa/"):
@@ -640,7 +668,7 @@ class Handler(BaseHTTPRequestHandler):
 # O site usa as MESMAS telas do painel local (scripts/*.html + web/shim.js). Cada rota GET abaixo é publicada com a resposta
 # idêntica à da tela local; se mudar esta lista, mude PUBLICADOS em web/shim.js.
 PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams", "/api/meeting/list", "/api/badges", "/api/resumo",
-            "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado")
+            "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado", "/api/myprs")
 # Rotas que o site pode acionar. Fora daqui (configurações, extensão, IA do Teams) nada passa.
 PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/\d+",
               r"/api/horometro/(send|mark)", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))",

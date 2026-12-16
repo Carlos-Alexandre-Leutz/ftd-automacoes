@@ -76,6 +76,26 @@ def pending():
     return out
 
 
+def mine():
+    """PRs abertos que EU criei, de todas as origens (fora rascunho). Cada item ganha 'source'."""
+    out = []
+    if azdo.configured():
+        data = azdo.get(f"{azdo.repo_url()}/pullrequests", {"searchCriteria.status": "active", "searchCriteria.creatorId": azdo.me(), "api-version": "7.1"})
+        out += [{"id": p["pullRequestId"], "title": p["title"], "branch": p["sourceRefName"].removeprefix("refs/heads/"),
+                 "target": p["targetRefName"].removeprefix("refs/heads/"), "source": "azure"} for p in data["value"] if not p.get("isDraft")]
+    if bitbucket.configured():
+        try:
+            out += [{**p, "id": f"bb-{p['id']}", "source": "bitbucket"} for p in bitbucket.my_open_prs()]
+        except Exception as e:  # noqa: BLE001 - uma origem fora do ar não derruba a outra
+            print("bitbucket:", e, file=sys.stderr)
+    return out
+
+
+def is_mine(pid):
+    """O PR é meu? Se não der para saber (API fora), levanta erro: quem vota trata isso como "não votar"."""
+    return any(str(p["id"]) == str(pid) for p in mine())
+
+
 def fetch(pid, d, git):
     """Baixa para o espelho os commits do PR. Azure aceita buscar por hash; o Bitbucket é mais seguro por nome de branch."""
     if is_bb(pid):

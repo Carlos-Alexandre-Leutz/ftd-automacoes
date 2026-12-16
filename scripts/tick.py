@@ -54,6 +54,14 @@ def conclude(pid, commit, dry_run):
             notify.pr_event(pid, "manual", f"{prsource.label(pid)} precisa de revisão manual", verdict["curto"]["acao"][:140])
         events.emit("manual", pid, f"{verdict['curto']['acao']} | {link}")
         return
+    try:
+        meu = prsource.is_mine(pid)
+    except Exception as e:  # noqa: BLE001 - sem saber de quem é o PR, não vota
+        events.emit("manual", pid, f"Veredito: aprovar, mas não consegui confirmar de quem é o PR ({e}): não votei | {link}")
+        return
+    if meu:  # PR meu: o painel só mostra o relatório, nunca vota no próprio PR
+        events.emit("manual", pid, f"Veredito: aprovar. É um PR seu: não voto no próprio PR | {link}")
+        return
     if dry_run or not prsource.auto_approve(pid):
         events.emit("manual", pid, f"Veredito: aprovar (aprovação automática desligada neste teste) | {link}")
         return

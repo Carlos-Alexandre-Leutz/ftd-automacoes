@@ -84,6 +84,10 @@
   <div class="card newbox" id="newbox" hidden></div>
 
   <div class="card"><h2>PRs de hoje</h2><div id="prs" class="muted">Nenhum PR novo hoje.</div></div>
+
+  <div class="card"><h2>Meus PRs</h2>
+    <div class="muted">PRs abertos por você. Não rodam sozinhos: o teste (tarefa, testes, teste na tela e relatório) só começa quando você clica, e o painel nunca vota no seu próprio PR.</div>
+    <div id="meus" class="muted" style="margin-top:8px">carregando…</div></div>
 </main>
 <script>
 const prLabel = pr => String(pr).startsWith("bb-") ? "Bitbucket #" + String(pr).slice(3) : "PR " + pr;
@@ -187,6 +191,32 @@ async function refresh() {
     $("now").textContent = "Painel sem conexão com o servidor local.";
   }
 }
+let meusAt = 0;
+async function meus() {
+  if (Date.now() - meusAt < 20000) return;
+  meusAt = Date.now();
+  let m; try { m = await (await fetch("/api/myprs")).json(); } catch (e) { return; }
+  if (document.activeElement?.closest?.("#meus")) return;
+  $("meus").innerHTML = m.error ? `Não consegui listar seus PRs: ${esc(m.error)}`
+    : !m.prs.length ? "Nenhum PR aberto por você."
+    : m.prs.map(p => `<div class="li" style="align-items:center;flex-wrap:wrap;gap:8px">
+        <span><b>${esc(prLabel(p.id))}</b> · <a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(short(p.title).slice(0, 90))}</a>
+        ${p.ultimo ? `<span class="muted">· último teste: ${esc(p.ultimo.titulo || p.ultimo.final)}</span>` : '<span class="muted">· ainda não testado</span>'}</span>
+        ${p.rodando ? '<span class="muted">rodando…</span>' : `<button class="rerun" data-meu="${esc(p.id)}">${p.ultimo ? "Rodar de novo" : "Rodar o teste neste PR"}</button>`}
+        <span class="muted" id="mmsg-${esc(p.id)}"></span></div>`).join("");
+  document.querySelectorAll("button[data-meu]").forEach(b => b.addEventListener("click", () => rodarMeu(b)));
+}
+async function rodarMeu(btn) {
+  const pr = btn.dataset.meu, msg = $("mmsg-" + pr);
+  if (!confirm("Rodar o teste no seu " + prLabel(pr) + "? Lê a tarefa, roda os testes, testa na tela e gera o relatório (troca a branch do seu Vulcano local). Não vota no PR.")) return;
+  btn.disabled = true; msg.textContent = "iniciando…";
+  try {
+    const r = await (await fetch("/api/rerun/" + pr, {method: "POST", headers: {"X-Token": TOKEN}})).json();
+    msg.textContent = r.ok ? "Rodando… o relatório aparece em PRs de hoje." : "Não iniciou: " + r.error;
+    if (r.ok) { meusAt = 0; setTimeout(meus, 1500); }
+  } catch (e) { msg.textContent = "Falha de conexão com o painel."; }
+  btn.disabled = false;
+}
 async function comment(btn) {
   const pr = btn.dataset.pr, msg = $("msg-" + pr), text = $("cmt-" + pr).value.trim();
   if (!text) { msg.textContent = "Escreva o comentário."; return; }
@@ -224,7 +254,7 @@ $("newbox").addEventListener("click", ev => {          // delegação: o banner 
   const d = document.querySelector(`details[data-pr="${a.dataset.goto}"]`);
   if (d) { d.open = true; d.scrollIntoView({behavior: "smooth", block: "start"}); }
 });
-refresh(); setInterval(refresh, 5000);
+refresh(); setInterval(refresh, 5000); meus(); setInterval(meus, 5000);
 </script>
 <script src="nav.js"></script>
 </body>

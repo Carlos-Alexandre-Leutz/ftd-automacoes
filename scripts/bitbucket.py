@@ -77,6 +77,21 @@ def pending_prs():
     return out
 
 
+def my_open_prs():
+    """PRs abertos que eu criei (fora rascunho): não rodam sozinhos, só quando eu peço."""
+    uid = me()["account_id"]
+    q = f'state="OPEN" AND author.account_id="{uid}"'
+    fields = "values.id,values.title,values.draft,values.source.branch.name,values.destination.branch.name,next"
+    out, url, params = [], f"{repo()}/pullrequests", {"q": q, "fields": fields, "pagelen": 50}
+    while url:
+        d = _req("GET", url, params)
+        for pr in d.get("values", []):
+            if not pr.get("draft"):
+                out.append({"id": pr["id"], "title": pr["title"], "branch": pr["source"]["branch"]["name"], "target": pr["destination"]["branch"]["name"]})
+        url, params = d.get("next"), None
+    return out
+
+
 def pr_detail(pr_id):
     pr = _req("GET", f"{repo()}/pullrequests/{pr_id}")
     comments = _req("GET", f"{repo()}/pullrequests/{pr_id}/comments", {"pagelen": 100}).get("values", [])

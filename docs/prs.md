@@ -6,6 +6,12 @@
 
 Lista os PRs em que você é revisor (Azure DevOps e Bitbucket do Vulcano), com veredito, o que fazer, comentário sugerido e botões **Aprovar**, **Comentar** e **Rodar de novo**. O job de 1 minuto analisa cada PR novo (ou com commit novo) e termina em um relatório.
 
+## Meus PRs (manual)
+
+- A tela `/prs` também lista os **PRs abertos por você** (Azure e Bitbucket, fora rascunho) no cartão **Meus PRs** (`prsource.mine`, rota `GET /api/myprs`, cache de 60 s; no site do tablet também, `myprs` está em `PUBLICAR`).
+- Eles **nunca rodam sozinhos**: o job de 1 minuto continua só nos PRs em que você é revisor (`pending` exclui os seus). O teste de um PR seu começa **só quando você clica** em *Rodar o teste neste PR* / *Rodar de novo*, que usa `POST /api/rerun/<pr>` (as mesmas 5 etapas obrigatórias, `tick.py --only`, com a confirmação do botão). Aparece "rodando…" enquanto roda e o relatório entra em *PRs de hoje*.
+- **O painel nunca vota no seu próprio PR**: `tick.conclude` não aprova PR seu (registra "É um PR seu: não voto no próprio PR") e, se não conseguir confirmar de quem é o PR, também não vota; *Aprovar* manual (`/api/approve`) recusa PR seu.
+
 ## Código
 
 | Arquivo | Papel |

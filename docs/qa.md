@@ -15,10 +15,10 @@ Parte **separada** do painel: qualquer pessoa com plano **GitHub Copilot pago** 
 ## Uso
 
 1. **Configuração (uma vez, manual):** token do Azure DevOps (PAT, Work Items Read & write) e token do GitHub com "Copilot Requests" (plano Copilot pago da pessoa). A tela traz, em cada campo, o passo a passo "Como pegar este token".
-2. **Testar:** link da PBI (uma por vez; não há teste de várias PBIs ao mesmo tempo, por decisão do dono), link do ambiente, login e senha do ambiente.
-3. O Copilot testa na tela (Playwright MCP) e devolve requisitos, problemas e uma recomendação.
+2. **Montar casos:** link da PBI (uma por vez; não há teste de várias PBIs ao mesmo tempo, por decisão do dono), link do ambiente, login e senha do ambiente. Botão "Ler PBI e montar casos de teste". O Copilot lê a PBI (sem abrir o ambiente) e propõe os casos de teste.
+3. **Revisar os casos (a execução para aqui):** a pessoa edita, remove e adiciona casos (título + "como testar" opcional) e clica **Aceitar e testar**. Só então o Copilot testa na tela (Playwright MCP), um caso por vez, e devolve o resultado por caso, problemas e uma recomendação. O botão **Rodar novamente** (mesmo painel, depois de pronto, erro ou parado) repete o teste com os casos mostrados; sem casos guardados (falha ao montar), refaz a montagem. A tela mostra as etapas: 1 ler e propor, 2 revisar, 3 testar, 4 revisar o comentário, 5 comentado. A senha do ambiente fica só na memória do agente; se ele reiniciar, a sessão guardada do ambiente é reaproveitada.
 4. **Veredito no formato do review de PR** (`engine.decide`, nunca mais permissivo que o modelo): requisito `nao_atendido` ou problema de severidade alta/média → **reprovado (pedir alteração)**; requisito não confirmado ou sem requisitos → **inconclusivo (conferir manualmente)**, que nunca vira aprovado; só **aprovado** se todos os requisitos foram vistos na tela e não há problema. Textos curtos (requisito até 12 palavras, evidência até 20, problema até 25).
-5. **Publicar** (botão, com confirmação): anexa os prints usados como evidência e comenta na PBI a avaliação como QA (veredito, por quê, o que foi testado, requisitos com prints, pontos de atenção, próximo passo).
+5. **Revisar e comentar** (botão "Revisar comentário"): abre o texto do comentário para a pessoa ler e **editar** (só o texto; os prints não são editáveis e aparecem em miniatura). Ao clicar "Comentar na PBI" (com confirmação), anexa **todos** os prints do teste e comenta na PBI em linguagem direta, sem assinatura de IA. Veredito: Aprovado, Reprovado ou "Inconclusivo, não deu para validar". Depois aparece o aviso "Comentado na PBI" com o botão **Ver comentário** (link direto ao comentário no Azure). Cada teste só é comentado uma vez.
 
 ## Tela (mesmo padrão da tela de Bugs)
 
@@ -28,7 +28,7 @@ Local sem instalar: `python3 qa/server.py` (Node 18+ e `cd qa && npm install && 
 
 ## Regras
 
-- **Nada vai ao Azure sozinho.** O comentário só é publicado pelo botão. Não altera a descrição nem o estado da PBI.
+- **Nada vai ao Azure sozinho.** O comentário só é publicado pelo botão, depois da revisão do texto. Não altera a descrição nem o estado da PBI.
 - **A senha do ambiente nunca vai ao LLM nem é gravada:** só `qa/login.js` a usa para entrar e salvar a sessão; o Copilot recebe o navegador já logado, limitado à origem do ambiente (`--allowed-origins`).
 - **Login no ambiente:** `login.js` preenche usuário/senha e **clica** no botão de entrar (espera ele habilitar; Enter não envia no `qa-vulcano`, que usa reCAPTCHA invisível). A sessão é guardada em `~/.config/ftd-qa/sessoes/<host>.json` e reaproveitada nos próximos testes. A caixa **Entrar eu mesmo no navegador** abre uma janela para a pessoa fazer o login (captcha ou segundo fator); o sistema não tenta burlar captcha.
 - Segredos ficam em `~/.config/ftd-qa/config.json` (0600) e nunca voltam para a tela. Execuções em `~/.config/ftd-qa/runs/<data>/` (`run.json`, `shots/`, `copilot-<turno>.txt`).
@@ -48,3 +48,4 @@ Local sem instalar: `python3 qa/server.py` (Node 18+ e `cd qa && npm install && 
 ## Atualização do agente
 - O agente roda em cada PC e **não se atualiza sozinho**: a pessoa baixa e roda o instalador de novo (reinicia o agente, então um teste em andamento é interrompido; configuração e histórico em `~/.config/ftd-qa` são mantidos).
 - `qa/versao.txt` guarda a versão do agente. **Suba o número sempre que mudar `server.py`, `engine.py`, `azure.py`, `store.py` ou `login.js`.** O agente informa a sua em `/api/versao`; o site publica `versao.txt` e, se a versão do agente for menor, mostra o aviso "Há uma atualização do agente" com o botão de baixar o instalador.
+- O prompt deixa o Copilot navegar por todo o site do ambiente (o link é só o ponto de partida), para chegar às telas que a PBI cita.

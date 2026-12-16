@@ -76,6 +76,11 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, store.load_run(p.split("/")[3]))
             except OSError:
                 return self._send(404, {"erro": "não encontrado"})
+        if p.startswith("/api/rascunho/"):
+            try:
+                return self._send(200, {"texto": engine.rascunho(store.load_run(p.split("/")[3]))})
+            except (OSError, KeyError):
+                return self._send(404, {"erro": "não encontrado"})
         if p.startswith("/shot/"):
             _, _, rid, nome = p.split("/", 3)
             f = os.path.join(store.run_dir(rid), "shots", os.path.basename(nome))
@@ -109,12 +114,15 @@ class H(BaseHTTPRequestHandler):
                     return self._send(400, {"erro": "Escreva o comando."})
                 engine.conversar(p.split("/")[3], data["text"].strip(), bool(data.get("interrompe")))
                 return self._send(200, {"ok": True})
+            if p.startswith("/api/casos/"):
+                engine.rodar(p.split("/")[3], data.get("casos"))
+                return self._send(200, {"ok": True})
             if p.startswith("/api/parar/"):
                 engine.parar(p.split("/")[3])
                 return self._send(200, {"ok": True})
             if p.startswith("/api/publicar/"):
-                st = engine.publicar(p.split("/")[3])
-                return self._send(200, {"ok": True, "publicado": st["publicado"]})
+                st = engine.publicar(p.split("/")[3], data.get("texto"))
+                return self._send(200, {"ok": True, "publicado": st["publicado"], "url": st.get("comentario_url")})
         except Exception as e:
             return self._send(500, {"erro": str(e)[:400]})
         self._send(404, {"erro": "não encontrado"})

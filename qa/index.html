@@ -48,6 +48,9 @@
   .chat .user { background:var(--ok); color:#fff; align-self:flex-end }
   .chat .tool { color:var(--muted); font-size:12px; align-self:flex-start; font-family:ui-monospace,monospace; padding:0 }
   .chat .m small { opacity:.6; margin-left:6px }
+  .etapas { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0; font-size:13px; color:var(--muted) } .etapas .at { color:var(--text); font-weight:600 } .etapas .ok { color:var(--ok) }
+  .caso { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 } .caso input { flex:1 1 220px; width:auto }
+  textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px }
   input[type=text], input[type=password], input:not([type]) { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit; width:100% }
   label { display:block; font-size:13px; color:var(--muted); margin:8px 0 2px }
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px } @media (max-width:600px) { .grid { grid-template-columns:1fr } }
@@ -90,7 +93,7 @@
     <div class="grid"><div><label>Login do ambiente</label><input id="login" autocomplete="off"></div>
     <div><label>Senha do ambiente (não é salva nem enviada ao Copilot)</label><input id="senha" type="password" autocomplete="off"></div></div>
     <label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="manual" style="width:auto"> Entrar eu mesmo no navegador (captcha ou segundo fator): abre uma janela, você faz o login e a sessão fica guardada</label>
-    <div class="acts"><button id="testar" class="go">Testar PBI</button><span id="msg" class="muted"></span></div></div>
+    <div class="acts"><button id="testar" class="go">Ler PBI e montar casos de teste</button><span id="msg" class="muted"></span></div></div>
 
   <div class="card" id="list"><div class="empty muted">Nenhum teste ainda.</div></div>
 </main>
@@ -99,12 +102,34 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BASE = ["127.0.0.1", "localhost"].includes(location.hostname) ? "" : "http://127.0.0.1:8790";
 const api = (p, b) => fetch(BASE + p, b ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(b)} : {}).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.erro || r.status); return j; });
-const STATE = {na_fila:"na fila", rodando:"testando…", erro:"erro", parado:"parado"};
+const STATE = {na_fila:"na fila", rodando:"trabalhando…", casos:"revisar casos", erro:"erro", parado:"parado"};
 const FINAL = {aprovar:"aprovado", alterar:"reprovado", comentar:"inconclusivo"};
 const ICON = {ok:"✓", error:"✗", step:"…", verdict:"➜"};
 const REQ = {atendido:"✅", nao_atendido:"❌", nao_verificavel:"⚠️"};
 let opened = new Set(), lastSig = "", RUNS = [];
 try { for (const k of ["pbi_url", "env_url", "login"]) $(k).value = localStorage.getItem("qa_" + k) || ""; } catch (e) {}
+const drafts = {}, cdraft = {};
+const ETAPAS = ["Ler a PBI e propor casos", "Revisar os casos", "Testar na tela", "Revisar o comentário", "Comentado"];
+function etapa(r) {
+  if (r.status === "pronto") return r.publicado ? 4 : 3;
+  if (r.status === "casos") return 1;
+  if (r.busy) return r.fase === "testar" ? 2 : 0;
+  return (r.casos || []).length ? 1 : 0;
+}
+const etapas = r => { const at = etapa(r); return `<div class="etapas">${ETAPAS.map((t, i) => `<span class="${i < at ? "ok" : i === at ? "at" : ""}">${i < at ? "✓" : i + 1 + "."} ${t}</span>`).join("")}</div>`; };
+function cd(r) {
+  if (!cdraft[r.id] || cdraft[r.id].turno !== r.turno) cdraft[r.id] = {turno: r.turno, list: (r.casos || []).map(c => ({...c}))};
+  return cdraft[r.id].list;
+}
+function casosPanel(r) {
+  if (r.busy) return "";
+  const novo = r.status === "casos", lista = cd(r);
+  if (!novo && !(r.casos || []).length) return r.status === "erro" || r.status === "parado" ? `<div class="acts"><button class="go" data-crun="${r.id}">Rodar novamente</button></div>` : "";
+  return `<div class="sec">Casos de teste</div>
+    <div class="muted">${novo ? "O Copilot leu a PBI e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
+    ${lista.map((c, i) => `<div class="caso"><input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
+    <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : "Rodar novamente"}</button></div>`;
+}
 const shot = (r, f) => `${BASE}/shot/${r.id}/${encodeURIComponent(f)}`;
 
 function result(r) {
@@ -114,11 +139,11 @@ function result(r) {
       <div class="li"><span>🎯</span><span>${esc(c.acao)}</span></div></div>
     <div class="sec">Resumo</div><div class="box">${esc(res.resumo || "")}</div>
     ${(res.explicacao || []).length ? `<div class="sec">O que foi testado</div><div class="box">${res.explicacao.map(x => `<div class="li"><span>•</span><span>${esc(x)}</span></div>`).join("")}</div>` : ""}
-    <div class="sec">Requisitos da PBI na tela</div><div class="box">${(res.requisitos || []).map(q => `<div class="li"><span>${REQ[q.status] || "⚠️"}</span><span><b>${esc(q.texto)}</b> — ${esc(q.evidencia)}
+    <div class="sec">Resultado por caso de teste</div><div class="box">${(res.requisitos || []).map(q => `<div class="li"><span>${REQ[q.status] || "⚠️"}</span><span><b>${esc(q.texto)}</b> — ${esc(q.evidencia)}
         ${q.print && (r.prints || []).includes(q.print) ? `<br><a href="${shot(r, q.print)}" target="_blank" rel="noopener"><img class="shot" src="${shot(r, q.print)}"></a>` : ""}</span></div>`).join("") || '<span class="muted">Nenhum requisito.</span>'}</div>
     <div class="sec">Pontos de atenção</div><div class="box">${(res.problemas || []).length ? res.problemas.map(p => `<div class="li"><span>${p.severidade === "baixa" ? "⚠️" : "❌"}</span><span>(${esc(p.severidade)}) <code>${esc(p.onde)}</code> ${esc(p.descricao)}</span></div>`).join("") : '<div class="li"><span>✅</span><span>Nenhum problema encontrado na tela.</span></div>'}</div>
     ${(r.prints || []).length ? `<div class="sec">Todos os prints (${r.prints.length})</div><div class="box">${r.prints.map(f => `<a href="${shot(r, f)}" target="_blank" rel="noopener"><img class="shot" style="max-width:32%" src="${shot(r, f)}"></a>`).join(" ")}</div>` : ""}
-    ${r.publicado ? `<div class="sec">✔ Avaliação publicada como comentário na PBI em ${esc(r.publicado)}.</div>` : ""}`;
+    ${r.publicado ? `<div class="todo ok"><b>✔ Comentado na PBI</b> em ${esc(r.publicado)} <a href="${esc(r.comentario_url || r.pbi_url)}" target="_blank" rel="noopener"><button class="go" type="button">Ver comentário</button></a></div>` : ""}`;
 }
 function steps(r) {
   return (r.steps || []).map(s => `<div class="row ${esc(s.kind)}"><span class="t">${esc(s.ts)}</span><span class="ic">${ICON[s.kind] || "•"}</span><span class="m">${esc(s.msg)}</span></div>`).join("");
@@ -130,13 +155,19 @@ function render(r) {
     <div class="body">
       <div class="acts" style="margin-top:0"><a href="${esc(r.pbi_url)}" target="_blank" rel="noopener">Abrir a PBI no Azure ↗</a>
         <a href="${esc(r.env_url)}" target="_blank" rel="noopener">Abrir o ambiente ↗</a>${p ? `<span class="muted">${esc(p.tipo)} · ${esc(p.estado)}</span>` : ""}</div>
+      ${etapas(r)}
       <div class="sec">O que foi escrito na PBI</div>
       ${p ? `<div class="box scroll">${esc([p.descricao, p.criterios && "Critérios de aceite:\n" + p.criterios, p.repro && "Passos:\n" + p.repro].filter(Boolean).join("\n\n")) || "(sem descrição)"}</div>` : '<div class="muted">lendo…</div>'}
       <div class="acts">
         ${r.busy ? '<span class="muted">Testando… acompanhe na conversa abaixo (esta tela atualiza sozinha).</span>'
-          : r.status === "pronto" && !r.publicado ? `<button class="pr" data-pub="${r.id}">Publicar avaliação como comentário na PBI</button><span class="muted">nada vai ao Azure até você clicar</span>`
+          : r.status === "pronto" && !r.publicado && !(r.id in drafts) ? `<button class="pr" data-rev="${r.id}">Revisar comentário</button><span class="muted">nada vai ao Azure até você comentar</span>`
           : ""}
         <span class="muted" id="msg-${r.id}"></span></div>
+      ${casosPanel(r)}
+      ${r.status === "pronto" && !r.publicado && r.id in drafts ? `<div class="sec">Comentário que vai para a PBI (edite o texto se precisar)</div>
+        <textarea id="dr-${r.id}" rows="14" style="width:100%;font:inherit">${esc(drafts[r.id])}</textarea>
+        ${(r.prints || []).length ? `<div class="muted">Os ${r.prints.length} prints abaixo vão anexados ao comentário (não editáveis).</div><div>${r.prints.map(f => `<img class="shot" style="max-width:24%" src="${shot(r, f)}">`).join(" ")}</div>` : '<div class="muted">Este teste não gerou prints.</div>'}
+        <div class="acts"><button class="pr" data-pub="${r.id}">Comentar na PBI</button><button class="stop" data-cancel="${r.id}">Cancelar</button></div>` : ""}
       <div class="sec">Conversa com o Copilot neste teste</div><div class="chat" id="chat-${r.id}"></div>
       <div class="acts"><input id="ci-${r.id}" style="flex:1;min-width:200px" placeholder="Dê um comando (ex.: teste também o filtro por data, olhe a tela X)…">
         <button class="go" data-send="${r.id}" title="${r.busy ? "Entra na fila e roda quando o teste atual terminar" : "Refaz o teste seguindo o seu comando"}">Enviar</button>
@@ -161,12 +192,21 @@ function paintChats() {
 async function refresh() {
   let rs; try { rs = (await api("/api/runs")).runs; } catch (e) { return; }
   RUNS = rs;
-  const sig = JSON.stringify(rs.map(r => [r.id, r.status, r.final, (r.steps || []).length, r.publicado, r.erro, r.busy, (r.prints || []).length]));
+  const sig = JSON.stringify(rs.map(r => [r.id, r.status, r.final, (r.steps || []).length, r.publicado, r.erro, r.busy, (r.prints || []).length, r.fase, (r.casos || []).length, r.turno]));
   paintChats();
   if (sig === lastSig || ["TEXTAREA", "INPUT"].includes(document.activeElement?.tagName)) return;
   lastSig = sig;
   $("list").innerHTML = rs.length ? rs.map(render).join("") : '<div class="empty muted">Nenhum teste ainda.</div>';
   document.querySelectorAll("details.run").forEach(d => d.addEventListener("toggle", () => { d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id); paintChats(); }));
+  document.querySelectorAll("input[data-ct]").forEach(i => i.oninput = () => { cdraft[i.dataset.ct].list[i.dataset.i].titulo = i.value; });
+  document.querySelectorAll("input[data-cp]").forEach(i => i.oninput = () => { cdraft[i.dataset.cp].list[i.dataset.i].passos = i.value; });
+  document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { cdraft[b.dataset.cdel].list.splice(b.dataset.i, 1); lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-cadd]").forEach(b => b.onclick = () => { cdraft[b.dataset.cadd].list.push({titulo: "", passos: "", origem: "manual"}); lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-crun]").forEach(b => b.onclick = async () => { const id = b.dataset.crun; b.disabled = true;
+    try { await api("/api/casos/" + id, cdraft[id] ? {casos: cdraft[id].list} : {}); delete cdraft[id]; delete drafts[id]; opened.add(id); } catch (e) { b.disabled = false; alert(e.message); return; } lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { try { drafts[b.dataset.rev] = (await api("/api/rascunho/" + b.dataset.rev)).texto; } catch (e) { $("msg-" + b.dataset.rev).textContent = e.message; return; } lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { delete drafts[b.dataset.cancel]; lastSig = ""; refresh(); });
+  document.querySelectorAll("textarea[id^=dr-]").forEach(t => t.oninput = () => { drafts[t.id.slice(3)] = t.value; });
   document.querySelectorAll("[data-pub]").forEach(b => b.onclick = () => publicar(b));
   document.querySelectorAll("[data-send]").forEach(b => b.onclick = () => enviar(b.dataset.send, false));
   document.querySelectorAll("[data-sendint]").forEach(b => b.onclick = () => enviar(b.dataset.sendint, true));
@@ -199,10 +239,10 @@ async function enviar(id, interrompe) {
 }
 async function publicar(btn) {
   const id = btn.dataset.pub;
-  if (!confirm("Publicar o relatório (com os prints) como comentário na PBI?")) return;
-  btn.disabled = true; $("msg-" + id).textContent = "publicando…";
-  try { await api("/api/publicar/" + id, {}); } catch (e) { $("msg-" + id).textContent = "Não publicou: " + e.message; btn.disabled = false; return; }
-  lastSig = ""; refresh();
+  if (!confirm("Comentar na PBI com este texto e os prints?")) return;
+  btn.disabled = true; $("msg-" + id).textContent = "comentando…";
+  try { await api("/api/publicar/" + id, {texto: $("dr-" + id).value}); } catch (e) { $("msg-" + id).textContent = "Não comentou: " + e.message; btn.disabled = false; return; }
+  delete drafts[id]; lastSig = ""; refresh();
 }
 (() => { const w = /Win/.test(navigator.userAgent), m = /Mac/.test(navigator.userAgent);
   if (m) { $("dl").textContent = "Mac: em breve."; return; }

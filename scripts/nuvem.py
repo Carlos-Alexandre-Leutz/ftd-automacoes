@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Painel na web (Firestore do Horômetro): ver e comandar o painel local pelo celular.
 
-Ida: um resumo (títulos, estados, links; nunca código, diff, logs de teste ou segredos) vai para
-`painel/<uid>/dados/<seção>`, só quando muda. Só o dono, logado no site (web/index.html), lê.
+Ida: a resposta de cada rota GET do painel local (a mesma que a tela local lê) vai para
+`painel/<uid>/dados/<seção>` (seção = rota sem barras, ex.: /api/bug/chat/12 -> api_bug_chat_12), só quando muda.
+Só o dono, logado no site (as mesmas telas de scripts/*.html, com web/shim.js), lê.
 Volta: o site grava pedidos em `ctl/<uid>/fila/<sha256 da chave>` (só o dono escreve); o painel local lê esse
 documento (o caminho secreto é o hash da chave), executa os pedidos permitidos pelas mesmas rotas do painel e
 devolve o resultado na seção `res`. A escrita usa a mesma chave do Horômetro (o banco guarda só o hash dela).
@@ -18,8 +19,7 @@ import urllib.request
 
 import horometro
 
-SECOES = ("prs", "bugs", "tarefas", "hoje", "reunioes", "teams", "horo", "res")
-SECAO_CHAT = re.compile(r"bugchat\d{1,9}")
+SECAO_OK = re.compile(r"(api_[a-z0-9_]{1,80}|res|vivo)")
 VALIDADE_PEDIDO = 600  # segundos: pedido mais velho que isso não roda (o PC pode ter ficado desligado)
 MAX_JSON = 200_000  # o mesmo limite das regras do Firestore
 ESTADO = os.path.join(horometro.RUNS, "nuvem.json")  # hashes já enviados e pedidos já executados (sobrevive a reinício)
@@ -40,6 +40,11 @@ def _salvar(est):
 _ultimo = _estado().get("hash", {})  # seção -> hash do que já foi enviado (só reenvia o que mudou)
 
 
+def secao_de(path):
+    """Nome da seção de uma rota GET (igual ao de web/shim.js): /api/bug/chat/12 -> api_bug_chat_12."""
+    return re.sub(r"_+", "_", re.sub(r"[^a-z0-9]", "_", path.lower())).strip("_")
+
+
 def ligado(env):
     return str(env.get("PAINEL_NUVEM", "")).strip() == "1" and bool(horometro.load_conf())
 
@@ -54,7 +59,7 @@ def enviar_secao(secao, dados):
     c = horometro.load_conf()
     if not c:
         raise RuntimeError("conexão com o Horômetro ainda não configurada")
-    if secao not in SECOES and not SECAO_CHAT.fullmatch(secao):
+    if not SECAO_OK.fullmatch(secao):
         raise RuntimeError("seção desconhecida")
     texto = json.dumps(dados, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     if len(texto) > MAX_JSON:
@@ -110,7 +115,7 @@ def ler_fila():
     itens = {}
     for k, v in (f.get("itens", {}).get("mapValue", {}).get("fields", {})).items():
         m = v.get("mapValue", {}).get("fields", {})
-        itens[k] = {n: m.get(n, {}).get("stringValue", "") for n in ("path", "body", "em")}
+        itens[k] = {n: m.get(n, {}).get("stringValue", "") for n in ("m", "path", "body", "em")}
     return {"visto": int(f.get("visto", {}).get("stringValue") or 0), "itens": itens}
 
 

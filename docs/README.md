@@ -13,7 +13,7 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 | [reunioes.md](reunioes.md) | Reuniões de hoje e aviso antes da reunião |
 | [teams.md](teams.md) | Caixa do Teams, ouvinte de notificações, extensão do Chrome, fila de envio |
 | [teams-ia.md](teams-ia.md) | IA no Teams: resumir, sugerir resposta, resumo de reunião |
-| [painel-web.md](painel-web.md) | Ver e comandar o painel pelo celular (Firebase + GitHub Pages): ver e comandar pelo celular, só o dono |
+| [painel-web.md](painel-web.md) | As mesmas telas do painel pelo celular (Firestore do Horômetro + GitHub Pages), só o dono |
 | [horometro.md](horometro.md) | Texto do dia e envio ao Horômetro |
 | [avisos.md](avisos.md) | Notificações, sons, lembretes e bolinhas |
 | [configuracoes.md](configuracoes.md) | Aba Configurações e todas as chaves do `.env` |

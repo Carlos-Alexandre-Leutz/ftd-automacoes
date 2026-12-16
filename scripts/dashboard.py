@@ -583,63 +583,85 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, b"nao encontrado", "text/plain")
 
 
-def secoes_nuvem():
-    """Resumo para o site (nuvem.py): títulos, estados, links, veredito e chat dos bugs. Nunca código, diff, log de teste ou segredo."""
-    hoje = time.strftime("%Y-%m-%d")
-    prs = []
-    for g in group_by_pr(read_events_today(), []):
-        c = g.get("curto") or {}
-        prs.append({"pr": g["pr"], "titulo": re.sub(r"\s*\|\s*https://\S+$", "", g["title"])[:160], "estado": g["state"], "link": g["link"],
-                    "acao": (g.get("acao") or "")[:300], "veredito": (c.get("titulo") or "")[:120], "porque": (c.get("porque") or "")[:400],
-                    "acoes": [str(x)[:300] for x in (c.get("acoes") or [])[:5]], "comentario": (c.get("comentario") or "")[:2000],
-                    "etapas": [{k: e.get(k) for k in ("nome", "estado", "texto")} for e in g["etapas"]],
-                    "tela": (g.get("tela") or {}).get("estado") if isinstance(g.get("tela"), dict) else None})
-    bugs_out, chats = [], {}
-    for b in bugs.list_bugs():
-        run = b.get("run") or {}
-        bugs_out.append({"id": b["id"], "titulo": b["title"][:160], "estado": b["state"], "prioridade": b.get("priority"), "severidade": b.get("severity"),
-                         "link": b.get("link"), "fora": bool(b.get("fora")), "andamento": run.get("status"), "pr": run.get("prId"), "prUrl": run.get("prUrl"),
-                         "ocupado": run.get("busy"), "prState": run.get("prState"), "config": run.get("settings"),
-                         "resumo": ((run.get("fix") or {}).get("resumo") or "")[:600],
-                         "passos": [{"ts": p.get("ts"), "msg": str(p.get("msg"))[:200]} for p in (run.get("steps") or [])[-10:]]})
-        msgs = [{"ts": m.get("ts"), "role": m.get("role"), "text": str(m.get("text"))[:1500]} for m in bugs.chat_read(b["id"])[-60:]]
-        if msgs:
-            while len(json.dumps(msgs, ensure_ascii=False)) > 150_000:
-                msgs = msgs[10:]
-            chats[f"bugchat{b['id']}"] = {"msgs": msgs, "ocupado": run.get("busy")}
-    t = my_tasks()["data"] or {"sprints": [], "items": []}
-    tarefas = [{k: i.get(k) for k in ("id", "title", "type", "state", "priority", "completed", "remaining", "link")} for i in t["items"]]
-    r = resumo_dia()
-    try:
-        reunioes = agenda.meetings(hoje, azdo.ENV.get("AGENDA_ICS_URL"))
-    except Exception:  # noqa: BLE001
-        reunioes = []
-    return {"prs": {"dia": hoje, "itens": prs}, "bugs": {"itens": bugs_out}, "tarefas": {"itens": tarefas},
-            "hoje": {"hoje": r["hoje"], "ontem": r["ontem"]}, "reunioes": {"dia": hoje, "itens": reunioes},
-            "teams": {"naoVistas": teams.list_items()["unseen"]},
-            "horo": {"dias": [{k: d.get(k) for k in ("day", "weekday", "today", "text", "state")} for d in horometro_days()]}, **chats}
-
-
-# Rotas que o site pode acionar: as mesmas botões do painel local. Fora daqui (configurações, extensão, IA no Teams) nada passa.
+# O site usa as MESMAS telas do painel local (scripts/*.html + web/shim.js). Cada rota GET abaixo é publicada com a resposta
+# idêntica à da tela local; se mudar esta lista, mude PUBLICADOS em web/shim.js.
+PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams", "/api/meeting/list", "/api/badges", "/api/resumo",
+            "/api/horometro/days")
+# Rotas que o site pode acionar. Fora daqui (configurações, extensão, IA do Teams) nada passa.
 PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/\d+",
-              r"/api/horometro/(send|mark)", r"/api/tasks/seen")
+              r"/api/horometro/(send|mark)", r"/api/tasks/seen", r"/api/teams/seen")
+# Leituras sob demanda (o site pede quando precisa; com parâmetros que não dá para publicar antes).
+LEITURAS_OK = (r"/api/item/\d+", r"/api/horometro\?date=\d{4}-\d{2}-\d{2}", r"/api/meetings\?date=\d{4}-\d{2}-\d{2}", r"/api/bug/chat/\d+")
+MAX_SECAO = 190_000
 
 
-def executar_pedido(path, body):
-    """Chama o próprio painel (127.0.0.1) com o token, como se o botão tivesse sido clicado na tela local."""
+def _chamar(metodo, path, body=None):
+    """Chama o próprio painel (127.0.0.1) como a tela local faria. Devolve o JSON da resposta."""
     import urllib.request
-    if not any(re.fullmatch(p, path) for p in PEDIDOS_OK):
-        return {"ok": False, "error": "ação não permitida pelo site"}
-    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=(body or "{}")[:20000].encode(), method="POST",
-                                 headers={"X-Token": TOKEN, "Content-Type": "application/json"})
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", method=metodo, headers={"X-Token": TOKEN, "Content-Type": "application/json"},
+                                 data=(body or "{}")[:20000].encode() if metodo == "POST" else None)
+    return json.load(urllib.request.urlopen(req, timeout=90))
+
+
+def _sem_token(v):
+    """O token do painel local nunca sai do computador."""
+    if isinstance(v, dict):
+        return {k: ("" if k == "token" else _sem_token(x)) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_sem_token(x) for x in v]
+    return v
+
+
+def _cabe(dados):
+    """A seção precisa caber no limite do Firestore: tira os campos mais pesados (log de teste, depois o relatório completo)."""
+    for campo in (None, "testLog", "verdict"):
+        if campo and isinstance(dados, dict):
+            for g in dados.get("prs", []):
+                g[campo] = None
+        if len(json.dumps(dados, ensure_ascii=False)) <= MAX_SECAO:
+            return dados
+    return {"error": "dados grandes demais para o site"}
+
+
+def ler_publicavel(path):
+    return _cabe(_sem_token(_chamar("GET", path)))
+
+
+def rotas_publicaveis():
+    """As rotas fixas + o chat de cada bug da lista + as reuniões de hoje."""
+    rotas = list(PUBLICAR) + ["/api/meetings?date=" + time.strftime("%Y-%m-%d")]
     try:
-        return json.load(urllib.request.urlopen(req, timeout=90))
+        rotas += [f"/api/bug/chat/{b['id']}" for b in bugs.list_bugs()]
+    except Exception:  # noqa: BLE001
+        pass
+    return rotas
+
+
+def publicar_tudo():
+    for rota in rotas_publicaveis():
+        try:
+            nuvem.enviar_secao(nuvem.secao_de(rota), ler_publicavel(rota))
+        except Exception:  # noqa: BLE001 - uma rota com problema não impede as outras
+            pass
+
+
+def executar_pedido(it):
+    """Roda um pedido do site. POST = botão da tela; GET = leitura sob demanda (o resultado vai para a seção da rota)."""
+    metodo, path = (it.get("m") or "POST").upper(), it.get("path", "")
+    try:
+        if metodo == "GET":
+            if not any(re.fullmatch(p, path) for p in LEITURAS_OK):
+                return {"ok": False, "error": "leitura não permitida pelo site"}
+            sec = nuvem.secao_de(path)
+            nuvem._ultimo.pop(sec, None)  # o site pediu: grava mesmo se igual ao que já estava lá
+            nuvem.enviar_secao(sec, ler_publicavel(path))
+            return {"ok": True, "secao": sec}
+        if not any(re.fullmatch(p, path) for p in PEDIDOS_OK):
+            return {"ok": False, "error": "ação não permitida pelo site"}
+        r = _chamar("POST", path, it.get("body"))
+        return {"ok": bool(r.get("ok")), "error": r.get("error"), "body": json.dumps(_sem_token(r), ensure_ascii=False)[:20000]}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)[:300]}
-
-
-def sincronizar_nuvem():
-    nuvem.sincronizar(secoes_nuvem())
 
 
 def atualizar_caches():
@@ -648,9 +670,9 @@ def atualizar_caches():
 
 
 def nuvem_loop():
-    """Lê os pedidos do site e manda o resumo, só quando algo mudou. Com o site fechado confere a cada 30 s (poucas leituras);
-    com o site aberto (sinal de vida nos últimos 3 min), a cada 5 s."""
-    ultimo = 0
+    """Lê os pedidos do site e publica o que mudou. Com o site fechado confere a cada 30 s (poucas leituras); com o site aberto
+    (sinal de vida nos últimos 3 min) a cada 5 s, publica a cada 15 s e avisa que o computador está vivo a cada 60 s."""
+    ultimo = vivo = 0
     while True:
         espera = 30
         try:
@@ -659,22 +681,25 @@ def nuvem_loop():
                 fila = nuvem.ler_fila()
                 ativo = time.time() * 1000 - fila["visto"] < 180_000
                 espera = 5 if ativo else 30
-                novos, res = nuvem.pendentes(fila), {}
-                for pid, it in novos:
+                res = {}
+                for pid, it in nuvem.pendentes(fila):
                     agora = time.strftime("%Y-%m-%dT%H:%M:%S")
                     if nuvem.expirado(it):
                         res[pid] = {"ok": False, "error": "o pedido ficou velho demais (computador desligado?) e não foi executado", "em": agora}
                     else:
-                        r = executar_pedido(it.get("path", ""), it.get("body", ""))
-                        res[pid] = {"ok": bool(r.get("ok")), "error": r.get("error"), "url": r.get("url"), "em": agora}
+                        res[pid] = {**executar_pedido(it), "em": agora}
                     nuvem.marcar_feitos([pid])
                 if res:
                     atualizar_caches()
                 if res or time.time() - ultimo >= (15 if ativo else 60):
-                    nuvem.sincronizar(secoes_nuvem())
+                    publicar_tudo()
                     ultimo = time.time()
                 if res:
                     nuvem.gravar_resultados(res)
+                if ativo and time.time() - vivo >= 60:
+                    nuvem._ultimo.pop("vivo", None)
+                    nuvem.enviar_secao("vivo", {"em": time.strftime("%Y-%m-%dT%H:%M:%S")})
+                    vivo = time.time()
         except Exception:  # noqa: BLE001
             pass
         time.sleep(espera)

@@ -1,0 +1,144 @@
+// Faz as telas do painel local (scripts/*.html, as MESMAS) funcionarem no site: no lugar de falar com o painel em
+// 127.0.0.1, `fetch("/api/...")` lê a cópia que o painel do computador mantém no Firestore e, nos botões (POST),
+// manda um pedido que o computador executa. No computador local este arquivo não faz nada.
+// Lista de rotas publicadas: PUBLICAR em scripts/dashboard.py (mantenha igual a PUBLICADOS abaixo).
+(() => {
+  if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+  window.FTD_WEB = true;
+  const realFetch = window.fetch.bind(window);
+  const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
+  const PUBLICADOS = [/^\/api\/(status|tasks|bugs|links|teams|badges|resumo)$/, /^\/api\/meeting\/list$/, /^\/api\/horometro\/days$/, /^\/api\/bug\/chat\/\d+$/];
+  const secaoDe = (p) => p.toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+  const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
+  const SEM_DADO = { error: "O computador ainda não enviou esta informação (está ligado e com o painel rodando?)" };
+
+  let ready, fb, uid, filaRef, db;
+  const pendentes = new Map(); // id do pedido -> resolve
+  const secoes = new Map(); // seção -> { data, first }
+  const emMemoria = new Map(); // leitura sob demanda -> { at, data }
+
+  function tela(html) {
+    let e = document.getElementById("ftd-web");
+    if (!e) {
+      e = document.createElement("div");
+      e.id = "ftd-web";
+      e.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:var(--bg,#111);color:var(--text,#eee);font:16px system-ui,sans-serif;text-align:center;padding:24px";
+      document.documentElement.append(e);
+    }
+    e.innerHTML = html;
+    return e;
+  }
+
+  async function iniciar() {
+    tela("Conectando…");
+    const [app, auth, fs, cfg] = await Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js"), import("./firebase-config.js")]);
+    fb = { ...fs, ...auth };
+    const a = auth.getAuth(app.initializeApp(cfg.firebaseConfig));
+    db = fs.getFirestore();
+    const user = await new Promise((ok) => auth.onAuthStateChanged(a, (u) => {
+      if (u) return ok(u);
+      tela(`<div><h1 style="font-size:20px">FTD automações</h1><p>Entre com a conta Google do Horômetro para ver o painel do seu computador.</p><button id="ftd-entrar" style="font:inherit;padding:10px 18px;border-radius:8px;border:0;background:#5b5fc7;color:#fff">Entrar com Google</button></div>`)
+        .querySelector("#ftd-entrar").onclick = () => auth.signInWithPopup(a, new auth.GoogleAuthProvider());
+    }));
+    uid = user.uid;
+    document.getElementById("ftd-web")?.remove();
+    const api = await fs.getDoc(fs.doc(db, "users", uid, "config", "api"));
+    if (!api.exists()) { tela("Gere a conexão no Horômetro (Conectar IA &gt; Gerar conexão) e cole no painel do computador."); throw new Error("sem conexão"); }
+    filaRef = fs.doc(db, "ctl", uid, "fila", api.data().hash);
+    const vida = () => document.visibilityState === "visible" && fs.setDoc(filaRef, { visto: String(Date.now()) }, { merge: true }).catch(() => {});
+    await vida();
+    setInterval(vida, 60000);
+    document.addEventListener("visibilitychange", vida);
+    ouvirResultados();
+    faixa();
+  }
+
+  function ouvirResultados() {
+    fb.onSnapshot(fb.doc(db, "painel", uid, "dados", "res"), (snap) => {
+      const v = snap.data();
+      let res = {};
+      try { res = v ? JSON.parse(v.json) : {}; } catch { /* vazio */ }
+      for (const [id, r] of Object.entries(res)) {
+        const ok = pendentes.get(id);
+        if (!ok) continue;
+        pendentes.delete(id);
+        ok(r);
+        fb.updateDoc(filaRef, { [`itens.${id}`]: fb.deleteField() }).catch(() => {});
+      }
+    });
+  }
+
+  function faixa() {
+    const f = document.createElement("div");
+    f.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:25;font:12px system-ui,sans-serif;padding:4px 10px;border-radius:99px;background:var(--card,#222);color:var(--muted,#aaa);border:1px solid var(--line,#444)";
+    document.body.append(f);
+    let em = 0;
+    const pinta = () => { const m = Math.round((Date.now() - em) / 60000); f.textContent = !em ? "Conectando ao computador…" : m < 3 ? "● Computador online" : `○ Computador sem sinal há ${m} min`; f.style.color = em && m < 3 ? "#4caf50" : "#e0a030"; };
+    fb.onSnapshot(fb.doc(db, "painel", uid, "dados", "vivo"), (s) => { try { em = new Date(JSON.parse(s.data().json).em).getTime(); } catch { em = 0; } pinta(); });
+    setInterval(pinta, 30000);
+    const sair = document.createElement("a");
+    sair.textContent = " · sair";
+    sair.href = "#";
+    sair.onclick = (e) => { e.preventDefault(); fb.signOut(fb.getAuth()).then(() => location.reload()); };
+    f.append(sair);
+  }
+
+  function secao(sec) {
+    let e = secoes.get(sec);
+    if (!e) {
+      e = { data: null };
+      e.first = new Promise((ok) => fb.onSnapshot(fb.doc(db, "painel", uid, "dados", sec), (snap) => {
+        const v = snap.data();
+        try { e.data = v ? JSON.parse(v.json) : null; } catch { e.data = null; }
+        ok();
+      }, () => ok()));
+      secoes.set(sec, e);
+    }
+    return e;
+  }
+
+  function pedir(m, path, body) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    return new Promise((ok) => {
+      const timer = setTimeout(() => { pendentes.delete(id); ok({ ok: false, error: "O computador não respondeu (desligado ou painel parado?)." }); }, 120000);
+      pendentes.set(id, (r) => { clearTimeout(timer); ok(r); });
+      fb.updateDoc(filaRef, { [`itens.${id}`]: { m, path, body: JSON.stringify(body || {}), em: String(Date.now()) } })
+        .catch(() => { clearTimeout(timer); pendentes.delete(id); ok({ ok: false, error: "Não consegui enviar o pedido ao computador." }); });
+    });
+  }
+
+  async function api(metodo, u, init) {
+    await ready;
+    const chave = u.pathname + u.search;
+    if (metodo === "POST") {
+      let body = {};
+      try { body = init?.body ? JSON.parse(init.body) : {}; } catch { /* sem corpo */ }
+      const r = await pedir("POST", chave, body);
+      try { return json(r.body ? JSON.parse(r.body) : { ok: r.ok, error: r.error }); } catch { return json({ ok: r.ok, error: r.error }); }
+    }
+    const publicado = PUBLICADOS.some((p) => p.test(u.pathname) && !u.search) || (u.pathname === "/api/meetings" && u.search === "?date=" + hojeISO());
+    const sec = secaoDe(chave);
+    if (publicado) {
+      const e = secao(sec);
+      await e.first;
+      return e.data === null ? json(SEM_DADO, 503) : json(e.data);
+    }
+    const m = emMemoria.get(chave);
+    if (m && Date.now() - m.at < 45000) return json(m.data);
+    const r = await pedir("GET", chave);
+    if (!r.ok) return json({ error: r.error || "falhou" }, 502);
+    const snap = await fb.getDocFromServer(fb.doc(db, "painel", uid, "dados", r.secao || sec));
+    const data = JSON.parse(snap.data().json);
+    emMemoria.set(chave, { at: Date.now(), data });
+    return json(data);
+  }
+
+  ready = iniciar();
+  ready.catch(() => {});
+  window.fetch = (input, init) => {
+    const u = new URL(typeof input === "string" ? input : input.url, location.href);
+    if (!u.pathname.startsWith("/api/")) return realFetch(input, init);
+    return api(((init && init.method) || "GET").toUpperCase(), u, init);
+  };
+})();

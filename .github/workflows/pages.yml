@@ -1,9 +1,9 @@
-# Publica a pasta web/ (painel na web) no GitHub Pages: https://carlos-alexandre-leutz.github.io/ftd-automacoes/
+# Publica as telas do painel local + web/shim.js (painel na web) no GitHub Pages: https://carlos-alexandre-leutz.github.io/ftd-automacoes/
 name: Painel na web
 on:
   push:
     branches: [master]
-    paths: ["web/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "scripts/*.html", "scripts/nav.js", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,8 +20,9 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - run: python3 web/build.py _site
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: _site
       - id: deploy
         uses: actions/deploy-pages@v4

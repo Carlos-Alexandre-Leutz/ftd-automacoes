@@ -66,24 +66,24 @@ function paint() {
   const faltam = mt ? mt.meetings.filter(m => m.fim > nowHM) : [];
   const next = faltam[0] || null;
   if (st && tk && mt && tm) set("tiles", `
-    <a class="tile ${manual.length ? "hot" : ""}" href="/prs"><div class="n">${manual.length}</div><div class="l">PR(s) para revisão manual · ${st.prs.length} visto(s) hoje</div></a>
-    <a class="tile" href="/tarefas"><div class="n">${doing.length}</div><div class="l">tarefa(s) em progresso · ${tk.items.length} na sprint</div></a>
-    <a class="tile" href="/reunioes"><div class="n">${faltam.length}</div><div class="l">${faltam.length === 1 ? "reunião" : "reuniões"} ainda hoje${next ? ` · ${next.inicio <= nowHM ? "em andamento" : "próxima " + next.inicio}` : ""}</div></a>
+    <a class="tile ${manual.length ? "hot" : ""}" href="prs"><div class="n">${manual.length}</div><div class="l">PR(s) para revisão manual · ${st.prs.length} visto(s) hoje</div></a>
+    <a class="tile" href="tarefas"><div class="n">${doing.length}</div><div class="l">tarefa(s) em progresso · ${tk.items.length} na sprint</div></a>
+    <a class="tile" href="reunioes"><div class="n">${faltam.length}</div><div class="l">${faltam.length === 1 ? "reunião" : "reuniões"} ainda hoje${next ? ` · ${next.inicio <= nowHM ? "em andamento" : "próxima " + next.inicio}` : ""}</div></a>
     <a class="tile ${tm.unseen ? "hot" : ""}" href="#" onclick="document.getElementById('tm-fab').click();return false"><div class="n">${tm.unseen}</div><div class="l">conversa(s) do Teams sem ver</div></a>`);
 
   let nf = false;
-  if (mt) set("c-meet", `<h2>Reuniões de hoje <a href="/reunioes">ver tudo</a></h2>` + (mt.meetings.map(m => {
+  if (mt) set("c-meet", `<h2>Reuniões de hoje <a href="reunioes">ver tudo</a></h2>` + (mt.meetings.map(m => {
     let cls = "", tag = "";
     if (m.fim <= nowHM) cls = "past"; else if (m.inicio <= nowHM) { cls = "now"; tag = '<span class="tag ok">agora</span>'; } else if (!nf) { nf = true; tag = '<span class="tag warn">próxima</span>'; }
     return `<div class="row ${cls}"><span class="t">${m.inicio}–${m.fim}</span><span class="x">${esc(m.titulo)}</span>${tag}${m.link && !cls ? `<a class="j" href="${esc(m.link)}" target="_blank" rel="noopener">Entrar</a>` : ""}</div>`;
-  }).join("") || `<div class="empty">${mt.configured ? "Nenhuma reunião hoje." : 'Calendário não configurado: veja <a href="/configuracoes">Configurações</a>.'}</div>`));
+  }).join("") || `<div class="empty">${mt.configured ? "Nenhuma reunião hoje." : 'Calendário não configurado: veja <a href="configuracoes">Configurações</a>.'}</div>`));
 
-  if (st) set("c-prs", `<h2>PRs de hoje <a href="/prs">ver tudo</a></h2>` + (st.prs.map(g => {
+  if (st) set("c-prs", `<h2>PRs de hoje <a href="prs">ver tudo</a></h2>` + (st.prs.map(g => {
     const cls = { "revisão manual": "bad", erro: "bad", aprovado: "ok", mesclado: "ok", rodando: "warn", "em andamento": "warn" }[g.state] || "warn";
     return `<div class="row"><span class="tag ${cls}">${esc(g.state)}</span><span class="x"><b>${esc(prLabel(g.pr))}</b> · ${esc((g.title || "").replace(/^PR novo:\s*/, "").slice(0, 90))}</span></div>`;
   }).join("") || '<div class="empty">Nenhum PR visto hoje.</div>') + `<div class="muted" style="margin-top:8px;font-size:12px">Job: ${esc(st.job.label)} · ${esc(st.job.detail)}</div>`);
 
-  if (tk) set("c-tasks", `<h2>Minhas tarefas · ${esc(tk.sprints[0]?.name || "sem sprint")} <a href="/tarefas">abrir quadro</a></h2><div class="cols">` + COLS.map(([k, n]) => {
+  if (tk) set("c-tasks", `<h2>Minhas tarefas · ${esc(tk.sprints[0]?.name || "sem sprint")} <a href="tarefas">abrir quadro</a></h2><div class="cols">` + COLS.map(([k, n]) => {
     const its = tk.items.filter(t => colOf(t.state) === k);
     return `<div class="c"><h3><span>${n}</span><span>${its.length}</span></h3>${its.map(t => `<a href="${esc(t.link)}" target="_blank" rel="noopener"><span class="tag ${/bug/i.test(t.type) ? "bad" : "task"}">${/bug/i.test(t.type) ? "bug" : "tarefa"}</span> ${esc(t.title)}</a>`).join("") || '<div class="empty">—</div>'}</div>`;
   }).join("") + "</div>");
@@ -114,7 +114,7 @@ function paint() {
       : x.text ? (x === prev ? '<span class="tag warn">vai ao ligar o PC</span>' : '<span class="tag">não enviado por aqui</span>') : '<span class="tag">sem atividade</span>';
     const btn = !x.today && x.text && !["enviado", "manual"].includes(x.state) ? `<button class="s" data-mark="${x.day}">já preenchi</button>` : x.state === "manual" ? `<button class="s" data-unmark="${x.day}">desfazer</button>` : "";
     return `<div class="row"><span class="t"><b>${lbl}</b><br><span class="muted" style="font-size:12px">${sub}</span></span><span class="x">${x.text ? esc(x.text.length > 180 ? x.text.slice(0, 180) + "…" : x.text) : '<span class="muted">nada registrado</span>'}</span><span style="text-align:right">${tag}<br>${btn}</span></div>`;
-  }).join("") + '<div class="muted" style="margin-top:8px;font-size:12px"><a href="/tarefas">Editar e enviar o texto de um dia em Minhas tarefas</a></div>');
+  }).join("") + '<div class="muted" style="margin-top:8px;font-size:12px"><a href="tarefas">Editar e enviar o texto de um dia em Minhas tarefas</a></div>');
   fetch("/api/links").then(r => r.json()).then(l => { const a = document.getElementById("hlink"); if (a) a.href = l[0][1]; });
   document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
 }
@@ -143,6 +143,6 @@ document.addEventListener("click", async e => {
 });
 load(true); setInterval(load, 10000); setInterval(() => load(true), 60000);
 </script>
-<script src="/nav.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>

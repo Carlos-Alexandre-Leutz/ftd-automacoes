@@ -32,7 +32,7 @@ const day = document.getElementById("day"); day.value = iso(new Date());
 let data = null;
 function paint() {
   const err = document.getElementById("err");
-  if (!data.configured) { err.hidden = false; err.innerHTML = 'Calendário não configurado. Vá em <a href="/configuracoes" style="color:inherit">Configurações</a> e informe o link .ics do Outlook.'; }
+  if (!data.configured) { err.hidden = false; err.innerHTML = 'Calendário não configurado. Vá em <a href="configuracoes" style="color:inherit">Configurações</a> e informe o link .ics do Outlook.'; }
   else if (data.error) { err.hidden = false; err.textContent = "Não consegui ler o calendário: " + data.error; } else err.hidden = true;
   const isToday = data.day === iso(new Date()), now = new Date().toTimeString().slice(0, 5);
   let nextFound = false;
@@ -53,6 +53,6 @@ document.getElementById("prev").onclick = () => shift(-1); document.getElementBy
 document.getElementById("today").onclick = () => { day.value = iso(new Date()); load(); }; day.onchange = load;
 load(); setInterval(() => data && paint(), 30000); setInterval(load, 300000);
 </script>
-<script src="/nav.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 | [reunioes.md](reunioes.md) | Reuniões de hoje e aviso antes da reunião |
 | [teams.md](teams.md) | Caixa do Teams, ouvinte de notificações, extensão do Chrome, fila de envio |
 | [teams-ia.md](teams-ia.md) | IA no Teams: resumir, sugerir resposta, resumo de reunião |
+| [painel-web.md](painel-web.md) | Ver e comandar o painel pelo celular (Firebase + GitHub Pages): ver e comandar pelo celular, só o dono |
 | [horometro.md](horometro.md) | Texto do dia e envio ao Horômetro |
 | [avisos.md](avisos.md) | Notificações, sons, lembretes e bolinhas |
 | [configuracoes.md](configuracoes.md) | Aba Configurações e todas as chaves do `.env` |
@@ -22,6 +23,7 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 ## Convenções do projeto (valem para tudo)
 
 - **Nada é enviado, aprovado ou publicado sozinho sem a regra dizer isso.** Ações com efeito externo (aprovar, comentar, abrir PR, liberar para QA, enviar ao Horômetro, mensagem no Teams) são por clique do usuário. Exceções documentadas: aprovação automática de PR (`AUTO_APPROVE`) e envio automático do texto do dia ao Horômetro (fica *pendente*; o usuário aceita no site).
+- Única exceção a "nada sai do computador": o **painel na web** (`PAINEL_NUVEM=1`, desligado por padrão) envia um resumo para o seu Firestore (legível só por você) e recebe pedidos do site ([painel-web.md](painel-web.md)).
 - Python **só com biblioteca padrão** (sem `pip install`). Painel só em `127.0.0.1`.
 - Textos e mensagens para o usuário em **português do Brasil**, curtos e objetivos.
 - Configuração real em `~/.config/ftd-automacoes/.env` (fora do git); estado em `runs/` (ignorado pelo git). Valores do `.env` entre aspas.

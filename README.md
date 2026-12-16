@@ -1,6 +1,6 @@
 # FTD automações
 
-Painel local que concentra o dia de trabalho de quem desenvolve no Azure DevOps: **PRs, tarefas da sprint, reuniões, mensagens do Teams e o Horômetro**, com avisos na tela e em som. Roda no seu computador (Linux com GNOME), sobe sozinho ao ligar e **não envia nada para servidores de terceiros**: o painel só escuta em `127.0.0.1`.
+Painel local que concentra o dia de trabalho de quem desenvolve no Azure DevOps: **PRs, tarefas da sprint, reuniões, mensagens do Teams e o Horômetro**, com avisos na tela e em som. Roda no seu computador (Linux com GNOME), sobe sozinho ao ligar e **não envia nada para servidores de terceiros** (exceto o [painel na web](docs/painel-web.md), opcional e desligado por padrão): o painel só escuta em `127.0.0.1`.
 
 ## O que faz
 

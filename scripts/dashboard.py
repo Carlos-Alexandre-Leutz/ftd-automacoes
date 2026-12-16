@@ -27,6 +27,7 @@ import agenda  # noqa: E402
 import notify  # noqa: E402
 import assist  # noqa: E402
 import bugs  # noqa: E402
+import nuvem  # noqa: E402
 import outbox  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
@@ -582,6 +583,103 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, b"nao encontrado", "text/plain")
 
 
+def secoes_nuvem():
+    """Resumo para o site (nuvem.py): títulos, estados, links, veredito e chat dos bugs. Nunca código, diff, log de teste ou segredo."""
+    hoje = time.strftime("%Y-%m-%d")
+    prs = []
+    for g in group_by_pr(read_events_today(), []):
+        c = g.get("curto") or {}
+        prs.append({"pr": g["pr"], "titulo": re.sub(r"\s*\|\s*https://\S+$", "", g["title"])[:160], "estado": g["state"], "link": g["link"],
+                    "acao": (g.get("acao") or "")[:300], "veredito": (c.get("titulo") or "")[:120], "porque": (c.get("porque") or "")[:400],
+                    "acoes": [str(x)[:300] for x in (c.get("acoes") or [])[:5]], "comentario": (c.get("comentario") or "")[:2000],
+                    "etapas": [{k: e.get(k) for k in ("nome", "estado", "texto")} for e in g["etapas"]],
+                    "tela": (g.get("tela") or {}).get("estado") if isinstance(g.get("tela"), dict) else None})
+    bugs_out, chats = [], {}
+    for b in bugs.list_bugs():
+        run = b.get("run") or {}
+        bugs_out.append({"id": b["id"], "titulo": b["title"][:160], "estado": b["state"], "prioridade": b.get("priority"), "severidade": b.get("severity"),
+                         "link": b.get("link"), "fora": bool(b.get("fora")), "andamento": run.get("status"), "pr": run.get("prId"), "prUrl": run.get("prUrl"),
+                         "ocupado": run.get("busy"), "prState": run.get("prState"), "config": run.get("settings"),
+                         "resumo": ((run.get("fix") or {}).get("resumo") or "")[:600],
+                         "passos": [{"ts": p.get("ts"), "msg": str(p.get("msg"))[:200]} for p in (run.get("steps") or [])[-10:]]})
+        msgs = [{"ts": m.get("ts"), "role": m.get("role"), "text": str(m.get("text"))[:1500]} for m in bugs.chat_read(b["id"])[-60:]]
+        if msgs:
+            while len(json.dumps(msgs, ensure_ascii=False)) > 150_000:
+                msgs = msgs[10:]
+            chats[f"bugchat{b['id']}"] = {"msgs": msgs, "ocupado": run.get("busy")}
+    t = my_tasks()["data"] or {"sprints": [], "items": []}
+    tarefas = [{k: i.get(k) for k in ("id", "title", "type", "state", "priority", "completed", "remaining", "link")} for i in t["items"]]
+    r = resumo_dia()
+    try:
+        reunioes = agenda.meetings(hoje, azdo.ENV.get("AGENDA_ICS_URL"))
+    except Exception:  # noqa: BLE001
+        reunioes = []
+    return {"prs": {"dia": hoje, "itens": prs}, "bugs": {"itens": bugs_out}, "tarefas": {"itens": tarefas},
+            "hoje": {"hoje": r["hoje"], "ontem": r["ontem"]}, "reunioes": {"dia": hoje, "itens": reunioes},
+            "teams": {"naoVistas": teams.list_items()["unseen"]},
+            "horo": {"dias": [{k: d.get(k) for k in ("day", "weekday", "today", "text", "state")} for d in horometro_days()]}, **chats}
+
+
+# Rotas que o site pode acionar: as mesmas botões do painel local. Fora daqui (configurações, extensão, IA no Teams) nada passa.
+PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/\d+",
+              r"/api/horometro/(send|mark)", r"/api/tasks/seen")
+
+
+def executar_pedido(path, body):
+    """Chama o próprio painel (127.0.0.1) com o token, como se o botão tivesse sido clicado na tela local."""
+    import urllib.request
+    if not any(re.fullmatch(p, path) for p in PEDIDOS_OK):
+        return {"ok": False, "error": "ação não permitida pelo site"}
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=(body or "{}")[:20000].encode(), method="POST",
+                                 headers={"X-Token": TOKEN, "Content-Type": "application/json"})
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=90))
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)[:300]}
+
+
+def sincronizar_nuvem():
+    nuvem.sincronizar(secoes_nuvem())
+
+
+def atualizar_caches():
+    for c in (_tasks, _resumo, _days, _assigned):
+        c["at"] = 0
+
+
+def nuvem_loop():
+    """Lê os pedidos do site e manda o resumo, só quando algo mudou. Com o site fechado confere a cada 30 s (poucas leituras);
+    com o site aberto (sinal de vida nos últimos 3 min), a cada 5 s."""
+    ultimo = 0
+    while True:
+        espera = 30
+        try:
+            azdo.reload()
+            if nuvem.ligado(azdo.ENV):
+                fila = nuvem.ler_fila()
+                ativo = time.time() * 1000 - fila["visto"] < 180_000
+                espera = 5 if ativo else 30
+                novos, res = nuvem.pendentes(fila), {}
+                for pid, it in novos:
+                    agora = time.strftime("%Y-%m-%dT%H:%M:%S")
+                    if nuvem.expirado(it):
+                        res[pid] = {"ok": False, "error": "o pedido ficou velho demais (computador desligado?) e não foi executado", "em": agora}
+                    else:
+                        r = executar_pedido(it.get("path", ""), it.get("body", ""))
+                        res[pid] = {"ok": bool(r.get("ok")), "error": r.get("error"), "url": r.get("url"), "em": agora}
+                    nuvem.marcar_feitos([pid])
+                if res:
+                    atualizar_caches()
+                if res or time.time() - ultimo >= (15 if ativo else 60):
+                    nuvem.sincronizar(secoes_nuvem())
+                    ultimo = time.time()
+                if res:
+                    nuvem.gravar_resultados(res)
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(espera)
+
+
 def aquecer():
     """Mantém prontas as consultas lentas (tarefas e texto do Horômetro) para a Home abrir na hora."""
     import threading
@@ -599,5 +697,7 @@ def aquecer():
 
 if __name__ == "__main__":
     aquecer()
+    import threading
+    threading.Thread(target=nuvem_loop, daemon=True).start()
     print(f"Painel em http://127.0.0.1:{PORT}")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

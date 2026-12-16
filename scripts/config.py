@@ -51,6 +51,7 @@ FIELDS = {
     "BUG_QA_NAME": ("revisao", "Quem recebe o bug para teste (QA), nome como no Azure", False),
     "AGENDA_ICS_URL": ("outlook", "Link .ics do calendário", True),
     "HOROMETRO_URL": ("horometro", "Endereço do site do Horômetro", False),
+    "PAINEL_NUVEM": ("horometro", "Painel na web: copiar PRs, bugs e tarefas (só títulos e estados) para o site, visível só para você (1 = sim, vazio = não)", False),
     "TEAMS_URL": ("teams", "Endereço do Teams", False),
     "TEAMS_SOUND": ("teams", "Arquivo de som para mensagens (opcional)", False),
     "TEAMS_AI": ("teams", "IA no Teams: resumir e sugerir resposta (1 = ligada, 0 = desligada)", False),

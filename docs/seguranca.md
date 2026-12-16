@@ -24,3 +24,5 @@ Só o que o usuário manda ao Azure DevOps, ao Bitbucket e ao Horômetro; chamad
 - Bugs: o PR só abre pelo botão. IA no Teams **nunca envia** mensagem.
 - O Claude dos reviews/bugs não roda comandos livres: ferramentas limitadas por execução (`--tools`, `--allowedTools`), dados dentro de `<dados>` tratados como dado, nunca instrução.
 - Testes e banco sempre em cópia descartável.
+
+Se `PAINEL_NUVEM=1`, também vai ao Firestore do Horômetro um resumo (títulos, estados, links, veredito, chat dos bugs, reuniões do dia, contagem do Teams) e o painel executa pedidos do site (lista fixa de rotas); nunca vão código, diff, logs, conversas ou segredos. Detalhes e regras em [painel-web.md](painel-web.md).

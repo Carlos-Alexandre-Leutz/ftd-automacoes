@@ -29,3 +29,5 @@ Chaves só no `.env` (sem campo na tela): `BASE_DB_PASSWORD`, `SNAPSHOT_SOURCE_D
 ## Testes (botão Testar)
 
 azure (conexão, leitura de PRs, escrita em tarefas), bitbucket, revisao (review ligado?, aprova sozinho?, Docker, clones espelho, volume `ftd-db-base`, Claude Code instalado), avisos (valor ≥ 1), outlook (lê o calendário), horometro (só confere a conexão: **não envia teste**, para não criar texto pendente), teams (extensão ativa há menos de 120 s, notificações recebidas).
+
+`PAINEL_NUVEM` (seção Horômetro): `1` liga o painel na web (resumo para o site e pedidos vindos dele) ([painel-web.md](painel-web.md)); vazio = desligada.

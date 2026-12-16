@@ -11,6 +11,7 @@ Painel local que concentra o dia de trabalho de quem desenvolve no Azure DevOps:
 | **Minhas tarefas** | Quadro da sprint atual (To Do, Em progresso, On Hold, Done), agrupado por PBI. Arraste para mover, lance horas, leia a descrição completa. Tudo é gravado no Azure Boards. |
 | **Resumo do dia** (topo da Home) | "O que fazer hoje" (bugs urgentes primeiro, tarefa em andamento, PRs, mensagens do Teams, preparação para cada reunião que falta) e "o que fiz ontem" (fechei, continuei, iniciei, PRs e reuniões) com o botão *Copiar para a daily*. Montado sozinho assim que o painel sobe. |
 | **Bugs** | Bugs atribuídos a você: cria a branch a partir da homologação (`homolog`), tenta corrigir com o Claude, roda os testes, testa na tela, revisa o resultado e mantém tudo (prints incluídos) na própria tela até o fim da sprint seguinte; ao abrir o PR, comenta no bug só o link do PR e a solução. Fluxo completo em [`docs/bugs.md`](docs/bugs.md). Cria a tarefa vinculada, abre o PR (Bitbucket → homolog) pelo botão e, depois do merge, **Liberar para QA** (tarefa Done, bug para a QA em *Waiting QA*, comentário com @menção e mensagem no Teams enviada pela extensão). Começa sozinho com bug novo (`BUG_AUTO=0` desliga). |
+| **QA** | Testa um item (PBI ou Bug) no ambiente de QA: o Claude Code propõe os casos de teste, você revisa, ele testa na tela com prints e passo a passo, abre cards de bug no Azure e gera o comentário para a PBI. Também pelo tablet (site). Veja o passo 7 abaixo e `docs/qa.md`. |
 | **Reuniões de hoje** | Agenda do Outlook (link `.ics`), com botão *Entrar* nas reuniões do Teams. |
 | **Configurações** | Onde você preenche as chaves e links. Nada fica no código. |
 | **Caixa do Teams** (canto inferior direito) | Conversas com mensagem nova, com o texto, *Visto* e *Abrir no Teams*. |
@@ -29,6 +30,26 @@ Avisos automáticos:
 - Para avisos: `notify-send` (pacote `libnotify-bin`) e `pw-play` (pacote `pipewire-utils`).
 - Para o Teams: `busctl` (já vem com o systemd) e o Chrome.
 - Só para o review automático de PRs: **Docker** e o **Claude Code** (CLI) logado.
+
+## Passo a passo: do zero até tudo funcionando
+
+Siga na ordem. Os passos 5 e 6 são só para quem usa o review de PRs, os bugs com teste na tela e o QA.
+
+1. **Requisitos** (seção acima): Linux com GNOME e systemd, Python 3.10+, `git`. Para os passos 5 a 7, também Docker, Node.js 18+ e o **Claude Code** logado (`claude auth login`, conta do seu plano).
+2. **Baixar e instalar os serviços** (seção "Instalação" abaixo): `git clone`, `cd`, `scripts/install-services.sh`.
+3. **Configurar:** abra **http://127.0.0.1:8765**, vá em **Configurações** e preencha o **Azure DevOps** (seção "Configuração" abaixo). Os outros itens são opcionais.
+4. **Ligar sempre que o PC ligar:** já é automático (os serviços ficam habilitados no systemd). Confira com `systemctl --user status ftd-dashboard` e veja "Ligar sempre que o PC ligar" abaixo.
+5. **Deixar o Vulcano local rodando** (usado pelo teste na tela dos PRs e dos bugs):
+   - Clone o Vulcano em `~/code/vulcano` (Azure, abre em `http://localhost`) e, para PRs do Bitbucket, em `~/code/vulcano-bb` (abre em `http://localhost:8080`).
+   - **A completar: o comando para subir os containers do Vulcano local** (o do próprio projeto Vulcano; ele não está neste repositório). Depois de subir, o endereço acima tem que abrir o Vulcano.
+   - Em **Configurações → Revisão automática**, informe o usuário Master do Vulcano local em `UI_TEST_LOGIN` (e `UI_TEST_PASSWORD`, se não for a padrão). As outras chaves `UI_TEST_*` só mudam se o seu Vulcano local usa outra pasta ou endereço.
+6. **Preparar o review e os testes** (uma vez; detalhes em "Review automático de PRs"): `scripts/setup-mirror.sh`, `scripts/make-test-env.sh` e `scripts/snapshot-db.sh`, com o Docker funcionando. Para o review automático rodar sozinho, ligue `REVIEW_PRS` em Configurações.
+7. **QA (testar itens no ambiente de QA):**
+   - Em **Configurações → QA**, cadastre uma vez o link, o login e a senha do ambiente de QA (por exemplo o `qa-vulcano`). O QA usa o mesmo token do Azure e o mesmo Claude Code do painel.
+   - Abra a aba **QA** (`http://127.0.0.1:8765/qa`), cole o link da PBI ou do Bug e clique em **Ler o item e montar casos de teste**. Revise os casos, clique em **Aceitar e testar**, resolva os cards de bug (se houver) e comente na PBI.
+   - **Pelo tablet ou celular:** ligue **Painel na web** em Configurações e use o site (`docs/painel-web.md`); a aba QA do site se chama `qa-painel`. O computador precisa estar ligado. Os prints só aparecem no computador.
+   - Quem não usa o painel pode instalar o **QA avulso** (site `.../ftd-automacoes/qa/`, botão de baixar o instalador).
+8. **Conferir:** a Home abre, a aba PRs lista os seus PRs, e `systemctl --user list-timers | grep ftd` mostra os jobs agendados.
 
 ## Instalação
 
@@ -170,6 +191,8 @@ Em **Configurações → Avisos e intervalos** você escolhe, em minutos: de qua
 | Mensagem do Teams sem texto | Ligue a prévia nas notificações do Teams (passo 2 do Teams). |
 | Lembrete do Teams mesmo depois de responder | Instale ou reative a extensão do Chrome. |
 | Sem som | Confira `pw-play` e o volume do sistema. Use *Arquivo de som* para trocar. |
+| QA: "Falta configurar" | Confira o token do Azure e o login do Claude Code (`claude auth status` deve mostrar a conta do plano). Veja `docs/qa.md`. |
+| QA: teste não entra no ambiente | Confira o login e a senha em *Configurações → QA*; se o ambiente pede captcha ou segundo fator, marque "Entrar eu mesmo no navegador". |
 | Horômetro: "recusou a chave" | Gere uma nova conexão no site (a antiga foi substituída) e cole de novo. |
 
 ## Estrutura
@@ -180,6 +203,8 @@ scripts/                 código (Python, sem dependências) e páginas do paine
   azdo.py bitbucket.py   clientes do Azure DevOps e do Bitbucket     teams_listener.py    lê as notificações do Teams
   horometro.py           texto do dia e envio        agenda.py            lê o calendário .ics
   tick.py                job de 1 minuto             review.py, run-tests.sh  review de PRs (opcional)
+qa/                      QA: testar PBIs e Bugs no ambiente (agente avulso e código usado pela aba QA do painel)
+web/                     painel na web (site): shim e montagem das páginas
 extensao-chrome/         extensão da ponte do Teams
 docs/                    documentação por parte do sistema (comece por docs/README.md)
 config.example.env       exemplo das chaves (o arquivo real fica em ~/.config/ftd-automacoes/)

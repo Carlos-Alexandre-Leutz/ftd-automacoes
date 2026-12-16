@@ -61,7 +61,7 @@
 <body>
 <main>
   <h1>QA · testar PBI no ambiente <span class="beta">beta<span id="ver"></span></span></h1>
-  <div class="sub" id="sub">Os testes rodam no seu computador. <b>Funciona somente com o GitHub Copilot</b> (plano pago, com a sua conta); outros modelos ainda não são suportados. Versão beta: pode ter falhas.</div>
+  <div class="sub" id="sub">Os testes rodam no seu computador. <b>Funciona somente com o GitHub Copilot</b> (com a sua conta; o plano gratuito também funciona, mas com limitações de uso); outros modelos ainda não são suportados. Versão beta: pode ter falhas. Dúvidas ou melhorias: <a href="mailto:carlos.leutz@ftd.com.br">carlos.leutz@ftd.com.br</a>.</div>
 
   <div id="baixar" class="card pad" hidden><b>Instale o agente neste computador</b>
     <p>Os testes rodam no <b>seu</b> PC (seu Copilot, seus acessos). Baixe e rode o instalador uma vez; depois ele inicia sozinho com o computador.</p>
@@ -77,14 +77,14 @@
         <li>Clique em <b>New Token</b>, dê um nome (ex.: FTD QA) e escolha a organização e a validade.</li>
         <li>Em <b>Scopes</b>, marque <b>Custom defined</b> e, em <b>Work Items</b>, marque <b>Read &amp; write</b>.</li>
         <li>Clique em <b>Create</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol></details></div>
-    <div><label>Token do GitHub (plano Copilot pago; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off">
+    <div><label>Token do GitHub (conta com Copilot, inclusive o plano gratuito com limites; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off">
       <details class="ajuda"><summary>Como pegar este token</summary><ol>
         <li>Acesse <b>github.com/settings/personal-access-tokens</b> (<b>Fine-grained tokens</b>, não o classic) e clique em <b>Generate new token</b>.</li>
         <li>Dê um nome, deixe como <b>Resource owner</b> a sua conta pessoal e defina uma validade.</li>
         <li>Em <b>Repository access</b>, deixe <b>Public repositories</b>.</li>
         <li>Em <b>Permissions</b>, clique em <b>Add permissions</b> e marque <b>Copilot Requests</b>.</li>
         <li>Clique em <b>Generate token</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol>
-        <span class="muted">A conta precisa ter o plano do GitHub Copilot ativo.</span></details></div></div>
+        <span class="muted">A conta precisa ter o GitHub Copilot ativo (o plano gratuito funciona, com limitações de uso).</span></details></div></div>
     <div class="grid"><div><label>Modelo (opcional)</label><input id="modelo"></div></div>
     <div class="acts"><button id="salvar" class="go">Salvar</button><button id="sair" class="stop" title="Apaga os tokens e a sessão do ambiente guardados neste computador">Sair (apagar tokens e sessão)</button><span id="cfgmsg" class="muted"></span></div></details>
 

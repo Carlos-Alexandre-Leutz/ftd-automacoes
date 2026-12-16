@@ -1,6 +1,6 @@
 # FTD automações QA (pasta `qa/`)
 
-Parte **separada** do painel: qualquer pessoa com plano **GitHub Copilot pago** cadastra os próprios dados e testa PBIs/bugs em um ambiente. Não depende do painel nem do `.env` do dono do projeto. **Mantenha este arquivo atualizado a cada mudança em `qa/`.**
+Parte **separada** do painel: qualquer pessoa com conta do **GitHub Copilot** (o plano gratuito funciona, com limitações de uso) cadastra os próprios dados e testa PBIs/bugs em um ambiente. Não depende do painel nem do `.env` do dono do projeto. **Mantenha este arquivo atualizado a cada mudança em `qa/`.**
 
 ## Como funciona (site + agente no PC de cada pessoa)
 
@@ -14,7 +14,7 @@ Parte **separada** do painel: qualquer pessoa com plano **GitHub Copilot pago** 
 
 ## Uso
 
-1. **Configuração (uma vez, manual):** token do Azure DevOps (PAT, Work Items Read & write) e token do GitHub com "Copilot Requests" (plano Copilot pago da pessoa). A tela traz, em cada campo, o passo a passo "Como pegar este token".
+1. **Configuração (uma vez, manual):** token do Azure DevOps (PAT, Work Items Read & write) e token do GitHub com "Copilot Requests" (conta da pessoa com Copilot, inclusive o plano gratuito). A tela traz, em cada campo, o passo a passo "Como pegar este token".
 2. **Montar casos:** link da PBI (uma por vez; não há teste de várias PBIs ao mesmo tempo, por decisão do dono), link do ambiente, login e senha do ambiente. Botão "Ler PBI e montar casos de teste". O Copilot lê a PBI (sem abrir o ambiente) e propõe os casos de teste.
 3. **Revisar os casos (a execução para aqui):** a pessoa edita, remove e adiciona casos (título + "como testar" opcional) e clica **Aceitar e testar**. Só então o Copilot testa na tela (Playwright MCP), um caso por vez, e devolve o resultado por caso, problemas e uma recomendação. O botão **Rodar novamente** (mesmo painel, depois de pronto, erro ou parado) repete o teste com os casos mostrados; sem casos guardados (falha ao montar), refaz a montagem. A tela mostra as etapas: 1 ler e propor, 2 revisar, 3 testar, 4 revisar o comentário, 5 comentado. A senha do ambiente fica só na memória do agente; se ele reiniciar, a sessão guardada do ambiente é reaproveitada.
 4. **Veredito no formato do review de PR** (`engine.decide`, nunca mais permissivo que o modelo): requisito `nao_atendido` ou problema de severidade alta/média → **reprovado (pedir alteração)**; requisito não confirmado ou sem requisitos → **inconclusivo (conferir manualmente)**, que nunca vira aprovado; só **aprovado** se todos os requisitos foram vistos na tela e não há problema. Textos curtos (requisito até 12 palavras, evidência até 20, problema até 25).
@@ -51,7 +51,7 @@ Local sem instalar: `python3 qa/server.py` (Node 18+ e `cd qa && npm install && 
 - O prompt deixa o Copilot navegar por todo o site do ambiente (o link é só o ponto de partida), para chegar às telas que a PBI cita.
 
 ## Beta, aviso do Copilot e sair
-- A tela mostra a etiqueta **beta** com a versão do agente (`versao.txt`) e o aviso de que o QA **funciona somente com o GitHub Copilot** (plano pago, conta da pessoa); outros modelos não são suportados.
+- A tela mostra a etiqueta **beta** com a versão do agente (`versao.txt`) e o aviso de que o QA **funciona somente com o GitHub Copilot** (conta da pessoa; o plano gratuito também funciona, com limitações de uso); outros modelos não são suportados. A tela traz o contato para dúvidas e melhorias: carlos.leutz@ftd.com.br.
 - Botão **Sair (apagar tokens e sessão)** na Configuração (`POST /api/sair`, `store.sair`): apaga os tokens do Azure e do GitHub e as sessões de ambiente guardadas neste computador. O histórico de testes e o campo Modelo são mantidos.
 - **Prints:** o Playwright MCP grava os prints pelo nome relativo na pasta da execução, não em `shots/`. `engine.coletar_prints` move tudo para `shots/` ao fim do teste; é de lá que a tela e o comentário leem. Sem isso o comentário saía sem prints.
 - **Passo a passo (tutorial):** o Copilot devolve `passos` (uma frase do que fez e viu + o print da etapa). No comentário cada print vem **abaixo da sua descrição**, depois de "O que foi testado" e dos requisitos. No texto editável, o print é a linha `[imagem: arquivo.png]`: apagar a linha tira o print; só os prints que seguem no texto são anexados. Sem `passos` (testes antigos), o texto traz "Tela 1, Tela 2…" com os prints.

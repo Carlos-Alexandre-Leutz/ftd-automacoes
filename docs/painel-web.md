@@ -24,9 +24,9 @@ tela (scripts/*.html) --fetch("/api/x")--> local: dashboard.py (127.0.0.1)
 
 ## Rotas
 
-- **Publicadas** (`PUBLICAR` em `dashboard.py`, igual a `PUBLICADOS` em `web/shim.js`; mude os dois juntos): `status`, `tasks`, `bugs`, `links`, `teams`, `meeting/list`, `badges`, `resumo`, `horometro/days`, `meetings?date=<hoje>` e `bug/chat/<id>` de cada bug da lista. Seção = rota sem símbolos (`/api/bug/chat/12` → `api_bug_chat_12`, `nuvem.secao_de`).
+- **Publicadas** (`PUBLICAR` em `dashboard.py`, igual a `PUBLICADOS` em `web/shim.js`; mude os dois juntos): `status`, `tasks`, `bugs`, `links`, `teams`, `meeting/list`, `badges`, `resumo`, `horometro/days`, `meetings?date=<hoje>` e `bug/chat/<id>` de cada bug da lista, `chat` e `chat/<id>` das 8 conversas mais recentes. Seção = rota sem símbolos (`/api/bug/chat/12` → `api_bug_chat_12`, `nuvem.secao_de`).
 - **Sob demanda** (`LEITURAS_OK`): `item/<id>`, `horometro?date=`, `meetings?date=`, `bug/chat/<id>`. O site pede, o computador publica e o site lê (cache de 45 s no navegador).
-- **Botões permitidos** (`PEDIDOS_OK`): `approve|comment|read|move|hours|rerun`, `bug/(run|pr|qa|chat|validate|stop|settings|read)`, `horometro/send|mark`, `tasks/seen`, `teams/seen`. **Nunca** configurações, extensão, IA do Teams, fila de envio. Para liberar mais, mude a lista e este documento.
+- **Botões permitidos** (`PEDIDOS_OK`; os que mexem em algo exigem o código do app autenticador, veja [chat.md](chat.md)): `approve|comment|read|move|hours|rerun`, `bug/(run|pr|qa|chat|validate|stop|settings|read)`, `horometro/send|mark`, `tasks/seen`, `teams/seen`, `chat/(new|<id>/send|<id>/stop)`. **Nunca** configurações, extensão, IA do Teams, fila de envio. Para liberar mais, mude a lista e este documento.
 
 ## Economia do Firebase (regra)
 

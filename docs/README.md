@@ -14,6 +14,7 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 | [teams.md](teams.md) | Caixa do Teams, ouvinte de notificações, extensão do Chrome, fila de envio |
 | [teams-ia.md](teams-ia.md) | IA no Teams: resumir, sugerir resposta, resumo de reunião |
 | [painel-web.md](painel-web.md) | As mesmas telas do painel pelo celular (Firestore do Horômetro + GitHub Pages), só o dono |
+| [chat.md](chat.md) | Chat com o Claude (só leitura) e segundo fator (TOTP) para ações do site |
 | [horometro.md](horometro.md) | Texto do dia e envio ao Horômetro |
 | [avisos.md](avisos.md) | Notificações, sons, lembretes e bolinhas |
 | [configuracoes.md](configuracoes.md) | Aba Configurações e todas as chaves do `.env` |

@@ -26,3 +26,5 @@ Só o que o usuário manda ao Azure DevOps, ao Bitbucket e ao Horômetro; chamad
 - Testes e banco sempre em cópia descartável.
 
 Se `PAINEL_NUVEM=1`, também vai ao Firestore do Horômetro um resumo (títulos, estados, links, veredito, chat dos bugs, reuniões do dia, contagem do Teams) e o painel executa pedidos do site (lista fixa de rotas); nunca vão código, diff, logs, conversas ou segredos. Detalhes e regras em [painel-web.md](painel-web.md).
+
+Ações do site que mexem em algo exigem código de app autenticador (TOTP) conferido no computador; o chat é só leitura e não lê segredos. Detalhes em [chat.md](chat.md).

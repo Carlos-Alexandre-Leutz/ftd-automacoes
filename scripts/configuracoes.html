@@ -25,6 +25,11 @@
 <main>
   <p class="muted" style="margin-top:0">Aqui ficam as integrações. Tudo é guardado só neste computador (pasta <code>~/.config/ftd-automacoes</code>), fora do código. Os segredos nunca voltam para a tela: ela mostra só se estão configurados.</p>
   <div id="cards"></div>
+  <div class="card" id="totp">
+    <h2>Segundo fator (site) <span class="st no" id="totp-st">…</span></h2>
+    <div class="muted">Pede um código do app autenticador (Google/Microsoft Authenticator) antes de qualquer ação do <b>site</b> que mexa em algo (aprovar, comentar, corrigir bug, mover tarefa…). O segredo fica só neste computador. Perguntar no chat e ler não pedem código.</div>
+    <div id="totp-corpo"></div>
+  </div>
 </main>
 <script>
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -72,6 +77,28 @@ document.addEventListener("click", async e => {
   if (e.target.closest("[data-test]")) { msg.textContent = "Testando…"; const t = await post("/api/config/test", { section: sec }); msg.textContent = ""; showRes(c, t.checks || []); }
 });
 (async () => { cfg = await (await fetch("/api/config")).json(); token = (await (await fetch("/api/badges")).json()).token; paint(); })();
+</script>
+<script>
+(async () => {
+  const q = id => document.getElementById(id);
+  let tk = ""; const post = (p, b) => fetch(p, { method: "POST", headers: { "X-Token": tk, "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }).then(r => r.json());
+  async function pinta() {
+    tk = (await (await fetch("/api/badges")).json()).token; const on = (await (await fetch("/api/totp/status")).json()).configurado;
+    q("totp-st").textContent = on ? "ativo" : "desligado"; q("totp-st").className = "st " + (on ? "ok" : "no");
+    q("totp-corpo").innerHTML = `<div class="acts"><button id="totp-go" class="${on ? "sec" : ""}">${on ? "Gerar nova chave (troca o app)" : "Configurar"}</button></div>`;
+    q("totp-go").onclick = async () => {
+      const r = await post("/api/totp/setup"); if (!r.ok) return alert(r.error);
+      q("totp-corpo").innerHTML = `<ol><li>No iPhone, abra o app autenticador, toque em <b>+</b> e escolha <b>Inserir chave de configuração</b> (ou "Digitar manualmente").</li>
+        <li>Nome: <b>FTD automações</b>. Chave (baseada em tempo): <code style="user-select:all;font-size:15px">${r.segredo}</code></li>
+        <li>Digite aqui o código de 6 dígitos que o app mostrar:</li></ol>
+        <div class="acts"><input id="totp-cod" inputmode="numeric" maxlength="8" style="max-width:160px"><button id="totp-ok">Confirmar</button><span id="totp-msg" class="muted"></span></div>`;
+      q("totp-ok").onclick = async () => { const c = await post("/api/totp/confirm", { code: q("totp-cod").value }); if (!c.ok) { q("totp-msg").textContent = c.error; return; }
+        q("totp-corpo").innerHTML = `<p><b>Ativado.</b> Guarde estes códigos de recuperação <b>fora deste computador</b> (cada um vale uma vez; não serão mostrados de novo):</p><pre style="user-select:all">${c.recuperacao.join("\n")}</pre>`; pinta0(); };
+    };
+  }
+  const pinta0 = () => setTimeout(() => { q("totp-st").textContent = "ativo"; q("totp-st").className = "st ok"; }, 0);
+  pinta();
+})();
 </script>
 <script src="nav.js"></script>
 </body>

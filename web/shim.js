@@ -7,7 +7,7 @@
   window.FTD_WEB = true;
   const realFetch = window.fetch.bind(window);
   const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
-  const PUBLICADOS = [/^\/api\/(status|tasks|bugs|links|teams|badges|resumo)$/, /^\/api\/meeting\/list$/, /^\/api\/horometro\/days$/, /^\/api\/bug\/chat\/\d+$/];
+  const PUBLICADOS = [/^\/api\/(status|tasks|bugs|links|teams|badges|resumo)$/, /^\/api\/meeting\/list$/, /^\/api\/horometro\/days$/, /^\/api\/chat$/, /^\/api\/chat\/\d+$/, /^\/api\/bug\/chat\/\d+$/];
   const secaoDe = (p) => p.toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
   const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
@@ -98,13 +98,26 @@
     return e;
   }
 
-  function pedir(m, path, body) {
+  function pedir(m, path, body, otp) {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     return new Promise((ok) => {
       const timer = setTimeout(() => { pendentes.delete(id); ok({ ok: false, error: "O computador não respondeu (desligado ou painel parado?)." }); }, 120000);
       pendentes.set(id, (r) => { clearTimeout(timer); ok(r); });
-      fb.updateDoc(filaRef, { [`itens.${id}`]: { m, path, body: JSON.stringify(body || {}), em: String(Date.now()) } })
+      fb.updateDoc(filaRef, { [`itens.${id}`]: { m, path, body: JSON.stringify(body || {}), em: String(Date.now()), otp: otp || "" } })
         .catch(() => { clearTimeout(timer); pendentes.delete(id); ok({ ok: false, error: "Não consegui enviar o pedido ao computador." }); });
+    });
+  }
+
+  function pedirCodigo(msg) {
+    return new Promise((ok) => {
+      const e = tela(`<div style="max-width:340px"><h1 style="font-size:18px">Código de segurança</h1><p>${msg || "Digite o código do app autenticador."}</p>
+        <input id="ftd-cod" inputmode="numeric" autocomplete="one-time-code" maxlength="8" style="font:22px monospace;text-align:center;width:100%;padding:8px;border-radius:8px;border:1px solid #666;background:transparent;color:inherit">
+        <p><button id="ftd-ok" style="font:inherit;padding:8px 16px;border-radius:8px;border:0;background:#5b5fc7;color:#fff">Confirmar</button>
+        <button id="ftd-x" style="font:inherit;padding:8px 16px;border-radius:8px;border:1px solid #666;background:transparent;color:inherit">Cancelar</button></p></div>`);
+      const fim = (v) => { e.remove(); ok(v); };
+      e.querySelector("#ftd-ok").onclick = () => fim(e.querySelector("#ftd-cod").value.trim());
+      e.querySelector("#ftd-x").onclick = () => fim("");
+      e.querySelector("#ftd-cod").focus();
     });
   }
 
@@ -114,7 +127,12 @@
     if (metodo === "POST") {
       let body = {};
       try { body = init?.body ? JSON.parse(init.body) : {}; } catch { /* sem corpo */ }
-      const r = await pedir("POST", chave, body);
+      let r = await pedir("POST", chave, body);
+      while (r.otp) { // ação que mexe em algo: o computador pede o código do app autenticador
+        const cod = await pedirCodigo(r.error);
+        if (!cod) break;
+        r = await pedir("POST", chave, body, cod);
+      }
       try { return json(r.body ? JSON.parse(r.body) : { ok: r.ok, error: r.error }); } catch { return json({ ok: r.ok, error: r.error }); }
     }
     const publicado = PUBLICADOS.some((p) => p.test(u.pathname) && !u.search) || (u.pathname === "/api/meetings" && u.search === "?date=" + hojeISO());

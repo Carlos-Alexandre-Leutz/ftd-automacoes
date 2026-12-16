@@ -115,7 +115,7 @@ def ler_fila():
     itens = {}
     for k, v in (f.get("itens", {}).get("mapValue", {}).get("fields", {})).items():
         m = v.get("mapValue", {}).get("fields", {})
-        itens[k] = {n: m.get(n, {}).get("stringValue", "") for n in ("m", "path", "body", "em")}
+        itens[k] = {n: m.get(n, {}).get("stringValue", "") for n in ("m", "path", "body", "em", "otp")}
     return {"visto": int(f.get("visto", {}).get("stringValue") or 0), "itens": itens}
 
 

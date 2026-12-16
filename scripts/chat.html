@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat · FTD automações</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec; --ok:#1a7f4b; --bad:#c2312d; --me:#2f5fd0 }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140; --ok:#4cc38a; --bad:#ff6b66; --me:#3d6be0 } }
+  * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
+  main { max-width:900px; margin:0 auto; padding:12px 16px 24px; display:flex; flex-direction:column; gap:10px; height:calc(100vh - 60px); height:calc(100dvh - 60px) }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap } select, textarea, button { font:inherit; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:8px 12px }
+  select { flex:1; min-width:0 } button { cursor:pointer } button.p { background:var(--me); color:#fff; border:0 } button.d { color:var(--bad) }
+  #msgs { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:4px 0 }
+  .m { max-width:92%; padding:8px 12px; border-radius:12px; white-space:pre-wrap; overflow-wrap:anywhere }
+  .m.user { align-self:flex-end; background:var(--me); color:#fff } .m.assistant { align-self:flex-start; background:var(--card); border:1px solid var(--line) }
+  .m.tool { align-self:flex-start; color:var(--muted); font-size:12px; padding:0 4px }
+  .info { color:var(--muted); font-size:12px } form { display:flex; gap:8px } textarea { flex:1; resize:none }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar"><select id="conv"></select><button id="novo" class="p">Nova conversa</button></div>
+  <div class="info" id="info"></div>
+  <div id="msgs"></div>
+  <form id="f"><textarea id="t" rows="2" placeholder="Pergunte sobre o sistema, PRs, bugs, código… (só leitura)"></textarea><button class="p" id="enviar">Enviar</button><button type="button" id="parar" class="d" hidden>Parar</button></form>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let token = "", cur = localStorage.getItem("chatAtual") || "", L = null, C = null;
+const post = (p, b) => fetch(p, { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }).then(r => r.json());
+const $ = id => document.getElementById(id);
+async function lista() {
+  try { token = (await (await fetch("/api/badges")).json()).token || token; L = await (await fetch("/api/chat")).json(); } catch (e) { return; }
+  if (!cur || !L.conversas.some(c => c.id === cur)) cur = L.conversas[0]?.id || "";
+  $("conv").innerHTML = L.conversas.map(c => `<option value="${c.id}" ${c.id === cur ? "selected" : ""}>${esc(c.title)}${c.busy ? " …" : ""}</option>`).join("") || "<option>(sem conversas)</option>";
+  if (cur) await abrir();
+  else paint();
+}
+async function abrir() {
+  try { C = await (await fetch("/api/chat/" + cur)).json(); } catch (e) { return; }
+  paint();
+}
+function paint() {
+  const busy = C && C.busy;
+  $("parar").hidden = !busy; $("enviar").disabled = !!busy;
+  $("info").textContent = C && C.id ? `Contexto ≈ ${(C.ctx || 0).toLocaleString("pt-BR")} tokens · custo desta conversa US$ ${C.cost} · hoje US$ ${L?.gastoHoje ?? 0}${L?.limiteUsdDia ? " de " + L.limiteUsdDia : ""} · ${busy ? "Claude respondendo…" : "só leitura"}` : "Crie uma conversa para começar.";
+  const box = $("msgs"), baixo = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  box.innerHTML = ((C && C.messages) || []).map(m => `<div class="m ${m.role}">${esc(m.text)}</div>`).join("");
+  if (baixo) box.scrollTop = box.scrollHeight;
+}
+$("conv").onchange = e => { cur = e.target.value; localStorage.setItem("chatAtual", cur); C = null; abrir(); };
+$("novo").onclick = async () => { const r = await post("/api/chat/new"); if (r.ok) { cur = r.id; localStorage.setItem("chatAtual", cur); C = null; await lista(); } else alert(r.error); };
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  const text = $("t").value.trim(); if (!text) return;
+  if (!cur) { const r = await post("/api/chat/new"); if (!r.ok) return alert(r.error); cur = r.id; localStorage.setItem("chatAtual", cur); }
+  $("t").value = ""; $("enviar").disabled = true;
+  const r = await post(`/api/chat/${cur}/send`, { text });
+  if (!r.ok) { alert(r.error); $("t").value = text; }
+  setTimeout(lista, 400);
+};
+$("t").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("f").requestSubmit(); });
+$("parar").onclick = async () => { await post(`/api/chat/${cur}/stop`); setTimeout(lista, 600); };
+lista(); setInterval(() => (C && C.busy ? abrir() : lista()), 3000);
+</script>
+<script src="nav.js"></script>
+</body>
+</html>

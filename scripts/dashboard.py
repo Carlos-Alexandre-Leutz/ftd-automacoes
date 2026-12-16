@@ -28,6 +28,8 @@ import notify  # noqa: E402
 import assist  # noqa: E402
 import bugs  # noqa: E402
 import nuvem  # noqa: E402
+import chat  # noqa: E402
+import totp  # noqa: E402
 import outbox  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
@@ -323,15 +325,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours|rerun)/((?:bb-)?\d+)", self.path)
         bm = re.fullmatch(r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/(\d+)", self.path)
-        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
+        cm = re.fullmatch(r"/api/chat/(new|\d+/(?:send|stop))", self.path)
+        hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
             or (self.path in ("/api/teams/signal", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done") and origin.startswith("chrome-extension://"))
-        if not ((m or hm or bm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
+        if not ((m or hm or bm or cm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
             return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
         if hm:
             return self.simple_post()
+        if cm:
+            return self.chat_action(cm.group(1))
         if bm:
             return self.bug_action(bm.group(1), int(bm.group(2)))
         action, pr = m.group(1), m.group(2)
@@ -380,8 +385,34 @@ class Handler(BaseHTTPRequestHandler):
             body = {"ok": False, "error": msg}
         self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
+    def chat_action(self, rota):
+        """Chat: new (nova conversa), <id>/send (mensagem), <id>/stop (para o Claude)."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            data = json.loads(self.rfile.read(min(n, 20000)) or b"{}")
+            if rota == "new":
+                body = {"ok": True, "id": chat.novo()}
+            else:
+                cid, acao = rota.split("/")
+                if acao == "send":
+                    chat.enviar(cid, str(data.get("text") or ""))
+                else:
+                    chat.parar(cid)
+                body = {"ok": True}
+        except Exception as e:  # noqa: BLE001
+            body = {"ok": False, "error": str(e)}
+        self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
     def simple_post(self):
         """POSTs sem número no caminho: horômetro, 'visto' do Teams e 'vistas' das tarefas."""
+        if self.path.startswith("/api/totp/"):  # só pela tela local (não está em PEDIDOS_OK)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                data = json.loads(self.rfile.read(min(n, 500)) or b"{}")
+                body = {"ok": True, **(totp.iniciar() if self.path.endswith("/setup") else {"recuperacao": totp.confirmar(data.get("code"))})}
+            except Exception as e:  # noqa: BLE001
+                body = {"ok": False, "error": str(e)}
+            return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.path == "/api/horometro/send":
             return self.horometro_send()
         if self.path.startswith("/api/config/"):
@@ -513,6 +544,18 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/tasks":
             t = my_tasks()
             self.send(200, json.dumps({**(t["data"] or {"sprints": [], "items": []}), "error": t["error"], "token": TOKEN, "newIds": new_task_ids()}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/chat":
+            self.send(200, json.dumps(chat.lista(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif re.fullmatch(r"/api/chat/\d+", self.path):
+            try:
+                body = chat.conversa(self.path.rsplit("/", 1)[1])
+            except Exception as e:  # noqa: BLE001
+                body = {"error": str(e), "messages": []}
+            self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/totp/status":
+            self.send(200, json.dumps({"configurado": totp.configurado()}).encode(), "application/json")
+        elif self.path == "/chat":
+            self.send(200, open(os.path.join(HERE, "chat.html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path == "/api/config":
             self.send(200, json.dumps(config.public(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/links":
@@ -586,12 +629,14 @@ class Handler(BaseHTTPRequestHandler):
 # O site usa as MESMAS telas do painel local (scripts/*.html + web/shim.js). Cada rota GET abaixo é publicada com a resposta
 # idêntica à da tela local; se mudar esta lista, mude PUBLICADOS em web/shim.js.
 PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams", "/api/meeting/list", "/api/badges", "/api/resumo",
-            "/api/horometro/days")
+            "/api/horometro/days", "/api/chat")
 # Rotas que o site pode acionar. Fora daqui (configurações, extensão, IA do Teams) nada passa.
 PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/\d+",
-              r"/api/horometro/(send|mark)", r"/api/tasks/seen", r"/api/teams/seen")
+              r"/api/horometro/(send|mark)", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))")
+# Ações que mexem em algo: pedem o código do app autenticador (totp.py) quando vêm do site. Ler/marcar como visto e o chat de perguntas não pedem.
+PRIVILEGIADOS = (r"/api/(approve|comment|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings)/\d+", r"/api/horometro/send")
 # Leituras sob demanda (o site pede quando precisa; com parâmetros que não dá para publicar antes).
-LEITURAS_OK = (r"/api/item/\d+", r"/api/horometro\?date=\d{4}-\d{2}-\d{2}", r"/api/meetings\?date=\d{4}-\d{2}-\d{2}", r"/api/bug/chat/\d+")
+LEITURAS_OK = (r"/api/chat/\d+", r"/api/item/\d+", r"/api/horometro\?date=\d{4}-\d{2}-\d{2}", r"/api/meetings\?date=\d{4}-\d{2}-\d{2}", r"/api/bug/chat/\d+")
 MAX_SECAO = 190_000
 
 
@@ -631,6 +676,10 @@ def rotas_publicaveis():
     """As rotas fixas + o chat de cada bug da lista + as reuniões de hoje."""
     rotas = list(PUBLICAR) + ["/api/meetings?date=" + time.strftime("%Y-%m-%d")]
     try:
+        rotas += [f"/api/chat/{c['id']}" for c in chat.lista()["conversas"][:8]]
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         rotas += [f"/api/bug/chat/{b['id']}" for b in bugs.list_bugs()]
     except Exception:  # noqa: BLE001
         pass
@@ -658,6 +707,15 @@ def executar_pedido(it):
             return {"ok": True, "secao": sec}
         if not any(re.fullmatch(p, path) for p in PEDIDOS_OK):
             return {"ok": False, "error": "ação não permitida pelo site"}
+        if any(re.fullmatch(p, path) for p in PRIVILEGIADOS) and not totp.liberado():
+            if not totp.configurado():
+                return {"ok": False, "error": "Configure o segundo fator no computador (Configurações > Segundo fator) para usar esta ação pelo site."}
+            try:
+                if not it.get("otp"):
+                    return {"ok": False, "otp": True, "error": "Digite o código do app autenticador."}
+                totp.liberar(it["otp"])
+            except RuntimeError as e:
+                return {"ok": False, "otp": True, "error": str(e)}
         r = _chamar("POST", path, it.get("body"))
         return {"ok": bool(r.get("ok")), "error": r.get("error"), "body": json.dumps(_sem_token(r), ensure_ascii=False)[:20000]}
     except Exception as e:  # noqa: BLE001
@@ -696,6 +754,9 @@ def nuvem_loop():
                     ultimo = time.time()
                 if res:
                     nuvem.gravar_resultados(res)
+                if ativo and chat.algum_ocupado():  # resposta do Claude em andamento: publica o chat já, sem esperar os 15 s
+                    for rota in ["/api/chat"] + [f"/api/chat/{c['id']}" for c in chat.lista()["conversas"][:3]]:
+                        nuvem.enviar_secao(nuvem.secao_de(rota), ler_publicavel(rota))
                 if ativo and time.time() - vivo >= 60:
                     nuvem._ultimo.pop("vivo", None)
                     nuvem.enviar_secao("vivo", {"em": time.strftime("%Y-%m-%dT%H:%M:%S")})

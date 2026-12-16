@@ -11,7 +11,7 @@ import sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(AQUI, "..", "scripts")
 SAIDA = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(AQUI, "..", "_site"))
-TELAS = {"home.html": "index.html", "dashboard.html": "prs.html", "bugs.html": "bugs.html", "tarefas.html": "tarefas.html", "reunioes.html": "reunioes.html"}
+TELAS = {"home.html": "index.html", "dashboard.html": "prs.html", "bugs.html": "bugs.html", "chat.html": "chat.html", "tarefas.html": "tarefas.html", "reunioes.html": "reunioes.html"}
 
 shutil.rmtree(SAIDA, ignore_errors=True)
 os.makedirs(SAIDA)

@@ -4,8 +4,8 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Links relativos: a mesma tela funciona no painel local (/prs) e no site (.../prs, GitHub Pages).
   const pagina = location.pathname.split("/").pop().replace(/\.html$/, "");
-  const here = ["prs", "tarefas", "bugs", "reunioes", "configuracoes"].find(p => pagina === p) || "home";
-  const TABS = [["home", "./", "Home", ""], ["prs", "prs", "PRs", "bd-prs"], ["tarefas", "tarefas", "Minhas tarefas", "bd-tasks"], ["bugs", "bugs", "Bugs", ""], ["reunioes", "reunioes", "Reuniões de hoje", ""], ["configuracoes", "configuracoes", "Configurações", ""]]
+  const here = ["prs", "tarefas", "bugs", "chat", "reunioes", "configuracoes"].find(p => pagina === p) || "home";
+  const TABS = [["home", "./", "Home", ""], ["prs", "prs", "PRs", "bd-prs"], ["tarefas", "tarefas", "Minhas tarefas", "bd-tasks"], ["bugs", "bugs", "Bugs", ""], ["chat", "chat", "Chat", ""], ["reunioes", "reunioes", "Reuniões de hoje", ""], ["configuracoes", "configuracoes", "Configurações", ""]]
     .filter(t => !(window.FTD_WEB && t[0] === "configuracoes")); // no site as configurações (segredos) não existem
   let token = "";
 

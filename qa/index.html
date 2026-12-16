@@ -1,66 +1,211 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FTD automações QA</title>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA · FTD automações</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mut:#667;--bd:#dde1e6;--ac:#2563eb;--ok:#15803d;--ko:#b91c1c;--wa:#b45309}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1216;--card:#181c22;--tx:#e6e9ee;--mut:#97a;--bd:#2a313a;--ac:#60a5fa;--ok:#4ade80;--ko:#f87171;--wa:#fbbf24}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,sans-serif}
-main{max-width:920px;margin:0 auto;padding:16px}h1{font-size:20px}h2{font-size:16px;margin:0 0 8px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:14px}
-label{display:block;font-size:13px;color:var(--mut);margin:8px 0 2px}input{width:100%;padding:8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx)}
-button{padding:8px 14px;border:0;border-radius:6px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer;margin-top:10px}button:disabled{opacity:.5}
-button.sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:600px){.row{grid-template-columns:1fr}}
-.tag{font-weight:700}.aprovado{color:var(--ok)}.reprovado,.erro{color:var(--ko)}.inconclusivo,.rodando,.na_fila{color:var(--wa)}
-img{max-width:100%;border:1px solid var(--bd);border-radius:6px;margin-top:6px}.mut{color:var(--mut);font-size:13px}
-.item{cursor:pointer;padding:6px 0;border-top:1px solid var(--bd)}pre{white-space:pre-wrap;font-size:12px;color:var(--mut)}
-</style></head><body><main>
-<h1>FTD automações QA</h1>
-<div id="baixar" class="card" hidden><h2>Instale o agente neste computador</h2>
-<p>Os testes rodam no <b>seu</b> PC (seu Copilot, seus acessos). Baixe e rode o instalador uma vez; depois ele inicia sozinho com o computador.</p>
-<p id="dl"></p>
-<p class="mut" id="dlhelp"></p></div>
-<div id="aviso" class="card" hidden></div>
-<div class="card"><h2>1. Configuração (fica só neste computador)</h2>
-<div class="row"><div><label>Token do Azure DevOps (PAT, Work Items: Read &amp; write)</label><input id="azure_pat" type="password" autocomplete="off"></div>
-<div><label>Token do GitHub (plano Copilot pago; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off"></div></div>
-<div class="row"><div><label>Modelo (opcional)</label><input id="modelo"></div><div><label>Comando do Copilot CLI (padrão: copilot)</label><input id="copilot_cmd"></div></div>
-<button id="salvar" class="sec">Salvar</button> <span id="cfgmsg" class="mut"></span></div>
-<div class="card"><h2>2. Testar uma PBI</h2>
-<label>Link da PBI no Azure DevOps</label><input id="pbi_url" placeholder="https://dev.azure.com/org/projeto/_workitems/edit/123">
-<label>Link do ambiente a testar</label><input id="env_url" placeholder="https://qa-vulcano.ftd.com.br/usuario/pendencia">
-<div class="row"><div><label>Login do ambiente</label><input id="login" autocomplete="off"></div><div><label>Senha do ambiente (não é salva nem enviada ao Copilot)</label><input id="senha" type="password" autocomplete="off"></div></div>
-<label style="color:var(--tx)"><input type="checkbox" id="manual" style="width:auto"> Entrar eu mesmo no navegador (captcha ou segundo fator): abre uma janela, você faz o login e o sistema guarda a sessão</label>
-<button id="testar">Testar PBI</button> <span id="msg" class="mut"></span></div>
-<div id="detalhe"></div>
-<div class="card"><h2>Testes anteriores</h2><div id="lista" class="mut">Nenhum.</div></div>
-</main><script>
-const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const BASE=['127.0.0.1','localhost'].includes(location.hostname)?'':'http://127.0.0.1:8790';
-const api=(p,b)=>fetch(BASE+p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.erro||r.status);return j});
-let atual=null,timer=null;
-try{for(const k of ['pbi_url','env_url','login'])$(k).value=localStorage.getItem('qa_'+k)||''}catch(e){}
-async function estado(){let e;try{e=await api('/api/estado')}catch(x){$('baixar').hidden=false;$('aviso').hidden=true;return}$('baixar').hidden=true;
- $('aviso').hidden=!e.faltas.length;$('aviso').innerHTML='<b>Falta configurar:</b> '+e.faltas.map(esc).join(', ');
- for(const k of ['modelo','copilot_cmd'])if(document.activeElement!==$(k))$(k).value=e.config[k]||'';
- for(const k of ['azure_pat','copilot_token'])$(k).placeholder=e.config[k]?'configurado (deixe em branco para manter)':'';
- $('lista').innerHTML=e.runs.length?e.runs.map(r=>`<div class="item" onclick="abrir('${r.id}')"><span class="tag ${r.veredito||r.status}">${esc(r.veredito||r.status)}</span> ${esc(r.titulo||r.id)} <span class="mut">${esc(r.criado)}${r.publicado?' · publicado':''}</span></div>`).join(''):'Nenhum.'}
-(()=>{const w=/Win/.test(navigator.userAgent),m=/Mac/.test(navigator.userAgent);
- if(m){$('dl').textContent='Mac: em breve.';return}
- $('dl').innerHTML=w?'<a href="instalar-ftd-qa.cmd" download><button>Baixar instalador (Windows)</button></a>':'<a href="instalar-ftd-qa.sh" download><button>Baixar instalador (Linux)</button></a>';
- $('dlhelp').textContent=w?'Depois de baixar, dê dois cliques no arquivo. Se o Windows avisar "protegeu seu PC", clique em Mais informações > Executar assim mesmo. Quando terminar, atualize esta página.':'Depois de baixar, no terminal: bash ~/Downloads/instalar-ftd-qa.sh e atualize esta página.'})();
-$('salvar').onclick=async()=>{try{await api('/api/config',Object.fromEntries(['azure_pat','copilot_token','modelo','copilot_cmd'].map(k=>[k,$(k).value])));$('azure_pat').value=$('copilot_token').value='';$('cfgmsg').textContent='Salvo.';estado()}catch(e){$('cfgmsg').textContent=e.message}};
-$('testar').onclick=async()=>{try{for(const k of ['pbi_url','env_url','login'])localStorage.setItem('qa_'+k,$(k).value)}catch(e){}
- $('testar').disabled=true;try{const r=await api('/api/testar',{pbi_url:$('pbi_url').value.trim(),env_url:$('env_url').value.trim(),login:$('login').value,senha:$('senha').value,manual:$('manual').checked});$('senha').value='';$('msg').textContent='';abrir(r.id)}catch(e){$('msg').textContent=e.message}$('testar').disabled=false};
-async function abrir(id){atual=id;clearTimeout(timer);const s=await api('/api/run/'+id);
- let h=`<div class="card"><h2>${esc(s.pbi?s.pbi.id+' · '+s.pbi.titulo:id)} <span class="tag ${s.status}">${esc(s.status)}</span></h2><pre>${esc((s.log||[]).join('\n'))}</pre>`;
- if(s.erro)h+=`<p class="erro">${esc(s.erro)}</p>`;
- if(s.resultado){const r=s.resultado;h+=`<p><b class="${r.veredito}">${esc(r.veredito.toUpperCase())}</b> — ${esc(r.resumo)}</p>`;
-  for(const c of r.criterios||[])h+=`<div class="item" style="cursor:default">${c.ok===true?'✅':c.ok===false?'❌':'⚠️'} <b>${esc(c.criterio)}</b><br>${esc(c.evidencia)}${c.print?`<br><img src="${BASE}/shot/${id}/${encodeURIComponent(c.print)}">`:''}</div>`;
-  if((r.problemas||[]).length)h+='<p><b>Pontos de atenção</b></p><ul>'+r.problemas.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>';
-  h+=s.publicado?`<p class="mut">Comentário publicado na PBI em ${esc(s.publicado)}.</p>`:`<button id="pub">Publicar avaliação como comentário na PBI</button> <span id="pm" class="mut">Nada vai ao Azure até você clicar.</span>`}
- $('detalhe').innerHTML=h+'</div>';
- if($('pub'))$('pub').onclick=async()=>{if(!confirm('Publicar o relatório (com os prints) como comentário na PBI?'))return;$('pub').disabled=true;try{await api('/api/publicar/'+id,{});abrir(id)}catch(e){$('pm').textContent=e.message;$('pub').disabled=false}};
- if(s.status==='rodando'||s.status==='na_fila')timer=setTimeout(()=>abrir(id),3000);estado()}
-estado();setInterval(estado,15000);
-</script></body></html>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec;
+          --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d; --idle:#6a7385; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140;
+            --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66; --idle:#98a1b3; } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 48px }
+  h1 { font-size:20px; margin:0 0 4px }
+  .sub { color:var(--muted); margin-bottom:16px } .muted { color:var(--muted) } a { color:inherit }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px 16px; margin-bottom:16px }
+  .card.pad { padding:12px 16px }
+  details.run { border-top:1px solid var(--line) } details.run:first-child { border-top:0 }
+  summary { cursor:pointer; padding:12px 0; display:flex; gap:10px; align-items:baseline; list-style:none }
+  details.ajuda { margin-top:6px; font-size:13px } details.ajuda summary { padding:2px 0; color:var(--muted) } details.ajuda ol { margin:4px 0 4px 18px; padding:0 }
+  summary::-webkit-details-marker { display:none }
+  summary::before { content:"▸"; color:var(--muted); flex:none } details[open] > summary::before { content:"▾" }
+  .ttl { overflow-wrap:anywhere; flex:1 }
+  .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); flex:none; white-space:nowrap }
+  .tag.aprovar { color:var(--ok); border-color:var(--ok) }
+  .tag.comentar, .tag.rodando, .tag.na_fila { color:var(--warn); border-color:var(--warn) }
+  .tag.alterar, .tag.erro { color:var(--bad); border-color:var(--bad) }
+  .body { padding:0 0 14px 18px }
+  .sec { font-size:13px; color:var(--muted); margin:14px 0 4px }
+  .box { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 12px; overflow-wrap:anywhere }
+  .box.scroll { max-height:260px; overflow:auto; white-space:pre-wrap }
+  .todo { border:1px solid var(--line); border-left:4px solid var(--warn); border-radius:8px; padding:10px 12px; margin:10px 0 }
+  .todo.ok { border-left-color:var(--ok) } .todo.bad { border-left-color:var(--bad) }
+  code { font:13px ui-monospace,monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:1px 6px; overflow-wrap:anywhere }
+  .li { display:flex; gap:8px; padding:2px 0 } .li > span:last-child { overflow-wrap:anywhere }
+  .acts { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:10px }
+  button { border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; color:#fff; background:var(--idle) }
+  button.go { background:var(--warn) } button.pr { background:var(--ok) } button.stop { background:var(--bad) } button:disabled { opacity:.5; cursor:default }
+  .row { display:flex; gap:10px; padding:3px 0; align-items:baseline } .row .t { color:var(--muted); font-variant-numeric:tabular-nums; width:48px; flex:none }
+  .row .ic { width:16px; flex:none; text-align:center } .row.ok .ic, .row.verdict .ic { color:var(--ok) } .row.error .ic { color:var(--bad) }
+  .row .m { overflow-wrap:anywhere }
+  .empty { padding:16px 0 }
+  .chat { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; max-height:340px; overflow:auto; display:flex; flex-direction:column; gap:6px }
+  .chat .m { padding:6px 10px; border-radius:10px; max-width:88%; overflow-wrap:anywhere; white-space:pre-wrap }
+  .chat .assistant { background:var(--card); border:1px solid var(--line); align-self:flex-start }
+  .chat .user { background:var(--ok); color:#fff; align-self:flex-end }
+  .chat .tool { color:var(--muted); font-size:12px; align-self:flex-start; font-family:ui-monospace,monospace; padding:0 }
+  .chat .m small { opacity:.6; margin-left:6px }
+  input[type=text], input[type=password], input:not([type]) { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit; width:100% }
+  label { display:block; font-size:13px; color:var(--muted); margin:8px 0 2px }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px } @media (max-width:600px) { .grid { grid-template-columns:1fr } }
+  img.shot { max-width:100%; border:1px solid var(--line); border-radius:6px; margin-top:6px }
+</style>
+</head>
+<body>
+<main>
+  <h1>QA · testar PBI no ambiente</h1>
+  <div class="sub" id="sub">Os testes rodam no seu computador, com o seu Copilot.</div>
+
+  <div id="baixar" class="card pad" hidden><b>Instale o agente neste computador</b>
+    <p>Os testes rodam no <b>seu</b> PC (seu Copilot, seus acessos). Baixe e rode o instalador uma vez; depois ele inicia sozinho com o computador.</p>
+    <p id="dl"></p><p class="muted" id="dlhelp"></p></div>
+  <div id="aviso" class="card pad" hidden></div>
+
+  <details class="card pad" id="cfgbox"><summary style="padding:0"><b>Configuração</b>&nbsp;<span class="muted">(fica só neste computador)</span></summary>
+    <div class="grid"><div><label>Token do Azure DevOps (PAT, Work Items: Read &amp; write)</label><input id="azure_pat" type="password" autocomplete="off">
+      <details class="ajuda"><summary>Como pegar este token</summary><ol>
+        <li>No Azure DevOps (dev.azure.com), clique no ícone de <b>User settings</b> (boneco com engrenagem, canto superior direito) e em <b>Personal access tokens</b>.</li>
+        <li>Clique em <b>New Token</b>, dê um nome (ex.: FTD QA) e escolha a organização e a validade.</li>
+        <li>Em <b>Scopes</b>, marque <b>Custom defined</b> e, em <b>Work Items</b>, marque <b>Read &amp; write</b>.</li>
+        <li>Clique em <b>Create</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol></details></div>
+    <div><label>Token do GitHub (plano Copilot pago; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off">
+      <details class="ajuda"><summary>Como pegar este token</summary><ol>
+        <li>Acesse <b>github.com/settings/personal-access-tokens</b> (<b>Fine-grained tokens</b>, não o classic) e clique em <b>Generate new token</b>.</li>
+        <li>Dê um nome, deixe como <b>Resource owner</b> a sua conta pessoal e defina uma validade.</li>
+        <li>Em <b>Repository access</b>, deixe <b>Public repositories</b>.</li>
+        <li>Em <b>Permissions</b>, clique em <b>Add permissions</b> e marque <b>Copilot Requests</b>.</li>
+        <li>Clique em <b>Generate token</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol>
+        <span class="muted">A conta precisa ter o plano do GitHub Copilot ativo.</span></details></div></div>
+    <div class="grid"><div><label>Modelo (opcional)</label><input id="modelo"></div></div>
+    <div class="acts"><button id="salvar" class="go">Salvar</button><span id="cfgmsg" class="muted"></span></div></details>
+
+  <div class="card pad"><b>Testar uma PBI</b>
+    <label>Link da PBI no Azure DevOps</label><input id="pbi_url" placeholder="https://dev.azure.com/org/projeto/_workitems/edit/123">
+    <label>Link do ambiente a testar</label><input id="env_url" placeholder="https://qa-vulcano.ftd.com.br/usuario/pendencia">
+    <div class="grid"><div><label>Login do ambiente</label><input id="login" autocomplete="off"></div>
+    <div><label>Senha do ambiente (não é salva nem enviada ao Copilot)</label><input id="senha" type="password" autocomplete="off"></div></div>
+    <label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="manual" style="width:auto"> Entrar eu mesmo no navegador (captcha ou segundo fator): abre uma janela, você faz o login e a sessão fica guardada</label>
+    <div class="acts"><button id="testar" class="go">Testar PBI</button><span id="msg" class="muted"></span></div></div>
+
+  <div class="card" id="list"><div class="empty muted">Nenhum teste ainda.</div></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const BASE = ["127.0.0.1", "localhost"].includes(location.hostname) ? "" : "http://127.0.0.1:8790";
+const api = (p, b) => fetch(BASE + p, b ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(b)} : {}).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.erro || r.status); return j; });
+const STATE = {na_fila:"na fila", rodando:"testando…", erro:"erro", parado:"parado"};
+const FINAL = {aprovar:"aprovado", alterar:"reprovado", comentar:"inconclusivo"};
+const ICON = {ok:"✓", error:"✗", step:"…", verdict:"➜"};
+const REQ = {atendido:"✅", nao_atendido:"❌", nao_verificavel:"⚠️"};
+let opened = new Set(), lastSig = "", RUNS = [];
+try { for (const k of ["pbi_url", "env_url", "login"]) $(k).value = localStorage.getItem("qa_" + k) || ""; } catch (e) {}
+const shot = (r, f) => `${BASE}/shot/${r.id}/${encodeURIComponent(f)}`;
+
+function result(r) {
+  const c = r.curto, res = r.resultado, cls = r.final === "aprovar" ? "ok" : r.final === "alterar" ? "bad" : "";
+  return `<div class="todo ${cls}"><b>${esc(c.titulo)}</b>
+      <div class="li"><span>➜</span><span>${esc(c.porque)}</span></div>
+      <div class="li"><span>🎯</span><span>${esc(c.acao)}</span></div></div>
+    <div class="sec">Resumo</div><div class="box">${esc(res.resumo || "")}</div>
+    ${(res.explicacao || []).length ? `<div class="sec">O que foi testado</div><div class="box">${res.explicacao.map(x => `<div class="li"><span>•</span><span>${esc(x)}</span></div>`).join("")}</div>` : ""}
+    <div class="sec">Requisitos da PBI na tela</div><div class="box">${(res.requisitos || []).map(q => `<div class="li"><span>${REQ[q.status] || "⚠️"}</span><span><b>${esc(q.texto)}</b> — ${esc(q.evidencia)}
+        ${q.print && (r.prints || []).includes(q.print) ? `<br><a href="${shot(r, q.print)}" target="_blank" rel="noopener"><img class="shot" src="${shot(r, q.print)}"></a>` : ""}</span></div>`).join("") || '<span class="muted">Nenhum requisito.</span>'}</div>
+    <div class="sec">Pontos de atenção</div><div class="box">${(res.problemas || []).length ? res.problemas.map(p => `<div class="li"><span>${p.severidade === "baixa" ? "⚠️" : "❌"}</span><span>(${esc(p.severidade)}) <code>${esc(p.onde)}</code> ${esc(p.descricao)}</span></div>`).join("") : '<div class="li"><span>✅</span><span>Nenhum problema encontrado na tela.</span></div>'}</div>
+    ${(r.prints || []).length ? `<div class="sec">Todos os prints (${r.prints.length})</div><div class="box">${r.prints.map(f => `<a href="${shot(r, f)}" target="_blank" rel="noopener"><img class="shot" style="max-width:32%" src="${shot(r, f)}"></a>`).join(" ")}</div>` : ""}
+    ${r.publicado ? `<div class="sec">✔ Avaliação publicada como comentário na PBI em ${esc(r.publicado)}.</div>` : ""}`;
+}
+function steps(r) {
+  return (r.steps || []).map(s => `<div class="row ${esc(s.kind)}"><span class="t">${esc(s.ts)}</span><span class="ic">${ICON[s.kind] || "•"}</span><span class="m">${esc(s.msg)}</span></div>`).join("");
+}
+function render(r) {
+  const p = r.pbi, tag = r.status === "pronto" ? `<span class="tag ${esc(r.final)}">${esc(FINAL[r.final])}</span>` : `<span class="tag ${esc(r.status)}">${esc(STATE[r.status] || r.status)}</span>`;
+  return `<details class="run" data-id="${r.id}" ${opened.has(r.id) ? "open" : ""}>
+    <summary>${tag}<span class="ttl"><b>${p ? "PBI " + p.id : "PBI"}</b> · ${esc(p ? p.titulo : r.pbi_url)}</span><span class="muted">${esc(r.criado)}</span></summary>
+    <div class="body">
+      <div class="acts" style="margin-top:0"><a href="${esc(r.pbi_url)}" target="_blank" rel="noopener">Abrir a PBI no Azure ↗</a>
+        <a href="${esc(r.env_url)}" target="_blank" rel="noopener">Abrir o ambiente ↗</a>${p ? `<span class="muted">${esc(p.tipo)} · ${esc(p.estado)}</span>` : ""}</div>
+      <div class="sec">O que foi escrito na PBI</div>
+      ${p ? `<div class="box scroll">${esc([p.descricao, p.criterios && "Critérios de aceite:\n" + p.criterios, p.repro && "Passos:\n" + p.repro].filter(Boolean).join("\n\n")) || "(sem descrição)"}</div>` : '<div class="muted">lendo…</div>'}
+      <div class="acts">
+        ${r.busy ? '<span class="muted">Testando… acompanhe na conversa abaixo (esta tela atualiza sozinha).</span>'
+          : r.status === "pronto" && !r.publicado ? `<button class="pr" data-pub="${r.id}">Publicar avaliação como comentário na PBI</button><span class="muted">nada vai ao Azure até você clicar</span>`
+          : ""}
+        <span class="muted" id="msg-${r.id}"></span></div>
+      <div class="sec">Conversa com o Copilot neste teste</div><div class="chat" id="chat-${r.id}"></div>
+      <div class="acts"><input id="ci-${r.id}" style="flex:1;min-width:200px" placeholder="Dê um comando (ex.: teste também o filtro por data, olhe a tela X)…">
+        <button class="go" data-send="${r.id}" title="${r.busy ? "Entra na fila e roda quando o teste atual terminar" : "Refaz o teste seguindo o seu comando"}">Enviar</button>
+        ${r.busy ? `<button class="go" data-sendint="${r.id}" title="Corta o que ele está fazendo e segue só o seu comando">Interromper e enviar</button><button class="stop" data-stop="${r.id}">Parar</button>` : ""}</div>
+      ${r.erro ? `<div class="todo bad"><b>Não concluiu</b><div>${esc(r.erro)}</div></div>` : ""}
+      ${r.status === "pronto" && r.curto ? result(r) : ""}
+      <div class="sec">O que foi feito passo a passo</div>${steps(r)}
+    </div></details>`;
+}
+function chatHtml(r) {
+  return (r.chat || []).map(m => `<div class="m ${esc(m.role)}">${esc(m.text)}${m.role === "tool" ? "" : `<small>${esc(m.ts)}</small>`}</div>`).join("")
+    + (r.busy ? '<div class="m tool">… Copilot trabalhando</div>' : "") || '<span class="muted">Nada ainda.</span>';
+}
+function paintChats() {
+  RUNS.filter(r => opened.has(r.id)).forEach(r => {
+    const el = $("chat-" + r.id); if (!el) return;
+    const sig = (r.chat || []).length + "|" + r.busy; if (el.dataset.sig === sig) return;
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    el.dataset.sig = sig; el.innerHTML = chatHtml(r); if (bottom || !el.dataset.init) { el.scrollTop = el.scrollHeight; el.dataset.init = 1; }
+  });
+}
+async function refresh() {
+  let rs; try { rs = (await api("/api/runs")).runs; } catch (e) { return; }
+  RUNS = rs;
+  const sig = JSON.stringify(rs.map(r => [r.id, r.status, r.final, (r.steps || []).length, r.publicado, r.erro, r.busy, (r.prints || []).length]));
+  paintChats();
+  if (sig === lastSig || ["TEXTAREA", "INPUT"].includes(document.activeElement?.tagName)) return;
+  lastSig = sig;
+  $("list").innerHTML = rs.length ? rs.map(render).join("") : '<div class="empty muted">Nenhum teste ainda.</div>';
+  document.querySelectorAll("details.run").forEach(d => d.addEventListener("toggle", () => { d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id); paintChats(); }));
+  document.querySelectorAll("[data-pub]").forEach(b => b.onclick = () => publicar(b));
+  document.querySelectorAll("[data-send]").forEach(b => b.onclick = () => enviar(b.dataset.send, false));
+  document.querySelectorAll("[data-sendint]").forEach(b => b.onclick = () => enviar(b.dataset.sendint, true));
+  document.querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => { await api("/api/parar/" + b.dataset.stop, {}); lastSig = ""; refresh(); });
+  document.querySelectorAll("input[id^=ci-]").forEach(i => i.onkeydown = e => { if (e.key === "Enter") enviar(i.id.slice(3), false); });
+  paintChats();
+}
+async function estado() {
+  let e; try { e = await api("/api/estado"); } catch (x) { $("baixar").hidden = false; $("aviso").hidden = true; return; }
+  $("baixar").hidden = true;
+  $("aviso").hidden = !e.faltas.length; $("aviso").innerHTML = "<b>Falta configurar:</b> " + e.faltas.map(esc).join(", ");
+  if (e.faltas.length) $("cfgbox").open = true;
+  for (const k of ["modelo"]) if (document.activeElement !== $(k)) $(k).value = e.config[k] || "";
+  for (const k of ["azure_pat", "copilot_token"]) $(k).placeholder = e.config[k] ? "configurado (deixe em branco para manter)" : "";
+}
+$("salvar").onclick = async () => { try { await api("/api/config", Object.fromEntries(["azure_pat", "copilot_token", "modelo"].map(k => [k, $(k).value]))); $("azure_pat").value = $("copilot_token").value = ""; $("cfgmsg").textContent = "Salvo."; estado(); } catch (e) { $("cfgmsg").textContent = e.message; } };
+$("testar").onclick = async () => {
+  try { for (const k of ["pbi_url", "env_url", "login"]) localStorage.setItem("qa_" + k, $(k).value); } catch (e) {}
+  $("testar").disabled = true;
+  try { const r = await api("/api/testar", {pbi_url:$("pbi_url").value.trim(), env_url:$("env_url").value.trim(), login:$("login").value, senha:$("senha").value, manual:$("manual").checked});
+    $("senha").value = ""; $("msg").textContent = ""; opened.add(r.id); lastSig = ""; refresh(); } catch (e) { $("msg").textContent = e.message; }
+  $("testar").disabled = false;
+};
+async function enviar(id, interrompe) {
+  const i = $("ci-" + id), text = i.value.trim(); if (!text) return;
+  i.disabled = true;
+  try { await api("/api/chat/" + id, {text, interrompe}); i.value = ""; } catch (e) { $("msg-" + id).textContent = e.message; }
+  i.disabled = false; lastSig = ""; refresh();
+}
+async function publicar(btn) {
+  const id = btn.dataset.pub;
+  if (!confirm("Publicar o relatório (com os prints) como comentário na PBI?")) return;
+  btn.disabled = true; $("msg-" + id).textContent = "publicando…";
+  try { await api("/api/publicar/" + id, {}); } catch (e) { $("msg-" + id).textContent = "Não publicou: " + e.message; btn.disabled = false; return; }
+  lastSig = ""; refresh();
+}
+(() => { const w = /Win/.test(navigator.userAgent), m = /Mac/.test(navigator.userAgent);
+  if (m) { $("dl").textContent = "Mac: em breve."; return; }
+  $("dl").innerHTML = w ? '<a href="instalar-ftd-qa.cmd" download><button class="go">Baixar instalador (Windows)</button></a>' : '<a href="instalar-ftd-qa.sh" download><button class="go">Baixar instalador (Linux)</button></a>';
+  $("dlhelp").textContent = w ? 'Depois de baixar, dê dois cliques no arquivo. Se o Windows avisar "protegeu seu PC", clique em Mais informações > Executar assim mesmo. Quando terminar, atualize esta página.' : "Depois de baixar, no terminal: bash ~/Downloads/instalar-ftd-qa.sh e atualize esta página."; })();
+estado(); refresh(); setInterval(estado, 15000); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

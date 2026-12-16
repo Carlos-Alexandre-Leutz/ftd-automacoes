@@ -63,7 +63,9 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/versao":
             return self._send(200, {"agente": "ftd-qa", "versao": 1})
         if p == "/api/estado":
-            return self._send(200, {"faltas": engine.status(), "config": store.public(), "runs": store.list_runs()})
+            return self._send(200, {"faltas": engine.status(), "config": store.public()})
+        if p == "/api/runs":
+            return self._send(200, {"runs": store.list_runs()})
         if p.startswith("/api/run/"):
             try:
                 return self._send(200, store.load_run(p.split("/")[3]))
@@ -97,6 +99,14 @@ class H(BaseHTTPRequestHandler):
                 if engine.status():
                     return self._send(400, {"erro": "Falta configurar: " + ", ".join(engine.status())})
                 return self._send(200, {"id": engine.new_run(data)})
+            if p.startswith("/api/chat/"):
+                if not (data.get("text") or "").strip():
+                    return self._send(400, {"erro": "Escreva o comando."})
+                engine.conversar(p.split("/")[3], data["text"].strip(), bool(data.get("interrompe")))
+                return self._send(200, {"ok": True})
+            if p.startswith("/api/parar/"):
+                engine.parar(p.split("/")[3])
+                return self._send(200, {"ok": True})
             if p.startswith("/api/publicar/"):
                 st = engine.publicar(p.split("/")[3])
                 return self._send(200, {"ok": True, "publicado": st["publicado"]})

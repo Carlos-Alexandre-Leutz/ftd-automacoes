@@ -1,6 +1,7 @@
 """Configuração e execuções do FTD automações QA. Segredos ficam só neste computador (arquivos 0600) e nunca voltam para a tela."""
 import json
 import os
+import threading
 
 DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.config"), "ftd-qa") if os.name == "nt" else os.path.expanduser("~/.config/ftd-qa")
 RUNS = os.path.join(DIR, "runs")
@@ -9,9 +10,11 @@ SECRETS = {"azure_pat", "copilot_token", "senha"}
 
 def write_private(path, text):
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    tmp = path + ".tmp%d" % threading.get_ident()
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(text)
+    os.replace(tmp, path)  # troca inteira: quem está lendo nunca vê o arquivo pela metade
 
 
 def load():
@@ -39,8 +42,12 @@ def run_dir(rid):
     return os.path.join(RUNS, os.path.basename(rid))
 
 
+_lock = threading.RLock()
+
+
 def save_run(st):
-    write_private(os.path.join(run_dir(st["id"]), "run.json"), json.dumps(st, ensure_ascii=False))
+    with _lock:
+        write_private(os.path.join(run_dir(st["id"]), "run.json"), json.dumps(st, ensure_ascii=False))
 
 
 def load_run(rid):
@@ -49,12 +56,13 @@ def load_run(rid):
 
 
 def list_runs():
+    """Execuções completas (mais novas primeiro) para a tela."""
     out = []
     for rid in sorted(os.listdir(RUNS), reverse=True) if os.path.isdir(RUNS) else []:
         try:
             s = load_run(rid)
-            out.append({k: s.get(k) for k in ("id", "status", "criado", "publicado")} |
-                       {"titulo": (s.get("pbi") or {}).get("titulo", ""), "veredito": (s.get("resultado") or {}).get("veredito")})
+            s["busy"] = s.get("status") in ("na_fila", "rodando")
+            out.append(s)
         except (OSError, ValueError):
             pass
     return out

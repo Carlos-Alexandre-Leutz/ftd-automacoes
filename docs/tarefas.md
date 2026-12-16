@@ -1,0 +1,26 @@
+# Minhas tarefas (tela `/tarefas`)
+
+## O que faz
+
+Quadro da sprint atual no Azure Boards (To Do, In Progress, On Hold, Done), agrupado por PBI. Arrastar move a tarefa, lança horas e mostra a descrição completa (`/api/item/<id>`). **Tudo é gravado no Azure Boards.**
+
+## Código
+
+`scripts/tarefas.html` (tela), `scripts/azdo.py` (`sprint_board`, `move_item`, `log_hours`, `add_comment`, `item_detail`), `scripts/dashboard.py` (`task_action`, `my_tasks`, `new_task_ids`).
+
+## Regras
+
+- Estados aceitos: `To Do`, `In Progress`, `On Hold`, `Done`. Outro valor é recusado.
+- **Para `Done` as horas gastas são obrigatórias**: vão antes para *Original Estimate* e *Remaining Work* (`azdo.move_item`).
+- **Lançar horas** (`/api/hours/<id>`): entre 0,1 e 24 h; soma ao *Completed Work*, abate do *Remaining Work* (nunca abaixo de 0) e, se houver texto, comenta na tarefa com "(+N h registradas)".
+- Comentários no Azure escapam HTML e viram `<br>`.
+- Falha 401/403 → mensagem "o token precisa de Work Items (Read & write)".
+- Depois de mover/lançar, o cache do quadro é invalidado.
+- Consulta do quadro em cache de 60 s e pré-aquecida (`aquecer`).
+- **Bolinha vermelha** na aba: itens que apareceram para você desde a última vez que abriu a tela (`/api/tasks/seen`); a primeira leitura só marca o que já existe.
+- Itens `Product Backlog Item` não entram na atividade do dia (Horômetro/ontem); ver [horometro.md](horometro.md).
+- Títulos exibem sem o prefixo `[TEC...]`.
+
+## Config
+
+`AZDO_ORG`, `AZDO_WORK_PROJECT`, `AZDO_TEAM` (link do board), `AZDO_PAT` com Work Items Read & write.

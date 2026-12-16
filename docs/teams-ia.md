@@ -1,6 +1,6 @@
-# Contexto: IA no Teams (plano, ainda não implementado)
+# IA no Teams: resumir, sugerir resposta e reuniões
 
-Documento para abrir um chat novo e continuar daqui. **Nada disto foi construído.** Antes de codar, leia `README.md` e este arquivo.
+**Estado:** etapas 1 e 2 implementadas (`scripts/assist.py`, rota `/api/assist`, botão flutuante arrastável ✦ em `extensao-chrome/content.js`: *Resumir* e *Sugerir resposta*, que nunca enviam). Reuniões (`/api/meeting/chunk`, `runs/meetings/`) têm o backend em `assist.meeting_chunk`; a captura de legendas na extensão ainda não está pronta. Regras da seção 3 valem para tudo. Chaves: `TEAMS_AI`, `TEAMS_MY_NAME`, `MEETING_SUMMARY_MINUTES`. O restante deste arquivo é o plano original: confira o código antes de assumir que algo falta.
 
 ## 1. Estado atual do projeto (resumo)
 

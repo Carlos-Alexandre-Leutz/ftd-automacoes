@@ -10,6 +10,7 @@ Painel local que concentra o dia de trabalho de quem desenvolve no Azure DevOps:
 | **PRs** | PRs em que você é revisor, com veredito, o que fazer, comentário sugerido e botões *Aprovar* e *Comentar*. (O review automático com testes é opcional e específico do Vulcano, veja abaixo.) |
 | **Minhas tarefas** | Quadro da sprint atual (To Do, Em progresso, On Hold, Done), agrupado por PBI. Arraste para mover, lance horas, leia a descrição completa. Tudo é gravado no Azure Boards. |
 | **Resumo do dia** (topo da Home) | "O que fazer hoje" (bugs urgentes primeiro, tarefa em andamento, PRs, mensagens do Teams, preparação para cada reunião que falta) e "o que fiz ontem" (fechei, continuei, iniciei, PRs e reuniões) com o botão *Copiar para a daily*. Montado sozinho assim que o painel sobe. |
+| **Bugs** | Bugs atribuídos a você: cria a branch a partir da homologação (`homolog`), tenta corrigir com o Claude, roda os testes, testa na tela, revisa o resultado e mantém tudo (prints incluídos) na própria tela até o fim da sprint seguinte; ao abrir o PR, comenta no bug só o link do PR e a solução. Fluxo completo em [`docs/bugs.md`](docs/bugs.md). Cria a tarefa vinculada, abre o PR (Bitbucket → homolog) pelo botão e, depois do merge, **Liberar para QA** (tarefa Done, bug para a QA em *Waiting QA*, comentário com @menção e mensagem no Teams enviada pela extensão). Começa sozinho com bug novo (`BUG_AUTO=0` desliga). |
 | **Reuniões de hoje** | Agenda do Outlook (link `.ics`), com botão *Entrar* nas reuniões do Teams. |
 | **Configurações** | Onde você preenche as chaves e links. Nada fica no código. |
 | **Caixa do Teams** (canto inferior direito) | Conversas com mensagem nova, com o texto, *Visto* e *Abrir no Teams*. |
@@ -97,7 +98,7 @@ Opcional: um arquivo de som (`.wav`/`.ogg`) para o aviso de mensagem, no campo *
 
 ### Extensão do Chrome (ponte do Teams)
 
-Sem ela, o painel não sabe quando você respondeu e o lembrete de 5 minutos tocaria mesmo assim.
+A extensão também **envia no Teams** as mensagens que o painel pede (hoje: aviso de bug liberado para teste), abrindo a conversa numa aba própria; recarregue-a em `chrome://extensions` após atualizar o projeto (versão 1.1). Sem ela, o painel não sabe quando você respondeu e o lembrete de 5 minutos tocaria mesmo assim.
 
 1. Abra `chrome://extensions` e ligue o **Modo do desenvolvedor** (canto superior direito).
 2. Clique em **Carregar sem compactação** e escolha a pasta `extensao-chrome` deste projeto.
@@ -110,6 +111,20 @@ O que a extensão envia ao painel local: o número de não lidas do título da a
 
 Mesma ideia do Azure, para repositórios no Bitbucket Cloud. Crie um **token de API com escopos** em  
 `https://id.atlassian.com/manage-profile/security/api-tokens` (app **Bitbucket**) com `read:user`, `read:repository`, `read:pullrequest`, `write:pullrequest` (e `read:account`). Em **Configurações → Bitbucket** informe workspace, repositório, o e-mail da conta Atlassian e o token. Os PRs do Bitbucket aparecem como **Bitbucket #<número>**. A tarefa é lida do **Azure Boards** a partir do link ou número no título/descrição do PR. Por padrão o review **só avisa** nos PRs do Bitbucket; para aprovar sozinho use `BB_AUTO_APPROVE=1`. Crie o clone espelho uma vez: `scripts/setup-mirror-bb.sh`.
+
+## ⚠️ Núcleo do projeto: todo PR é verificado no sistema (NÃO REMOVER)
+
+Esta é a parte **mais importante** da automação e **não pode ser removida nem enfraquecida**. Todo PR aberto (Azure ou Bitbucket) tem que passar por **todas** as etapas abaixo e terminar em um relatório para o dev:
+
+1. **Ler a tarefa pela API** (Azure DevOps): PBI/bug vinculado, critérios de aceite, filhas e comentários, e conferir se o que foi pedido foi feito no código (`review.py`).
+2. **Rodar os testes** do bloco alterado (`select-tests.py` + `run-tests.sh`).
+3. **Testar na tela, clicando**: a branch do PR é colocada no Vulcano local e o Claude opera o navegador (playwright) seguindo o que a tarefa pede (`prui.py`, `testar_pr`).
+   - Bitbucket: clone `~/code/vulcano-bb` em `http://localhost:8080`. Azure: clone `~/code/vulcano` em `http://localhost` (`UI_TEST_CLONE_AZ`, `UI_TEST_URL_AZ`).
+   - Falha na tela vira "pedir alteração"; inconclusivo nunca vira "aprovar".
+4. **Deixar o PR rodando** nesse ambiente para o dev também clicar antes de liberar (`prui.preparar`).
+5. **Gerar o relatório** (`verdict.json`/`.md`, eventos e aviso no painel) com requisitos, testes, resultado na tela e o que fazer.
+
+Quem mexer no código: não desligue, pule nem torne opcional nenhuma dessas etapas. `UI_TEST_PRS` vem ligado por padrão. A chave `UI_TEST_LOGIN` (usuário Master do Vulcano local) é obrigatória para o teste na tela.
 
 ## Review automático de PRs (opcional, específico do Vulcano)
 
@@ -166,6 +181,7 @@ scripts/                 código (Python, sem dependências) e páginas do paine
   horometro.py           texto do dia e envio        agenda.py            lê o calendário .ics
   tick.py                job de 1 minuto             review.py, run-tests.sh  review de PRs (opcional)
 extensao-chrome/         extensão da ponte do Teams
+docs/                    documentação por parte do sistema (comece por docs/README.md)
 config.example.env       exemplo das chaves (o arquivo real fica em ~/.config/ftd-automacoes/)
 runs/                    estado e registros locais (não vai para o git)
 ```

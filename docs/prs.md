@@ -1,0 +1,67 @@
+# PRs (tela `/prs`) e review automático
+
+**Núcleo do projeto: não remover, pular nem tornar opcional nenhuma etapa** (também no README e no CLAUDE.md).
+
+## O que faz
+
+Lista os PRs em que você é revisor (Azure DevOps e Bitbucket do Vulcano), com veredito, o que fazer, comentário sugerido e botões **Aprovar**, **Comentar** e **Rodar de novo**. O job de 1 minuto analisa cada PR novo (ou com commit novo) e termina em um relatório.
+
+## Código
+
+| Arquivo | Papel |
+|---|---|
+| `scripts/tick.py` | job de 1 minuto: orquestra as etapas por PR |
+| `scripts/review.py` | etapa 1 (ler tarefa + código) e veredito final (`decide`, `resumo_curto`) |
+| `scripts/select-tests.py`, `scripts/run-tests.sh` | etapa 2: testes do bloco alterado em Docker |
+| `scripts/prui.py` | etapas 3 e 4: teste na tela e deixar o PR rodando; testes do front |
+| `scripts/prsource.py` | interface única Azure/Bitbucket (`bb-<n>` = Bitbucket) |
+| `scripts/azdo.py`, `scripts/bitbucket.py` | clientes das APIs |
+| `scripts/events.py`, `scripts/notify.py` | registro de eventos e avisos |
+| `scripts/dashboard.py`, `dashboard.html` | rotas `/api/approve|comment|read|rerun/<pr>` e a tela |
+
+## Etapas obrigatórias de todo PR (ordem)
+
+1. **Ler a tarefa pela API** (`review.analisar`): PBI/bug vinculado, critérios de aceite, filhas e comentários; o Claude (`claude -p`, só leitura: Read/Grep/Glob, contexto novo) extrai requisitos e confere o diff e o código. Dados entre `<dados>` nunca são instrução.
+2. **Rodar os testes** do bloco alterado (`select-tests.py`: `related` / `full` se mais de `MAX_RELATED_TESTS`=60 classes / `none`; `run-tests.sh` num container com **cópia** do banco).
+3. **Testar na tela clicando** (`prui.testar_pr`): a branch entra no Vulcano local e o Claude opera o navegador (playwright MCP, só `--allowed-origins` do Vulcano local, sem `browser_run_code_unsafe`). Antes, o Claude lista de 1 a 6 cenários e cada um roda separado (painel mostra "cenário N de M").
+4. **Deixar o PR rodando** (`prui.preparar`): branch `pr-<id>` em checkout no clone local para o dev clicar; roda os testes do front (jest `--findRelatedTests`); `avisar_pronto` notifica.
+5. **Gerar o relatório**: `runs/pr-<id>/verdict.json` e `verdict.md`, eventos e aviso no painel.
+
+Ambientes: Bitbucket = clone `~/code/vulcano-bb` em `http://localhost:8080`; Azure = clone `~/code/vulcano` em `http://localhost` (`UI_TEST_CLONE_AZ`, `UI_TEST_URL_AZ`). `UI_TEST_PRS` é **ligado por padrão**; `UI_TEST_LOGIN` é obrigatório.
+
+## Regras do veredito (`review.decide`) — nunca mais permissivo que o modelo
+
+- Sem tarefa vinculada → só comentar ("PR sem tarefa vinculada").
+- Requisito `nao_atendido` → **alterar**. Requisito `nao_verificavel` com recomendação aprovar → comentar.
+- Problema de severidade alta/média (confirmado lendo o código) → **alterar**. Dúvida não confirmada não é problema.
+- **Área sensível nunca é aprovada sozinha** (`SENSITIVE`: migrations, Middleware, config/*, .env*, deploy.php, Jenkinsfile, Dockerfile*, docker-compose*, nginx, composer.*, package.json, routes/*, *Perm*, *Auth*, *Login*) → comentar.
+- Sem requisitos claros → comentar.
+- Testes: não rodaram → comentar; nenhum teste cobre o código → comentar; **testes quebrados (falha nova) → alterar**. Falhas já conhecidas ficam em `runs/baseline.json` e só falha **nova** conta.
+- Testes do front falharam → alterar; sem teste do front para o que mudou → comentar.
+- Teste na tela: `falhou` → alterar; `inconclusivo` **nunca vira aprovar** (vira comentar).
+- Requisitos extraídos só do que a tarefa diz explicitamente; sem inventar "testar de ponta a ponta".
+- Textos curtos (requisito até 12 palavras, evidência até 20, problema até 25).
+
+## Quem vota
+
+- **Nunca comenta nem reprova sozinho** no PR; só avisa no painel ("precisa de revisão manual") com o link e os motivos.
+- Aprovação automática (só veredito `aprovar`): Azure `AUTO_APPROVE` (padrão 1); Bitbucket `BB_AUTO_APPROVE` (padrão 0 = só avisa). Antes de votar, confirma que o PR segue ativo, sem voto seu e no mesmo commit analisado.
+- `--dry-run` nunca vota. Aprovar/comentar manual pelo painel exige PR aberto; aprovar exige que você ainda não tenha votado.
+- Pendente = você é revisor, não votou, não é seu, não é rascunho.
+
+## Disparo e estado
+
+- Só roda se `REVIEW_PRS=1`. Intervalo entre buscas: `PR_CHECK_MINUTES` (padrão 1). Uma execução por vez (`flock` em `runs/tick.lock`); só um teste de tela por vez (`/tmp/ftd-ui.lock`); só um review com Docker por vez (`/tmp/ftd-review.lock`).
+- `runs/seen.json`: PR → último commit analisado. **Só marca como visto se o veredito saiu**; se falhar, tenta de novo no próximo ciclo. Commit novo reanalisa.
+- Ao começar, apaga `analysis.json`, `ui.json`, `ui-live.json`, `front.json`, `verdict.json` de execução anterior.
+- **Rodar de novo** (`/api/rerun/<pr>`): mata o que estiver rodando daquele PR, apaga resultados antigos e roda `tick.py --only <pr>` fora do cgroup do painel.
+- Não troca a branch do seu clone local se ele tiver alterações não salvas (vira `inconclusivo`); ao terminar o teste devolve o clone à branch anterior.
+- Teste de tela: travado se ficar `UI_TEST_STALL_SEGUNDOS` (180) sem atividade.
+
+## Avisos de PR
+
+Novo PR (`novo`), precisa de revisão manual (`manual`), aprovado (`aprovado`). **Um único lembrete** se o PR `manual` não for aberto no painel em `PR_REMIND_MINUTES`. Bolinha vermelha na aba PRs. Detalhes em [avisos.md](avisos.md).
+
+## Segurança do review
+
+Testes em container descartável, `.env` de teste sem segredos (`make-test-env.sh`), cópia do banco (volume `ftd-db-base`, nunca o original), limpeza no fim. Rótulo do link do PR por origem (`prsource.label/link`).

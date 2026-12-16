@@ -3,7 +3,7 @@
 ## Regras do painel (`dashboard.py`)
 
 - Escuta **só em `127.0.0.1`**.
-- Aba **QA** (`/qa`, `/api/qa/*`, `scripts/qa_painel.py`): os POST `/api/qa/*` passam pela mesma checagem (Host, Origin e `X-Token`); os GET só leem. Usa o `AZDO_PAT` e a senha `QA_ENV_PASSWORD` do `.env` (nunca voltam para a tela nem vão ao LLM); no painel o QA não aceita trocar credenciais pela tela.
+- Aba **QA** (`/qa`, `/api/qa/*`, `scripts/qa_painel.py`): os POST `/api/qa/*` passam pela mesma checagem (Host, Origin e `X-Token`); os GET só leem. Usa o `AZDO_PAT` do `.env` (nunca volta para a tela nem vai ao LLM); o login no ambiente é manual, numa janela do navegador, e nenhuma senha passa pelo QA; no painel o QA não aceita trocar credenciais pela tela.
 - Todo POST exige: rota conhecida, `Host` = `127.0.0.1:<porta>` ou `localhost:<porta>`, `Origin` do próprio painel (ou ausente) e `X-Token` igual ao token aleatório gerado **a cada início** (entregue por `GET /api/badges`).
 - `Origin: chrome-extension://…` só é aceito em `/api/teams/signal`, `/api/assist`, `/api/meeting/chunk`, `/api/outbox/claim`, `/api/outbox/done`. Nova rota para a extensão = adicionar à lista **e** documentar.
 - Corpo de POST limitado (20 000 bytes nos comentários/tarefas); comentários de PR cortados em 4000.

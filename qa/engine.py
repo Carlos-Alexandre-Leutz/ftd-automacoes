@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UITEST = HERE if os.path.isdir(os.path.join(HERE, "node_modules", "playwright")) else os.path.join(HERE, "..", "uitest")
 _lock = threading.Lock()
 _parados = set()
-_dados = {}  # id da execução -> dados do formulário (com a senha), só na memória
+_dados = {}  # id da execução -> dados do formulário, só na memória
 _procs = {}  # id da execução -> processo do Copilot
 
 PROMPT = """Você é um QA de software. Teste NA TELA, no ambiente {env}, se o item abaixo (PBI ou Bug) foi atendido.
@@ -117,10 +117,13 @@ def curto(m, final, motivos):
     }
 
 
+MIN_NODE = 20  # o Playwright exige Node 20+
+
+
 def node():
     if os.environ.get("QA_NODE") and os.path.exists(os.environ["QA_NODE"]):
         return os.environ["QA_NODE"]
-    return shutil.which("node") if shutil.which("node") and _major(shutil.which("node")) >= 18 else _nvm_node()
+    return shutil.which("node") if shutil.which("node") and _major(shutil.which("node")) >= MIN_NODE else _nvm_node()
 
 
 def _major(p):
@@ -132,8 +135,8 @@ def _major(p):
 
 def _nvm_node():
     c = sorted(glob.glob(os.path.expanduser("~/.nvm/versions/node/*/bin/node")), key=lambda p: _major(p))
-    if not c or _major(c[-1]) < 18:
-        raise RuntimeError("Node 18+ não encontrado (necessário para o navegador automático).")
+    if not c or _major(c[-1]) < MIN_NODE:
+        raise RuntimeError("Node %d+ não encontrado (necessário para o navegador automático)." % MIN_NODE)
     return c[-1]
 
 
@@ -240,14 +243,12 @@ def busy(st):
 
 
 def new_run(data):
-    cfg = store.load()  # no painel, login e senha do ambiente vêm de Configurações quando a tela não traz
-    data = dict(data, login=data.get("login") or cfg.get("env_login", ""), senha=data.get("senha") or cfg.get("env_senha", ""))
     rid = time.strftime("%Y%m%d-%H%M%S")
     os.makedirs(os.path.join(store.run_dir(rid), "shots"), exist_ok=True)
-    st = {"id": rid, "status": "na_fila", "pbi_url": data["pbi_url"], "env_url": data["env_url"], "login": data.get("login") or "",
+    st = {"id": rid, "status": "na_fila", "pbi_url": data["pbi_url"], "env_url": data["env_url"],
           "steps": [], "chat": [], "turno": 0, "criado": time.strftime("%Y-%m-%d %H:%M:%S")}
     store.save_run(st)
-    _dados[rid] = data  # só na memória (a senha nunca vai para o disco)
+    _dados[rid] = data  # só na memória
     _start(rid, dict(data, fase="planejar"), None)
     return rid
 
@@ -269,8 +270,7 @@ def conversar(rid, texto, interrompe=False):
 
 
 def _base(st, fase):
-    cfg = store.load()
-    d = dict(_dados.get(st["id"]) or {"env_url": st["env_url"], "pbi_url": st["pbi_url"], "login": st.get("login") or cfg.get("env_login", ""), "senha": cfg.get("env_senha", "")})
+    d = dict(_dados.get(st["id"]) or {"env_url": st["env_url"], "pbi_url": st["pbi_url"]})
     d["fase"] = fase
     return d
 
@@ -432,14 +432,13 @@ def _testar(st, data, instrucao):
     st["tipo"] = p["rotulo"]
     origin = urllib.parse.urlsplit(data["env_url"])
     origin = "%s://%s" % (origin.scheme, origin.netloc)
-    env = dict(os.environ, QA_PASSWORD=data.get("senha") or "", QA_CHROME=chrome() or "")
+    env = dict(os.environ, QA_CHROME=chrome() or "")
     host = urllib.parse.urlsplit(data["env_url"]).netloc.replace(":", "_")
     state = os.path.join(store.DIR, "sessoes", host + ".json")  # reaproveitada nos próximos testes
-    step(st, "step", "2. Entrando no ambiente" + (" como " + data["login"] if data.get("login") else ""))
-    r = subprocess.run([node(), os.path.join(HERE, "login.js"), data["env_url"], data.get("login") or "", state] + (["manual"] if data.get("manual") else []),
-                       env=env, capture_output=True, text=True, timeout=300 if data.get("manual") else 120)
+    step(st, "step", "2. Entrando no ambiente: se abrir uma janela, faça o login nela (a sessão fica guardada)")
+    r = subprocess.run([node(), os.path.join(HERE, "login.js"), data["env_url"], state], env=env, capture_output=True, text=True, timeout=300)
     if r.returncode == 2:
-        raise RuntimeError("Não consegui entrar no ambiente. Se o login e a senha estão certos, o ambiente deve exigir captcha ou segundo fator: marque 'Entrar eu mesmo no navegador' e tente de novo." if not data.get("manual") else "O login não foi concluído a tempo (3 minutos).")
+        raise RuntimeError("O login não foi concluído a tempo (3 minutos). Rode de novo e entre na janela que abrir.")
     if r.returncode:
         raise RuntimeError("Falha ao abrir o ambiente: " + (r.stderr or r.stdout)[-300:])
     step(st, "ok", "Entrou no ambiente")

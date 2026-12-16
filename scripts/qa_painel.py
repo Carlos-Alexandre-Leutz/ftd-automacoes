@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FTD automações QA dentro do painel: o MESMO código de ../qa (api.py, engine.py...), sem cópia.
 
-Aqui só muda de onde vêm as credenciais: o token do Azure (AZDO_PAT) e o login do ambiente de QA (QA_ENV_*) cadastrados em
+Aqui só muda de onde vêm as credenciais: o token do Azure (AZDO_PAT) e o link do ambiente de QA (QA_ENV_URL) cadastrados em
 Configurações, e o motor de IA é sempre o Claude Code (conta da pessoa). Dados em runs/qa/ (fora do git). O agente avulso
 (qa/server.py, usado por quem não tem o painel) roda o mesmo código com a configuração própria. Mexeu em qa/? Vale para os dois."""
 import os
@@ -19,8 +19,7 @@ import store  # noqa: E402
 
 def _fonte():
     e = azdo.ENV
-    return {"azure_pat": e.get("AZDO_PAT", ""), "motor": "claude", "env_login": e.get("QA_ENV_LOGIN", ""),
-            "env_senha": e.get("QA_ENV_PASSWORD", ""), "env_url": e.get("QA_ENV_URL", "")}
+    return {"azure_pat": e.get("AZDO_PAT", ""), "motor": "claude", "env_url": e.get("QA_ENV_URL", "")}
 
 
 store.usar_painel(os.path.join(HERE, "..", "runs", "qa"), _fonte)

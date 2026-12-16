@@ -22,7 +22,7 @@ def get(p):
         cfg = store.public()
         if store.PAINEL:  # no painel: o que vem de Configurações aparece pronto na tela
             c = store.load()
-            cfg.update(env_login=c.get("env_login", ""), env_url=c.get("env_url", ""), env_senha="configurado" if c.get("env_senha") else "")
+            cfg.update(env_url=c.get("env_url", ""))
         return 200, {"faltas": engine.status(), "config": cfg, "painel": bool(store.PAINEL)}, "application/json"
     if p == "/api/runs":
         runs = store.list_runs()

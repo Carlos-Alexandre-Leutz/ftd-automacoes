@@ -9,9 +9,9 @@ command -v python3 >/dev/null || { echo "Precisa do python3 (sudo apt install py
 mkdir -p "$DEST/app"
 for f in server.py api.py engine.py azure.py store.py login.js index.html versao.txt package.json; do cp "$AQUI/$f" "$DEST/app/$f"; done
 
-# Node 18+ (usa o do sistema ou baixa um só para o agente)
+# Node 20+ (usa o do sistema ou baixa um só para o agente)
 NODE=""
-if command -v node >/dev/null && [ "$(node -v | sed 's/v\([0-9]*\).*/\1/')" -ge 18 ]; then NODE="$(command -v node)"; fi
+if command -v node >/dev/null && [ "$(node -v | sed 's/v\([0-9]*\).*/\1/')" -ge 20 ]; then NODE="$(command -v node)"; fi
 if [ -z "$NODE" ]; then
   echo "→ Baixando Node 20 (só para o agente)"
   case "$(uname -m)" in x86_64) A=x64;; aarch64|arm64) A=arm64;; *) echo "Arquitetura não suportada"; exit 1;; esac

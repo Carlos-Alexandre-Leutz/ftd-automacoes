@@ -29,6 +29,7 @@ REGRAS (as mesmas do review de PR)
 - Teste, um a um e na ordem, os CASOS DE TESTE listados abaixo (já aprovados pelo QA). Cada caso vira UM item de "requisitos" no JSON final, com "texto" = o título do caso. Não pule nem invente casos. Se não houver casos listados, extraia APENAS os requisitos que a PBI diz explicitamente (para bug: o resultado esperado e que o problema descrito não ocorra mais), sem requisitos genéricos.
 - status: "atendido" só se você VIU na tela; "nao_atendido" se viu que não atende; "nao_verificavel" se não deu para testar (diga o motivo na evidência). Não presuma.
 - Textos curtos: requisito até 12 palavras, evidência até 20, problema até 25.
+- PASSO A PASSO (como um tutorial): em "passos", na ordem em que fez, descreva cada etapa do teste com UMA frase clara do que você abriu/clicou/preencheu e do que apareceu na tela (até 25 palavras), com o print daquela etapa. Todo print tirado deve estar em um passo.
 - "recomendacao": "aprovar" só se todos os requisitos estão atendidos e não há problema; "alterar" se algum não é atendido ou há problema real; "comentar" se faltou informação.
 
 <dados>
@@ -50,6 +51,7 @@ Ao terminar, responda SÓ com um bloco ```json com:
 {{"requisitos": [{{"texto": "...", "status": "atendido|nao_atendido|nao_verificavel", "evidencia": "o que viu na tela", "print": "arquivo.png ou vazio"}}],
  "problemas": [{{"onde": "tela ou área", "descricao": "...", "severidade": "alta|media|baixa"}}],
  "explicacao": ["o que você testou, uma frase por item"],
+ "passos": [{{"descricao": "o que fez e o que apareceu na tela", "print": "arquivo.png"}}],
  "resumo": "1 a 2 frases",
  "recomendacao": "aprovar|alterar|comentar"}}"""
 
@@ -378,11 +380,19 @@ def _testar(st, data, instrucao):
     if not res:
         raise RuntimeError(_erro_copilot(saida, st["turno"]))
     final, motivos = decide(res)
-    todos = sorted(os.path.basename(x) for x in glob.glob(os.path.join(d, "shots", "*.png")))
+    todos = coletar_prints(d)
     st.update(resultado=res, final=final, motivos=motivos, curto=curto(res, final, motivos), publicado=None, comentario_url=None, fase=None,
               prints=[n for n in todos if n.startswith("t%d-" % st["turno"])] or todos, status="pronto")
     chat_add(st, "assistant", "%s. %s" % (st["curto"]["titulo"], res.get("resumo", "")))
     step(st, "verdict", "Veredito: " + st["curto"]["titulo"])
+
+
+def coletar_prints(d):
+    """O Playwright MCP grava os prints pelo nome relativo na pasta da execução (não em shots/): traz tudo para shots/, que é de onde a tela e o comentário leem."""
+    os.makedirs(os.path.join(d, "shots"), exist_ok=True)
+    for f in glob.glob(os.path.join(d, "*.png")):
+        os.replace(f, os.path.join(d, "shots", os.path.basename(f)))
+    return sorted(os.path.basename(x) for x in glob.glob(os.path.join(d, "shots", "*.png")))
 
 
 def _parse(txt):
@@ -410,22 +420,36 @@ def rascunho(st):
     t += ["Requisitos"]
     for q in r.get("requisitos", []):
         t.append("- %s: %s. %s" % (rot.get(q.get("status"), rot["nao_verificavel"]), q.get("texto", ""), q.get("evidencia", "")))
+    passos = [x for x in r.get("passos") or [] if isinstance(x, dict)]
+    if not passos:
+        passos = [{"descricao": "Tela %d" % (i + 1), "print": n} for i, n in enumerate(st.get("prints", []))]
+    if passos:
+        t += ["", "Passo a passo"]
+        for i, x in enumerate(passos, 1):
+            t.append("%d. %s" % (i, x.get("descricao", "")))
+            if x.get("print") in st.get("prints", []):
+                t.append("[imagem: %s]" % x["print"])
     if r.get("problemas"):
         t += ["", "Pontos de atenção"] + ["- (%s) %s: %s" % (x.get("severidade", ""), x.get("onde", ""), x.get("descricao", "")) for x in r["problemas"]]
     return "\n".join(t).strip()
 
 
-SECOES = {"Resumo", "O que foi testado", "Requisitos", "Pontos de atenção"}
+SECOES = {"Resumo", "Passo a passo", "O que foi testado", "Requisitos", "Pontos de atenção"}
 
 
-def texto_para_html(texto, imagens):
+def texto_para_html(texto, urls):
+    """Texto editado -> HTML do comentário. A linha "[imagem: arquivo.png]" vira o print (urls: nome -> endereço do anexo)."""
     esc, h, lista = __import__("html").escape, [], False
     for ln in texto.replace("\r", "").split("\n"):
         item = ln.startswith("- ")
+        m = re.match(r"^\s*\[imagem: (.+?)\]\s*$", ln)
         if lista and not item:
             h.append("</ul>")
             lista = False
-        if item:
+        if m:
+            if m.group(1) in urls:
+                h.append('<p><img src="%s" style="max-width:700px"></p>' % urls[m.group(1)])
+        elif item:
             if not lista:
                 h.append("<ul>")
                 lista = True
@@ -436,8 +460,6 @@ def texto_para_html(texto, imagens):
             h.append("<p>%s</p>" % esc(ln))
     if lista:
         h.append("</ul>")
-    if imagens:
-        h.append("<p><b>Prints</b></p>" + "".join('<p><img src="%s" style="max-width:700px"></p>' % u for u in imagens))
     return "".join(h)
 
 
@@ -449,14 +471,12 @@ def publicar(rid, texto=None):
         raise RuntimeError("Este teste já foi comentado na PBI.")
     texto = (texto or "").strip() or rascunho(st)
     cfg, d = store.load(), store.run_dir(rid)
-    usados = [q.get("print") for q in st["resultado"].get("requisitos", []) if q.get("print")]
-    todos = st.get("prints", [])
-    ordem = [n for n in dict.fromkeys(usados) if n in todos] + [n for n in todos if n not in usados]
-    imagens = []
-    for n in ordem:
+    citados = [n for n in dict.fromkeys(re.findall(r"\[imagem: (.+?)\]", texto)) if n in st.get("prints", [])]  # só os prints que seguem no texto
+    urls = {}
+    for n in citados:
         with open(os.path.join(d, "shots", n), "rb") as f:
-            imagens.append(azure.attach(cfg["azure_pat"], st["org"], st["projeto"], "qa-%s-%s" % (rid, n), f.read()))
-    c = azure.comment(cfg["azure_pat"], st["org"], st["projeto"], st["wid"], texto_para_html(texto, imagens))
+            urls[n] = azure.attach(cfg["azure_pat"], st["org"], st["projeto"], "qa-%s-%s" % (rid, n), f.read())
+    c = azure.comment(cfg["azure_pat"], st["org"], st["projeto"], st["wid"], texto_para_html(texto, urls))
     st["comentario_url"] = "https://dev.azure.com/%s/%s/_workitems/edit/%d#%s" % (st["org"], st["projeto"], st["wid"], c.get("id", ""))
     st["publicado"] = time.strftime("%Y-%m-%d %H:%M:%S")
     step(st, "ok", "Comentário publicado na PBI")

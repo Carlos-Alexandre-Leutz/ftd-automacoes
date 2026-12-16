@@ -1,6 +1,7 @@
 """Configuração e execuções do FTD automações QA. Segredos ficam só neste computador (arquivos 0600) e nunca voltam para a tela."""
 import json
 import os
+import shutil
 import threading
 
 DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.config"), "ftd-qa") if os.name == "nt" else os.path.expanduser("~/.config/ftd-qa")
@@ -32,6 +33,15 @@ def save(updates):
             continue  # campo de segredo em branco = manter o atual
         cfg[k] = v
     write_private(os.path.join(DIR, "config.json"), json.dumps(cfg))
+
+
+def sair():
+    """Apaga os segredos e as sessões de ambiente guardadas neste computador (o histórico de testes fica)."""
+    cfg = load()
+    for k in SECRETS:
+        cfg.pop(k, None)
+    write_private(os.path.join(DIR, "config.json"), json.dumps(cfg))
+    shutil.rmtree(os.path.join(DIR, "sessoes"), ignore_errors=True)
 
 
 def public():

@@ -114,6 +114,9 @@ class H(BaseHTTPRequestHandler):
                     return self._send(400, {"erro": "Escreva o comando."})
                 engine.conversar(p.split("/")[3], data["text"].strip(), bool(data.get("interrompe")))
                 return self._send(200, {"ok": True})
+            if p == "/api/sair":
+                store.sair()
+                return self._send(200, {"ok": True})
             if p.startswith("/api/casos/"):
                 engine.rodar(p.split("/")[3], data.get("casos"))
                 return self._send(200, {"ok": True})

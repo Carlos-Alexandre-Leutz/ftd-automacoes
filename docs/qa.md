@@ -49,3 +49,9 @@ Local sem instalar: `python3 qa/server.py` (Node 18+ e `cd qa && npm install && 
 - O agente roda em cada PC e **não se atualiza sozinho**: a pessoa baixa e roda o instalador de novo (reinicia o agente, então um teste em andamento é interrompido; configuração e histórico em `~/.config/ftd-qa` são mantidos).
 - `qa/versao.txt` guarda a versão do agente. **Suba o número sempre que mudar `server.py`, `engine.py`, `azure.py`, `store.py` ou `login.js`.** O agente informa a sua em `/api/versao`; o site publica `versao.txt` e, se a versão do agente for menor, mostra o aviso "Há uma atualização do agente" com o botão de baixar o instalador.
 - O prompt deixa o Copilot navegar por todo o site do ambiente (o link é só o ponto de partida), para chegar às telas que a PBI cita.
+
+## Beta, aviso do Copilot e sair
+- A tela mostra a etiqueta **beta** com a versão do agente (`versao.txt`) e o aviso de que o QA **funciona somente com o GitHub Copilot** (plano pago, conta da pessoa); outros modelos não são suportados.
+- Botão **Sair (apagar tokens e sessão)** na Configuração (`POST /api/sair`, `store.sair`): apaga os tokens do Azure e do GitHub e as sessões de ambiente guardadas neste computador. O histórico de testes e o campo Modelo são mantidos.
+- **Prints:** o Playwright MCP grava os prints pelo nome relativo na pasta da execução, não em `shots/`. `engine.coletar_prints` move tudo para `shots/` ao fim do teste; é de lá que a tela e o comentário leem. Sem isso o comentário saía sem prints.
+- **Passo a passo (tutorial):** o Copilot devolve `passos` (uma frase do que fez e viu + o print da etapa). No comentário cada print vem **abaixo da sua descrição**, depois de "O que foi testado" e dos requisitos. No texto editável, o print é a linha `[imagem: arquivo.png]`: apagar a linha tira o print; só os prints que seguem no texto são anexados. Sem `passos` (testes antigos), o texto traz "Tela 1, Tela 2…" com os prints.

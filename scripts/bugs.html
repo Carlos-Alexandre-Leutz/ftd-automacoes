@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bugs · FTD automações</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec;
+          --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d; --idle:#6a7385; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140;
+            --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66; --idle:#98a1b3; } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 48px }
+  .sub { color:var(--muted); margin-bottom:16px } .muted { color:var(--muted) } a { color:inherit }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px 16px; margin-bottom:16px }
+  details.bug { border-top:1px solid var(--line) } details.bug:first-child { border-top:0 }
+  summary { cursor:pointer; padding:12px 0; display:flex; gap:10px; align-items:baseline; list-style:none }
+  summary::-webkit-details-marker { display:none }
+  summary::before { content:"▸"; color:var(--muted); flex:none } details[open] > summary::before { content:"▾" }
+  .ttl { overflow-wrap:anywhere; flex:1 }
+  .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); flex:none; white-space:nowrap }
+  .tag.pronto, .tag.pr_aberto { color:var(--ok); border-color:var(--ok) }
+  .tag.revisar, .tag.rodando, .tag.alterado, .tag.conversando { color:var(--warn); border-color:var(--warn) }
+  .tag.erro, .tag.sem_solucao { color:var(--bad); border-color:var(--bad) }
+  .body { padding:0 0 14px 18px }
+  .sec { font-size:13px; color:var(--muted); margin:14px 0 4px }
+  .box { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 12px; overflow-wrap:anywhere }
+  .box table { border-collapse:collapse } .box td, .box th { border:1px solid var(--line); padding:2px 6px }
+  .box.scroll { max-height:260px; overflow:auto }
+  .todo { border:1px solid var(--line); border-left:4px solid var(--warn); border-radius:8px; padding:10px 12px; margin:10px 0 }
+  .todo.ok { border-left-color:var(--ok) } .todo.bad { border-left-color:var(--bad) }
+  code { font:13px ui-monospace,monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:1px 6px; overflow-wrap:anywhere }
+  .li { display:flex; gap:8px; padding:2px 0 } .li > span:last-child { overflow-wrap:anywhere }
+  .acts { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:10px }
+  button { border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; color:#fff; background:var(--idle) }
+  button.go { background:var(--warn) } button.pr { background:var(--ok) } button:disabled { opacity:.5; cursor:default }
+  .row { display:flex; gap:10px; padding:3px 0; align-items:baseline } .row .t { color:var(--muted); font-variant-numeric:tabular-nums; width:62px; flex:none }
+  .row .ic { width:16px; flex:none; text-align:center } .row.ok .ic, .row.verdict .ic { color:var(--ok) } .row.fail .ic, .row.error .ic { color:var(--bad) }
+  .row .m { overflow-wrap:anywhere }
+  details.sd > summary { padding:0; display:flex; gap:10px; align-items:baseline } details.sd > summary::before { content:none }
+  details.sd > summary::after { content:"▸"; color:var(--muted); margin-left:4px } details.sd[open] > summary::after { content:"▾" }
+  .det { margin:2px 0 8px 88px; padding:8px 10px; background:var(--bg); border:1px solid var(--line); border-radius:8px; font-size:14px }
+  .det div { padding:3px 0; overflow-wrap:anywhere; white-space:pre-line }
+  .empty { padding:16px 0 }
+  .chat { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; max-height:340px; overflow:auto; display:flex; flex-direction:column; gap:6px }
+  .chat .m { padding:6px 10px; border-radius:10px; max-width:88%; overflow-wrap:anywhere; white-space:pre-wrap }
+  .chat .assistant { background:var(--card); border:1px solid var(--line); align-self:flex-start }
+  .chat .user { background:var(--ok); color:#fff; align-self:flex-end }
+  .chat .tool { color:var(--muted); font-size:12px; align-self:flex-start; font-family:ui-monospace,monospace }
+  .chat .m small { opacity:.6; margin-left:6px }
+  input[type=text], input:not([type]) { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit }
+  .cfg label { display:inline-flex; gap:6px; align-items:center } .cfg input { width:80px }
+  button.stop { background:var(--bad) }
+</style>
+</head>
+<body>
+<main>
+  <div class="sub" id="sub">carregando…</div>
+  <div class="card" id="list"><div class="empty muted">Buscando seus bugs…</div></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const STATE = {rodando:"corrigindo…", conversando:"conversando…", alterado:"alterado: falta validar", pronto:"pronto para conferir", revisar:"conferir com atenção", sem_solucao:"não resolvi", erro:"erro", pr_aberto:"PR aberto"};
+const ICON = {ok:"✓", fail:"✗", error:"✗", step:"…", verdict:"➜"};
+const clean = t => String(t || "").replace(/\[[^\]]*\]\s*/g, "").trim();
+let lastRead = 0, TOKEN = "", BASE = "homolog", BB = true, lastSig = "", opened = new Set(), details = {};
+const post = (p, b) => fetch(p, {method:"POST", headers:{"X-Token":TOKEN, "Content-Type":"application/json"}, body:JSON.stringify(b || {})}).then(r => r.json());
+
+function reqs(rv) {
+  const I = {atendido:"✅", nao_atendido:"❌", nao_verificavel:"⚠️"};
+  return rv.modelo.requisitos.map(q => `<div class="li"><span>${I[q.status]}</span><span><b>${esc(q.texto)}</b> — ${esc(q.evidencia)}</span></div>`).join("");
+}
+const shot = (r, f) => `/api/bug/shot/${r.id}/${esc(f)}`;
+function result(r) {
+  const rv = r.review, t = r.tests, fix = r.fix;
+  const cls = r.status === "pronto" || r.status === "pr_aberto" ? "ok" : "bad";
+  const testLine = !t ? "não executados" : t.semTestes ? "⚠️ nenhum teste automatizado cobre a área alterada"
+    : `${t.ok ? "✅" : "❌"} ${esc(t.linha)}`;
+  return `<div class="todo ${cls}"><b>Para conferir</b>
+      <div class="li"><span>🌿</span><span>Branch: <code>${esc(r.branch)}</code> (criada de <code>${esc(r.base)}</code> atualizada, @ ${esc((r.baseSha || "").slice(0, 8))}) · commit <code>${esc((r.commit || "").slice(0, 8))}</code></span></div>
+      <div class="li"><span>🎯</span><span>O PR vai para <b>${esc(r.base)}</b> no Bitbucket.</span></div>
+      <div class="li"><span>➜</span><span>${esc(rv.curto.titulo)}${rv.motivos.length ? ": " + esc(rv.motivos.join(" ")) : ""}</span></div></div>
+    <div class="sec">O que foi feito</div><div class="box">${fix.explicacao.map(x => `<div class="li"><span>•</span><span>${esc(x)}</span></div>`).join("")}</div>
+    <div class="sec">Arquivos alterados</div><div class="box">${(r.files || []).map(f => `<div><code>${esc(f.replace("\t", "  "))}</code></div>`).join("")}</div>
+    <div class="sec">Testes</div><div class="box">${testLine}${(r.testClasses || []).length ? `<div class="muted">${r.testClasses.map(esc).join(", ")}</div>` : ""}</div>
+    ${r.ui ? `<div class="sec">Teste na tela (Vulcano local, na branch do bug)</div><div class="box">
+      <div class="li"><span>${r.ui.resultado === "passou" ? "✅" : r.ui.resultado === "falhou" ? "❌" : "⚠️"}</span><span><b>${esc(r.ui.resultado)}</b> — ${esc(r.ui.resumo)}</span></div>
+      ${r.ui.passos.map(p => `<div class="li"><span>${p.ok ? "✓" : "✗"}</span><span>${esc(p.acao)} <span class="muted">— ${esc(p.obs)}</span></span></div>`).join("")}
+      ${r.ui.tempos.map(t => `<div class="li"><span>⏱</span><span>${esc(t)}</span></div>`).join("")}
+      ${(r.ui.telas || []).map(f => `<a href="${shot(r, f)}" target="_blank" rel="noopener"><img src="${shot(r, f)}" style="max-width:100%;border:1px solid var(--line);border-radius:6px;margin-top:6px"></a>`).join("")}</div>` : ""}
+    <div class="sec">Revisão (procurando problemas)</div><div class="box">${reqs(rv)}
+      ${rv.modelo.problemas.length ? rv.modelo.problemas.map(p => `<div class="li"><span>${p.severidade === "baixa" ? "⚠️" : "❌"}</span><span>(${esc(p.severidade)}) <code>${esc(p.arquivo)}</code> ${esc(p.descricao)}</span></div>`).join("") : '<div class="li"><span>✅</span><span>Nenhum problema encontrado no código.</span></div>'}</div>
+    ${(fix.como_testar || []).length ? `<div class="sec">Como conferir na tela</div><div class="box">${fix.como_testar.map(x => `<div class="li"><span>•</span><span>${esc(x)}</span></div>`).join("")}</div>` : ""}
+    ${r.commented ? '<div class="sec">✔ O link do PR e a solução foram registrados como comentário no bug.</div>' : ""}`;
+}
+function steps(r) {
+  return (r.steps || []).map((s, i) => {
+    const row = `<span class="t">${esc(s.ts)}</span><span class="ic">${ICON[s.kind] || "•"}</span><span class="m">${esc(s.msg)}</span>`;
+    return s.detail ? `<details class="sd"><summary class="row ${esc(s.kind)}">${row}</summary><div class="det">${s.detail.map(x => `<div>${esc(x)}</div>`).join("")}</div></details>`
+                    : `<div class="row ${esc(s.kind)}">${row}</div>`;
+  }).join("");
+}
+function render(b) {
+  const r = b.run, st = r ? r.status : null;
+  const d = details[b.id];
+  return `<details class="bug" data-id="${b.id}" ${opened.has(b.id) ? "open" : ""}>
+    <summary>${st ? `<span class="tag ${esc(st)}">${esc(STATE[st] || st)}</span>` : '<span class="tag">novo</span>'}
+      <span class="ttl"><b>Bug ${b.id}</b> · ${esc(clean(b.title) || b.title)}</span>
+      <span class="muted">${b.fora ? `fora da sua lista · some em ${esc(r.expira.split("-").reverse().join("/"))}` : esc(b.severity || "")}</span></summary>
+    <div class="body">
+      <div class="acts" style="margin-top:0"><a href="${esc(b.link)}" target="_blank" rel="noopener">Abrir o bug no Azure ↗</a>
+        <span class="muted">${esc(b.state)} · prioridade ${esc(b.priority ?? "—")}</span></div>
+      ${r && r.task ? `<div class="acts" style="margin-top:4px"><span>🧩 Tarefa vinculada: <a href="${esc(r.task.link)}" target="_blank" rel="noopener">${r.task.id}</a> (${esc(r.task.state)}, no seu nome)</span></div>` : ""}
+      ${r && r.status !== "pr_aberto" || r && r.status === "pr_aberto" && !r.release ? `<div class="sec">Esforço (vai para o Azure na entrega)</div>
+        <div class="acts cfg" style="margin-top:0"><label>Effort do bug <input data-effort="${b.id}" value="${esc(r.settings.effort ?? "")}" inputmode="decimal"></label>
+          <label>Original Estimate (h) <input data-est="${b.id}" value="${esc(r.settings.estimate ?? "")}" inputmode="decimal"></label>
+          <button data-cfg="${b.id}">Salvar</button><span class="muted">Remaining Work fica igual ao Original Estimate; a tarefa é finalizada com esse tempo.</span></div>` : ""}
+      <div class="sec">O que foi escrito no bug</div>
+      ${d ? `<div class="box scroll">${d.repro || d.description ? (d.description ? `<div>${d.description}</div>` : "") + (d.repro || "") : '<span class="muted">(sem descrição)</span>'}
+        ${d.comments.length ? `<hr><b>Comentários</b>${d.comments.map(c => `<div><b>${esc(c.who)}:</b> ${c.html}</div>`).join("")}` : ""}</div>` : '<div class="muted">carregando…</div>'}
+      <div class="acts">
+        ${r && r.busy ? '<span class="muted">Trabalhando nisso… acompanhe na conversa abaixo (esta tela atualiza sozinha).</span>'
+          : st === "pr_aberto" ? `<a href="${esc(r.prUrl)}" target="_blank" rel="noopener">Ver o PR no Bitbucket ↗</a>
+              ${r.release ? `<span>✅ Liberado para a QA (${esc(r.release.para)}) em ${esc(r.release.at)}</span>
+                  ${(() => { const t = (r.release.teamsStatus || {}).status;
+                    return t === "enviado" ? "<span>💬 Mensagem enviada no Teams</span>"
+                      : t === "falhou" ? `<span class="muted">💬 Teams não enviou (${esc(r.release.teamsStatus.error || "")})</span> <a href="${esc(r.release.teams)}" target="_blank" rel="noopener">Avisar no Teams ↗</a>`
+                      : '<span class="muted">💬 Enviando no Teams pela extensão… (Chrome precisa estar aberto)</span>'; })()}`
+                : r.prState === "MERGED" ? `<button class="pr" data-qa="${b.id}">Liberar para QA</button><span class="muted">PR mesclado: finaliza a tarefa e passa o bug para a QA</span>`
+                : `<span class="muted">PR ${esc(r.prState === "DECLINED" ? "recusado" : "aguardando merge")}: o botão de QA aparece depois do merge</span>`}`
+          : `<button class="go" data-run="${b.id}">${r ? "Tentar de novo" : "Criar branch e tentar resolver"}</button>
+             <span class="muted">cria a branch a partir de ${esc(BASE)} atualizada; não abre PR sozinho</span>`}
+        ${["pronto", "revisar"].includes(st) && !r.dirty ? `<button class="pr" data-pr="${b.id}" ${BB ? "" : "disabled title='Configure o Bitbucket'"}>Abrir PR para ${esc(BASE)} (Bitbucket)</button>` : ""}
+        <span class="muted" id="msg-${b.id}"></span></div>
+      ${r ? `<div class="sec">Conversa com o Claude neste conserto</div><div class="chat" id="chat-${b.id}"></div>
+        ${st === "pr_aberto" ? "" : `<div class="acts"><input id="ci-${b.id}" style="flex:1;min-width:200px" placeholder="Dê um comando para este conserto (ex.: use outra abordagem, olhe o arquivo X)…">
+          <button class="go" data-send="${b.id}" title="O Claude recebe na hora, sem parar o que está fazendo (ex.: 'o que você está fazendo?')">Enviar</button>
+          ${r.busy ? `<button class="go" data-sendint="${b.id}" title="Corta o que ele está fazendo agora e segue só o seu comando">Interromper e enviar</button>` : ""}
+          ${r.busy ? `<button class="stop" data-stop="${b.id}">Parar</button>` : ""}
+          ${r.dirty && !r.busy ? `<button class="pr" data-val="${b.id}">Validar de novo (testes + revisão)</button>` : ""}</div>`}` : ""}
+      ${r && st === "sem_solucao" ? `<div class="todo bad"><b>Não consegui resolver</b><div>${esc(r.motivo)}</div></div>` : ""}
+      ${r && ["pronto", "revisar", "pr_aberto"].includes(st) && r.review ? result(r) : ""}
+      ${r ? `<div class="sec">O que foi feito passo a passo</div>${steps(r)}` : ""}
+    </div></details>`;
+}
+async function loadDetail(id) {
+  if (details[id]) return;
+  try { details[id] = await (await fetch("/api/item/" + id)).json(); } catch (e) { details[id] = {repro:"", description:"(não consegui ler o bug)", comments:[]}; }
+  lastSig = ""; refresh();
+}
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/bugs")).json();
+    TOKEN = s.token; BASE = s.base || BASE; BB = s.bitbucket !== false;
+    $("sub").textContent = s.error ? "Erro ao buscar os bugs: " + s.error
+      : s.bugs.length ? `${s.bugs.length} bug(s) atribuído(s) a você · branch nova a partir de ${BASE} · PR sempre para ${BASE} (Bitbucket)` : "Nenhum bug atribuído a você agora.";
+    if (document.visibilityState === "visible" && Date.now() - lastRead > 15000) {   // olhando o bug aberto = voltou: cancela os lembretes
+      lastRead = Date.now(); [...opened].forEach(id => post("/api/bug/read/" + id).catch(() => {})); }
+    const sig = JSON.stringify(s.bugs) + Object.keys(details).join();
+    if (sig === lastSig || ["TEXTAREA", "INPUT"].includes(document.activeElement?.tagName)) return;
+    lastSig = sig;
+    $("list").innerHTML = s.bugs.length ? s.bugs.map(render).join("") : '<div class="empty muted">Nenhum bug para você.</div>';
+    document.querySelectorAll("details.bug").forEach(d => d.addEventListener("toggle", () => {
+      const id = +d.dataset.id; if (d.open) { opened.add(id); loadDetail(id); } else opened.delete(id); }));
+    document.querySelectorAll("[data-run]").forEach(b => b.onclick = () => run(b));
+    document.querySelectorAll("[data-pr]").forEach(b => b.onclick = () => openPr(b));
+    document.querySelectorAll("[data-qa]").forEach(b => b.onclick = () => liberar(b));
+    document.querySelectorAll("[data-send]").forEach(b => b.onclick = () => enviar(b.dataset.send));
+    document.querySelectorAll("[data-sendint]").forEach(b => b.onclick = () => enviar(b.dataset.sendint, true));
+    document.querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => { await post("/api/bug/stop/" + b.dataset.stop); lastSig = ""; refresh(); });
+    document.querySelectorAll("[data-val]").forEach(b => b.onclick = async () => {
+      if (!confirm("Validar de novo: faz o commit das mudanças, roda os testes e a revisão (leva alguns minutos)?")) return;
+      const r = await post("/api/bug/validate/" + b.dataset.val); if (!r.ok) alert(r.error); lastSig = ""; refresh(); });
+    document.querySelectorAll("[data-cfg]").forEach(b => b.onclick = () => salvarCfg(b.dataset.cfg));
+    document.querySelectorAll("input[id^=ci-]").forEach(i => i.onkeydown = e => { if (e.key === "Enter") enviar(i.id.slice(3)); });
+    [...opened].forEach(pintarChat);
+  } catch (e) { $("sub").textContent = "Painel sem conexão com o servidor local."; }
+}
+async function run(btn) {
+  const id = btn.dataset.run;
+  if (!confirm(`Criar a branch do bug ${id} a partir de ${BASE} atualizada e tentar corrigir? Leva alguns minutos e roda os testes. Nada é enviado ao Bitbucket.`)) return;
+  btn.disabled = true;
+  const r = await post("/api/bug/run/" + id);
+  if (!r.ok) { $("msg-" + id).textContent = "Não iniciou: " + r.error; btn.disabled = false; return; }
+  lastSig = ""; setTimeout(refresh, 600);
+}
+async function openPr(btn) {
+  const id = btn.dataset.pr, b = (await (await fetch("/api/bugs")).json()).bugs.find(x => x.id == id), r0 = b && b.run;
+  if (!r0) return;
+  if (!confirm(`Enviar a branch ${r0.branch} ao Bitbucket e abrir um PR para ${r0.base}?` + (r0.status === "revisar" ? "\n\nAtenção: a revisão pediu para conferir alguns pontos antes." : ""))) return;
+  btn.disabled = true; $("msg-" + id).textContent = "abrindo o PR…";
+  const r = await post("/api/bug/pr/" + id);
+  $("msg-" + id).textContent = r.ok ? "PR aberto ✔" : "Não abriu: " + r.error;
+  if (!r.ok) btn.disabled = false;
+  lastSig = ""; refresh();
+}
+async function salvarCfg(id, quiet) {
+  const r = await post("/api/bug/settings/" + id, {effort: document.querySelector(`[data-effort="${id}"]`).value, estimate: document.querySelector(`[data-est="${id}"]`).value});
+  if (!quiet) $("msg-" + id).textContent = r.ok ? "Esforço salvo ✔" : "Não salvou: " + r.error;
+  return r.ok;
+}
+async function enviar(id, interrupt) {
+  const i = $("ci-" + id), text = i.value.trim(); if (!text) return;
+  i.disabled = true;
+  const r = await post("/api/bug/chat/" + id, {text, interrupt: !!interrupt});
+  if (!r.ok) { i.disabled = false; $("msg-" + id).textContent = r.error; return; }
+  i.value = ""; lastSig = ""; await refresh(); pintarChat(+id);
+}
+const chats = {}, chatSig = {};
+async function pintarChat(id) {
+  const el = $("chat-" + id); if (!el) return;
+  try { chats[id] = await (await fetch("/api/bug/chat/" + id)).json(); } catch (e) { return; }
+  const sig = JSON.stringify(chats[id].messages.length) + chats[id].busy; if (el.dataset.sig === sig) return;
+  const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  el.dataset.sig = sig;
+  el.innerHTML = chats[id].messages.map(m => `<div class="m ${esc(m.role)}">${esc(m.text)}<small>${esc(m.ts)}</small></div>`).join("")
+    + (chats[id].busy ? '<div class="m tool">… Claude trabalhando</div>' : "") || '<span class="muted">Nada ainda. Quando o Claude começar, a conversa aparece aqui; você pode dar comandos depois.</span>';
+  if (bottom) el.scrollTop = el.scrollHeight;
+}
+setInterval(() => [...opened].forEach(pintarChat), 2000);
+async function liberar(btn) {
+  const id = btn.dataset.qa;
+  if (!await salvarCfg(id, true)) { $("msg-" + id).textContent = "Valores de esforço inválidos."; return; }
+  const b = (await (await fetch("/api/bugs")).json()).bugs.find(x => x.id == id), c = b.run.settings;
+  if (!c.estimate) { $("msg-" + id).textContent = "Preencha o Original Estimate (horas) antes de liberar."; return; }
+  if (!confirm(`Liberar o bug ${id} para a QA?\n\n• a tarefa vinculada vai para Done com Original Estimate = Remaining Work = ${c.estimate} h\n• o bug recebe Effort ${c.effort ?? "(não informado)"}, vai para Waiting QA e fica com a QA\n• um comentário e uma mensagem no Teams avisam que já está disponível para teste`)) return;
+  btn.disabled = true; $("msg-" + id).textContent = "liberando…";
+  const r = await post("/api/bug/qa/" + id);
+  $("msg-" + id).textContent = r.ok ? "Liberado ✔ a extensão envia a mensagem no Teams" : "Não liberou: " + r.error;
+  if (!r.ok) btn.disabled = false;
+  lastSig = ""; refresh();
+}
+refresh(); setInterval(refresh, 4000);
+</script>
+<script src="/nav.js"></script>
+</body>
+</html>

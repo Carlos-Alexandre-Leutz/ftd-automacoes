@@ -411,6 +411,62 @@ def add_comment(wid, text):
         return json.load(r)
 
 
+def add_comment_html(wid, html_text):
+    """Comentário com HTML pronto (para @menção). Só use com texto já escapado."""
+    w = get(f"{BASE}/_apis/wit/workitems/{wid}", {"fields": "System.TeamProject", "api-version": "7.1"})
+    proj = urllib.parse.quote(w["fields"]["System.TeamProject"])
+    req = urllib.request.Request(f"{BASE}/{proj}/_apis/wit/workItems/{wid}/comments?api-version=7.1-preview.4",
+                                 data=json.dumps({"text": html_text}).encode(), method="POST",
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def find_person(name):
+    """Pessoa pelo nome, a partir dos itens atribuídos a ela: {displayName, uniqueName, id} (o PAT não lê o diretório de identidades)."""
+    q = f"SELECT [System.Id] FROM workitems WHERE [System.AssignedTo] CONTAINS '{name.replace(chr(39), '')}' ORDER BY [System.ChangedDate] DESC"
+    req = urllib.request.Request(f"{BASE}/{urllib.parse.quote(work_project())}/_apis/wit/wiql?api-version=7.1&$top=5", data=json.dumps({"query": q}).encode(),
+                                 method="POST", headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        ids = [w["id"] for w in json.load(r)["workItems"]][:5]
+    for i in ids:
+        a = get(f"{BASE}/_apis/wit/workitems/{i}", {"fields": "System.AssignedTo", "api-version": "7.1"})["fields"].get("System.AssignedTo")
+        if a and name.lower() in a["displayName"].lower():
+            return {"displayName": a["displayName"], "uniqueName": a["uniqueName"], "id": a["id"]}
+    raise RuntimeError(f"não encontrei '{name}' no Azure Boards (ela precisa ter ao menos um item atribuído)")
+
+
+def create_child_task(parent, title):
+    """Tarefa com o mesmo nome do item, no meu nome, mesma sprint/área e vinculada (filha) ao item. Reaproveita se já existir."""
+    w = get(f"{BASE}/_apis/wit/workitems/{parent}", {"$expand": "relations", "api-version": "7.1"})
+    f = w["fields"]
+    kids = [int(r["url"].rsplit("/", 1)[-1]) for r in w.get("relations") or [] if r["rel"] == "System.LinkTypes.Hierarchy-Forward"]
+    uid = me()
+    for k in kids:
+        c = get(f"{BASE}/_apis/wit/workitems/{k}", {"fields": "System.Title,System.WorkItemType,System.AssignedTo", "api-version": "7.1"})["fields"]
+        if c.get("System.WorkItemType") == "Task" and c.get("System.Title") == title and (c.get("System.AssignedTo") or {}).get("id") == uid:
+            return k
+    user = get(f"{BASE}/_apis/connectionData", {"api-version": "7.1-preview"})["authenticatedUser"]
+    mail = (user.get("properties", {}).get("Account") or {}).get("$value") or user["providerDisplayName"]
+    ops = [{"op": "add", "path": "/fields/System.Title", "value": title},
+           {"op": "add", "path": "/fields/System.AssignedTo", "value": mail},
+           {"op": "add", "path": "/fields/System.AreaPath", "value": f["System.AreaPath"]},
+           {"op": "add", "path": "/fields/System.IterationPath", "value": f["System.IterationPath"]},
+           {"op": "add", "path": "/relations/-", "value": {"rel": "System.LinkTypes.Hierarchy-Reverse", "url": w["url"]}}]
+    proj = urllib.parse.quote(f["System.TeamProject"])
+    req = urllib.request.Request(f"{BASE}/{proj}/_apis/wit/workitems/$Task?api-version=7.1", data=json.dumps(ops).encode(), method="POST",
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json-patch+json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)["id"]
+
+
+def set_state_assignee(wid, state=None, assignee=None, fields=None):
+    ops = ([{"op": "add", "path": "/fields/System.State", "value": state}] if state else []) + \
+          ([{"op": "add", "path": "/fields/System.AssignedTo", "value": assignee}] if assignee else []) + \
+          [{"op": "add", "path": f"/fields/{k}", "value": v} for k, v in (fields or {}).items()]
+    return _patch(wid, ops)
+
+
 def log_hours(wid, hours, note=None):
     """Soma as horas ao 'Completed Work', abate do 'Remaining Work' e, se houver texto, comenta na tarefa."""
     f = get(f"{BASE}/_apis/wit/workitems/{wid}", {"fields": "Microsoft.VSTS.Scheduling.CompletedWork,Microsoft.VSTS.Scheduling.RemainingWork", "api-version": "7.1"})["fields"]

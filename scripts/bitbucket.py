@@ -6,12 +6,14 @@ Permissões do token: read:user:bitbucket, read:repository:bitbucket, read:pullr
 e, para aprovar/comentar, write:pullrequest:bitbucket.
 
 Uso:  bitbucket.py me | prs | pr <id>
+      bitbucket.py create <origem> <destino> <título> <link-da-task> <solução> [--reviewer "Nome"]... [--delete-branch]
 """
 import base64
 import json
 import os
 import re
 import sys
+import unicodedata
 import urllib.parse
 import urllib.request
 
@@ -113,10 +115,59 @@ def comment(pr_id, text):
     return _req("POST", f"{repo()}/pullrequests/{pr_id}/comments", body={"content": {"raw": text}})
 
 
+def pr_state(pr_id):
+    """OPEN, MERGED, DECLINED ou SUPERSEDED."""
+    return _req("GET", f"{repo()}/pullrequests/{pr_id}", {"fields": "state"})["state"]
+
+
+def find_user(name):
+    """Acha o account_id pelo nome (parte do nome basta, sem acento/caixa) entre autores e revisores dos PRs recentes:
+    o token não lê a lista de membros do workspace."""
+    norm = lambda t: "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+    url = f"{repo()}/pullrequests?state=MERGED&state=OPEN&pagelen=50&fields=values.reviewers,values.author,next"
+    found, vistos = [], set()
+    for _ in range(4):
+        page = _req("GET", url)
+        for pr in page.get("values", []):
+            for u in [pr.get("author")] + pr.get("reviewers", []):
+                if u and u["account_id"] not in vistos:
+                    vistos.add(u["account_id"])
+                    if all(p in norm(u["display_name"]) for p in norm(name).split()):
+                        found.append(u)
+        url = page.get("next")
+        if found or not url:
+            break
+    if len(found) != 1:
+        raise SystemExit(f"revisor '{name}': {len(found)} resultados ({[u['display_name'] for u in found]})")
+    return found[0]["account_id"]
+
+
+def create_pr(title, source, dest, description, reviewers=(), close_source_branch=True):
+    """Abre um PR (branch já enviada ao Bitbucket). Exige write:pullrequest. Devolve (id, link).
+    reviewers: nomes de membros do workspace. Imagens na descrição não têm endpoint na API: anexe pela tela."""
+    body = {"title": title, "description": description, "close_source_branch": close_source_branch,
+            "source": {"branch": {"name": source}}, "destination": {"branch": {"name": dest}}}
+    if reviewers:
+        body["reviewers"] = [{"account_id": find_user(r)} for r in reviewers]
+    pr = _req("POST", f"{repo()}/pullrequests", body=body)
+    return pr["id"], pr["links"]["html"]["href"]
+
+
+def descricao_template(link_task, solucao):
+    """Descrição no template do time: preenche só Descrição e Solução; Coverage e Sonar ficam como vêm."""
+    return (f"#### Descrição e link da task\n{link_task}\n\n#### Solução efetuada\n{solucao}\n\n"
+            "#### Testes (Coverage)\n<!-- deixar como vem no template -->\n\n#### Sonar\n<!-- deixar como vem no template -->\n")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "me":
         print(json.dumps(me(), ensure_ascii=False, indent=2))
+    elif cmd == "create" and len(sys.argv) > 6:
+        a = sys.argv[2:]
+        revs = [a[i + 1] for i, x in enumerate(a) if x == "--reviewer" and i + 1 < len(a)]
+        n, url = create_pr(a[2], a[0], a[1], descricao_template(a[3], a[4]), revs, "--delete-branch" in a)
+        print(n, url)
     elif cmd == "prs":
         print(json.dumps(pending_prs(), ensure_ascii=False, indent=2))
     elif cmd == "pr" and len(sys.argv) > 2:

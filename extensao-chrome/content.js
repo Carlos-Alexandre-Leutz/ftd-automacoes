@@ -13,6 +13,29 @@ setInterval(() => tick(false), 2000);
 setInterval(() => tick(true), 30000);
 tick(true);
 
+// --- Envio pedido pelo painel: só a aba aberta pela extensão para essa mensagem age; as outras só avisam que existem ---
+let enviando = false;
+async function enviarPedido(texto) {
+  const t0 = Date.now(), vazio = (ed) => !ed.innerText.replace(/\s/g, "");
+  let ed = null;
+  while (Date.now() - t0 < 60000 && !(ed = $('[data-tid="ckeditor"]'))) await new Promise((r) => setTimeout(r, 500));
+  if (!ed) return chrome.runtime.sendMessage({ outboxDone: { ok: false, error: "caixa de mensagem do Teams não apareceu (entre no Teams no Chrome)" } });
+  await new Promise((r) => setTimeout(r, 2500));  // o Teams preenche o texto do link logo depois de abrir
+  if (vazio(ed)) { ed.focus(); document.execCommand("insertText", false, texto); await new Promise((r) => setTimeout(r, 500)); }
+  const botao = $('[data-tid="newMessageCommands-send"]');
+  if (botao) botao.click();
+  else { ed.focus(); ed.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true })); }
+  for (let i = 0; i < 16; i++) {  // enviou de fato quando a caixa esvazia
+    await new Promise((r) => setTimeout(r, 500));
+    if (vazio(ed)) return chrome.runtime.sendMessage({ outboxDone: { ok: true } });
+  }
+  chrome.runtime.sendMessage({ outboxDone: { ok: false, error: "não consegui apertar enviar: confira no Teams" } });
+}
+setInterval(() => {
+  if (enviando) return;
+  try { chrome.runtime.sendMessage({ outboxJob: true }, (r) => { if (r && r.text && !enviando) { enviando = true; enviarPedido(r.text); } }); } catch (e) { /* extensão recarregada */ }
+}, 3000);
+
 // --- IA no Teams: só lê o chat quando você clica; nunca envia nada ---
 const $ = (s, r = document) => r.querySelector(s);
 function lerChat() {

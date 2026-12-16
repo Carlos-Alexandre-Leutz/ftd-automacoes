@@ -1,13 +1,29 @@
 {
   "manifest_version": 3,
   "name": "FTD automações · ponte do Teams",
-  "version": "1.0",
-  "description": "Avisa o painel local (127.0.0.1:8765) quando você leu ou respondeu mensagens no Teams. Só envia o número de não lidas, se a aba está em foco e o título da aba.",
-  "host_permissions": ["http://127.0.0.1:8765/*"],
-  "background": { "service_worker": "background.js" },
-  "content_scripts": [{
-    "matches": ["https://teams.cloud.microsoft/*", "https://teams.microsoft.com/*", "https://teams.live.com/*"],
-    "js": ["content.js"],
-    "run_at": "document_idle"
-  }]
+  "version": "1.1",
+  "description": "Avisa o painel local (127.0.0.1:8765) quando você leu ou respondeu mensagens no Teams e envia no Teams as mensagens que o próprio painel pede (ex.: aviso de bug liberado para teste). Só fala com o painel local.",
+  "host_permissions": [
+    "http://127.0.0.1:8765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://teams.cloud.microsoft/*",
+        "https://teams.microsoft.com/*",
+        "https://teams.live.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "alarms",
+    "storage"
+  ]
 }

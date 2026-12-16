@@ -174,36 +174,36 @@ def decide(model, detail, files, tests):
     reqs = model["requisitos"]
     if any(r["status"] == "nao_atendido" for r in reqs):
         final = "alterar"
-        motivos.append("Faltou atender algum requisito da tarefa.")
+        motivos.append("Algum requisito da tarefa não foi atendido.")
     elif any(r["status"] == "nao_verificavel" for r in reqs) and final == "aprovar":
         final = "comentar"
-        motivos.append("Não deu para confirmar algum requisito só pelo código.")
+        motivos.append("Requisito não confirmado só pelo código.")
     if any(p["severidade"] in ("alta", "media") for p in model["problemas"]):
         final = "alterar"
-        motivos.append("O revisor encontrou um problema relevante no código.")
+        motivos.append("Problema relevante no código.")
     if sensitive and final == "aprovar":
         final = "comentar"
-        motivos.append("Mexe em área sensível (" + ", ".join(sensitive[:3]) + "): precisa do seu olhar.")
+        motivos.append("Área sensível (" + ", ".join(sensitive[:3]) + "): revise você.")
     if not reqs and final == "aprovar":
         final = "comentar"
-        motivos.append("Não consegui entender os requisitos da tarefa.")
+        motivos.append("Requisitos da tarefa não ficaram claros.")
     sem_testes = final
     if tests is None:
         if final == "aprovar":
             final = "comentar"
-            motivos.append("Os testes ainda não rodaram.")
+            motivos.append("Testes não rodaram.")
     elif tests.get("semTestes"):
         if final == "aprovar":
             final = "comentar"
         motivos.append(M_SEM_TESTE)
     elif not tests["ok"]:
         final = "alterar"
-        motivos.append("O PR quebrou testes que passavam: " + (", ".join(tests.get("regressoes", [])[:5]) or tests["linha"]))
+        motivos.append("Testes quebrados: " + (", ".join(tests.get("regressoes", [])[:5]) or tests["linha"]))
     return final, sem_testes, motivos
 
 
-M_SEM_TAREFA = "O PR não tem tarefa vinculada."
-M_SEM_TESTE = "Nenhum teste cobre o código alterado, então não dá para confirmar que tudo continua funcionando."
+M_SEM_TAREFA = "PR sem tarefa vinculada."
+M_SEM_TESTE = "Nenhum teste cobre o código alterado."
 
 ICON = {"atendido": "✅", "nao_atendido": "❌", "nao_verificavel": "⚠️"}
 
@@ -216,38 +216,42 @@ def resumo_curto(model, final, motivos, tests, changed=()):
     graves = [f"{p['arquivo']}: {p['descricao']}" for p in model["problemas"] if p["severidade"] in ("alta", "media")]
     titulo = {"aprovar": "Aprovado", "alterar": "Pedir alteração", "comentar": "Precisa de revisão manual"}[final]
     if final == "aprovar":
-        return {"titulo": titulo, "porque": "Requisitos da tarefa atendidos e testes passaram.", "acoes": ["Nada a fazer: pode aprovar."],
-                "comentario": None, "feito": feito, "faltou": faltou, "graves": graves, "acao": "Aprovar: requisitos atendidos e testes passaram."}
+        return {"titulo": titulo, "porque": "Requisitos atendidos e testes passaram.", "acoes": ["Pode aprovar."],
+                "comentario": None, "feito": feito, "faltou": faltou, "graves": graves, "acao": "Pode aprovar."}
+    cut = lambda t, n=110: t if len(t) <= n else t[:n].rstrip() + "…"  # noqa: E731
     acoes, pedidos = [], []
-    arquivos = ", ".join(os.path.basename(p) for p in changed[:3]) or "os arquivos alterados"
     if M_SEM_TESTE in motivos:
-        acoes.append("Comente no PR pedindo um teste que cubra a área alterada (ou a justificativa de não ter). Com isso resolvido, pode aprovar.")
-        pedidos.append(f"Não encontrei testes cobrindo as alterações ({arquivos}). Você pode adicionar um teste ou explicar por que não é necessário?")
+        acoes.append("Pedir um teste para a área alterada (ou a justificativa).")
+        pedidos.append("Falta teste para a área alterada. Pode adicionar um ou explicar por que não precisa?")
     if M_SEM_TAREFA in motivos:
-        acoes.append("Peça ao autor para vincular a tarefa (PBI/bug) ao PR.")
-        pedidos.append("Não achei tarefa vinculada ao PR. Pode linkar a tarefa na descrição?")
+        acoes.append("Pedir ao autor para vincular a tarefa.")
+        pedidos.append("Pode vincular a tarefa (PBI/bug) ao PR?")
     for f in faltou:
-        acoes.append(f"Peça ao autor para ajustar: {f}")
-        pedidos.append(f"Pelo que a tarefa pede, ainda falta: {f}.")
+        acoes.append(cut("Pedir ajuste: " + f))
+        pedidos.append(cut("Falta: " + f))
     for g in graves:
-        acoes.append(f"Confira este ponto do código e comente se concordar: {g}")
-        pedidos.append(f"Possível problema no código — {g}.")
-    quebrados = [m for m in motivos if m.startswith("O PR quebrou testes")]
+        acoes.append(cut("Conferir: " + g))
+        pedidos.append(cut("Possível problema: " + g))
+    quebrados = [m for m in motivos if m.startswith("Testes quebrados")]
     if quebrados:
-        acoes.append("Peça ao autor para corrigir os testes que passaram a falhar.")
-        pedidos.append(quebrados[0].replace("O PR quebrou testes que passavam", "Estes testes passaram a falhar") + ".")
+        acoes.append("Pedir para corrigir os testes que quebraram.")
+        pedidos.append(cut(quebrados[0]))
     for m in motivos:
-        if m.startswith("Mexe em área sensível"):
-            acoes.append("Revise você mesmo o código dessa área antes de aprovar.")
-        if m.startswith("Os testes ainda não rodaram") or m.startswith("Não consegui entender"):
-            acoes.append("O job não conseguiu concluir a análise: revise o PR manualmente.")
-    comentario = None
-    if pedidos:
-        abre = ("Olá! Revisei este PR e os requisitos da tarefa parecem atendidos no código. Antes de aprovar:"
-                if feito and not faltou else "Olá! Revisei este PR e preciso de alguns ajustes antes de aprovar:")
-        comentario = abre + "\n" + "\n".join(f"- {p}" for p in pedidos) + "\n\nObrigado!"
-    acoes = list(dict.fromkeys(acoes)) or ["Revise o PR manualmente."]
-    return {"titulo": titulo, "porque": " ".join(motivos[:3]) or "Faltou informação para decidir.", "acoes": acoes,
+        if m.startswith("Teste na tela") or m.startswith("O teste na tela") or m.startswith("Não deu para confirmar na tela"):
+            acoes.append(cut(m))
+            pedidos.append(cut(m))
+        if m.startswith("Testes do front falharam"):
+            acoes.append("Pedir para corrigir os testes do front."); pedidos.append(cut(m))
+        if m.startswith("Nenhum teste do front"):
+            acoes.append("Pedir um teste do front para o que mudou."); pedidos.append("Falta teste do front para o que mudou.")
+        if m.startswith("Área sensível"):
+            acoes.append("Revisar você mesmo essa área.")
+        if m.startswith("Testes não rodaram") or m.startswith("Requisitos da tarefa não ficaram"):
+            acoes.append("Análise incompleta: revise o PR manualmente.")
+    acoes = list(dict.fromkeys(acoes))[:4] or ["Revisar o PR manualmente."]
+    pedidos = list(dict.fromkeys(pedidos))[:4]
+    comentario = ("Olá! Antes de aprovar:\n" + "\n".join(f"- {p}" for p in pedidos) + "\nObrigado!") if pedidos else None
+    return {"titulo": titulo, "porque": " ".join(motivos[:2]) or "Faltou informação para decidir.", "acoes": acoes,
             "comentario": comentario, "feito": feito, "faltou": faltou, "graves": graves, "acao": acoes[0]}
 
 
@@ -278,6 +282,56 @@ def refresh(pr_id):
     json.dump(v, open(vp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 
+def emit_tests(pr_id, tests):
+    """Registra no painel o resultado dos testes do back (usado pelo tick logo depois de rodá-los)."""
+    if tests is None:
+        events.emit("step", pr_id, "Testes não executados")
+    elif tests.get("semTestes"):
+        events.emit("fail", pr_id, "Nenhum teste cobre a área alterada")
+    elif tests["ok"]:
+        selp = os.path.join(HERE, "..", "runs", f"pr-{pr_id}", "selection.json")
+        classes = json.load(open(selp, encoding="utf-8")).get("classes", []) if os.path.exists(selp) else []
+        events.emit("ok", pr_id, f"Testes: {tests.get('total', '?')} rodaram, nenhuma falha nova", detail=([f"• {c}" for c in classes[:30]] or None))
+    else:
+        events.emit("fail", pr_id, f"Testes quebraram: {tests.get('novas', '?')} falha(s) nova(s)")
+
+
+def analisar(pr_id, detail):
+    """Fase 1: lê a tarefa (PBI/bug) pela API, o diff e o código; o modelo extrai as regras de negócio e confere o que foi feito.
+    Grava runs/pr-<id>/analysis.json e registra cada passo, com hora, no painel."""
+    events.emit("step", pr_id, "Lendo a tarefa (PBI/bug) pela API: iniciou")
+    files, diff = get_diff(detail, pr_id)
+    works = describe_work_items(detail["workItems"])
+    itens = ", ".join(f"{w['type']} {w['id']}" for w in detail["workItems"])
+    limpo = lambda t: re.sub(r"\[TEC[^\]]*\]\s*", "", t or "")
+    pedido = [f"{w['type']} {w['id']}: {limpo(w['title'])}" for w in detail["workItems"]]
+    events.emit("ok" if detail["workItems"] else "fail", pr_id, f"Tarefa lida: {itens}" if detail["workItems"] else "PR sem tarefa vinculada",
+                detail=pedido or None)
+    events.emit("step", pr_id, "Lendo as regras de negócio e conferindo no código: iniciou")
+    prompt = (PROMPT.replace("{id}", str(detail["id"])).replace("{title}", detail["title"])
+              .replace("{branch}", detail["branch"]).replace("{target}", detail["target"])
+              .replace("{pr_description}", detail["description"] or "(vazia)").replace("{work_items}", works)
+              .replace("{comments}", "\n".join(f"- {c['author']}: {c['text']}" for c in detail["comments"]) or "(nenhum)")
+              .replace("{files}", "\n".join(files)).replace("{diff}", diff))
+    src_dir = os.path.expanduser(f"~/reviews/work/vulcano-pr-{pr_id}-src")
+    subprocess.run(["git", "-C", MIRROR, "worktree", "remove", "--force", src_dir], capture_output=True)
+    git("worktree", "add", "--detach", src_dir, detail["source"])
+    try:
+        model = ask_model(prompt, src_dir)
+    finally:
+        subprocess.run(["git", "-C", MIRROR, "worktree", "remove", "--force", src_dir], capture_output=True)
+    reqs = model["requisitos"]
+    ok_n = sum(q["status"] == "atendido" for q in reqs)
+    if model.get("explicacao"):
+        events.emit("ok", pr_id, "Código analisado: o que o PR faz", detail=[f"• {x}" for x in model["explicacao"]])
+    events.emit("ok" if reqs and ok_n == len(reqs) else "fail", pr_id, f"Requisitos: {ok_n} de {len(reqs)} atendidos",
+                detail=[f"{ICON[q['status']]} Critério: {q['texto']}\nO que foi feito: {q['evidencia']}" for q in reqs])
+    out = os.path.join(HERE, "..", "runs", f"pr-{pr_id}")
+    os.makedirs(out, exist_ok=True)
+    json.dump({"model": model, "files": files}, open(os.path.join(out, "analysis.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    return model, files
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -285,52 +339,46 @@ def main():
         return refresh(sys.argv[2])
     pr_id = sys.argv[1]
     no_tests = "--no-tests" in sys.argv
-    events.emit("step", pr_id, "Lendo a tarefa e analisando o código")
+    out = os.path.join(HERE, "..", "runs", f"pr-{pr_id}")
     try:
         detail = prsource.detail(pr_id)
-        files, diff = get_diff(detail, pr_id)
-        prompt = (PROMPT.replace("{id}", str(detail["id"])).replace("{title}", detail["title"])
-                  .replace("{branch}", detail["branch"]).replace("{target}", detail["target"])
-                  .replace("{pr_description}", detail["description"] or "(vazia)")
-                  .replace("{work_items}", describe_work_items(detail["workItems"]))
-                  .replace("{comments}", "\n".join(f"- {c['author']}: {c['text']}" for c in detail["comments"]) or "(nenhum)")
-                  .replace("{files}", "\n".join(files)).replace("{diff}", diff))
-        src_dir = os.path.expanduser(f"~/reviews/work/vulcano-pr-{pr_id}-src")
-        subprocess.run(["git", "-C", MIRROR, "worktree", "remove", "--force", src_dir], capture_output=True)
-        git("worktree", "add", "--detach", src_dir, detail["source"])
-        try:
-            model = ask_model(prompt, src_dir)
-        finally:
-            subprocess.run(["git", "-C", MIRROR, "worktree", "remove", "--force", src_dir], capture_output=True)
+        if "--analise" in sys.argv:  # só a fase 1 (o tick chama assim e depois roda testes e tela)
+            analisar(pr_id, detail)
+            return
+        ap, tick_flow = os.path.join(out, "analysis.json"), os.path.exists(os.path.join(out, "analysis.json"))
+        if tick_flow:
+            a = json.load(open(ap, encoding="utf-8"))
+            model, files = a["model"], a["files"]
+        else:  # uso avulso: faz tudo aqui
+            model, files = analisar(pr_id, detail)
         tests = None if no_tests else test_summary(pr_id)
         final, sem_testes, motivos = decide(model, detail, files, tests)
-        out = os.path.join(HERE, "..", "runs", f"pr-{pr_id}")
         os.makedirs(out, exist_ok=True)
+        try:
+            ui = json.load(open(os.path.join(out, "ui.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            ui = None
+        try:
+            front = json.load(open(os.path.join(out, "front.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            front = None
+        if front and not front["ok"]:
+            final = "alterar"
+            motivos.append("Testes do front falharam: " + front["linha"][:100])
+        elif front and front.get("semTestes") and final == "aprovar":
+            final = "comentar"
+            motivos.append("Nenhum teste do front cobre o que mudou.")
+        if ui:
+            if ui["resultado"] == "falhou":
+                final = "alterar"
+                motivos.append("Teste na tela falhou: " + ui["resumo"][:120])
+            elif ui["resultado"] == "inconclusivo" and final == "aprovar":
+                final = "comentar"
+                motivos.append("Não deu para confirmar na tela: " + ui["resumo"][:120])
         curto = resumo_curto(model, final, motivos, tests, [f.split("\t")[-1] for f in files])
-        reqs = model["requisitos"]
-        ok_n = sum(q["status"] == "atendido" for q in reqs)
-        itens = ", ".join(f"{w['type']} {w['id']}" for w in detail["workItems"])
-        limpo = lambda t: re.sub(r"\[TEC[^\]]*\]\s*", "", t or "")
-        pedido = [f"{w['type']} {w['id']}: {limpo(w['title'])}" for w in detail["workItems"]]
-        events.emit("ok" if detail["workItems"] else "fail", pr_id,
-                    f"Tarefa lida: {itens} · {len(reqs)} requisito(s)" if detail["workItems"] else "PR sem tarefa vinculada",
-                    detail=(pedido + ["Requisitos entendidos:"] + [f"• {q['texto']}" for q in reqs]) if detail["workItems"] else None)
-        if model.get("explicacao"):
-            events.emit("ok", pr_id, "Código analisado: o que o PR faz", detail=[f"• {x}" for x in model["explicacao"]])
-        events.emit("ok" if reqs and ok_n == len(reqs) else "fail", pr_id, f"Requisitos: {ok_n} de {len(reqs)} atendidos",
-                    detail=[f"{ICON[q['status']]} Critério: {q['texto']}\nO que foi feito: {q['evidencia']}" for q in reqs])
-        if tests is None:
-            events.emit("step", pr_id, "Testes não executados")
-        elif tests.get("semTestes"):
-            events.emit("fail", pr_id, "Nenhum teste cobre a área alterada")
-        elif tests["ok"]:
-            selp = os.path.join(HERE, "..", "runs", f"pr-{pr_id}", "selection.json")
-            classes = json.load(open(selp, encoding="utf-8")).get("classes", []) if os.path.exists(selp) else []
-            events.emit("ok", pr_id, f"Testes: {tests.get('total', '?')} rodaram, nenhuma falha nova",
-                        detail=([f"• {c}" for c in classes[:30]] or None))
-        else:
-            events.emit("fail", pr_id, f"Testes quebraram: {tests.get('novas', '?')} falha(s) nova(s)")
-        json.dump({"final": final, "semTestes": sem_testes, "motivos": motivos, "modelo": model, "testes": tests, "curto": curto},
+        if not tick_flow:
+            emit_tests(pr_id, tests)
+        json.dump({"final": final, "semTestes": sem_testes, "motivos": motivos, "modelo": model, "testes": tests, "front": front, "ui": ui, "curto": curto},
                   open(os.path.join(out, "verdict.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         md = markdown(detail, model, final, sem_testes, motivos, tests)
         open(os.path.join(out, "verdict.md"), "w", encoding="utf-8").write(md)

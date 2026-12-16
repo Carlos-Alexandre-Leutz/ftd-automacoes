@@ -57,6 +57,9 @@ def send(title, body="", kind="novo"):
             _play("phone-incoming-call", 3)  # toque diferente do alarme dos PRs, 3 vezes
         elif kind == "teams":
             tocar_teams(2)
+        elif kind.startswith("bug_"):  # sons só dos bugs, diferentes dos de PR, reunião e Teams
+            _play({"bug_novo": "bell", "bug_inicio": "service-login", "bug_fim": "window-attention", "bug_lembrete": "dialog-warning"}.get(kind, "bell"),
+                  1 if kind == "bug_inicio" else 2)
         else:
             _play("alarm-clock-elapsed", 2)
     except (OSError, subprocess.SubprocessError):

@@ -8,6 +8,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +26,8 @@ import resumo  # noqa: E402
 import agenda  # noqa: E402
 import notify  # noqa: E402
 import assist  # noqa: E402
+import bugs  # noqa: E402
+import outbox  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
 RUNS = os.path.join(HERE, "..", "runs")
@@ -86,20 +89,68 @@ def pr_live(pr):
     return c
 
 
+def tela_live(pr):
+    """Andamento do teste na tela (cenário N de M, ações, última atividade) e se parece travado; None quando não está rodando."""
+    try:
+        v = json.load(open(os.path.join(RUNS, f"pr-{pr}", "ui-live.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if v.get("fim") or not v.get("total"):
+        return None
+    idade = int(time.time() - v.get("ultima", time.time()))
+    return {"atual": v.get("atual", 0), "total": v["total"], "nome": v.get("nome", ""), "acoes": v.get("acoes", 0), "idade": idade,
+            "travado": idade > int(v.get("stall", 180)) // 2, "minutos": int((time.time() - v.get("inicio", time.time())) // 60)}
+
+
+def etapas(steps, state):
+    """Checklist do que já rodou neste PR, lido das mensagens do job: [{nome, estado: feito|falhou|pendente, texto}]."""
+    def achar(*prefixos):
+        return next((s for s in reversed(steps) if s["msg"].startswith(prefixos)), None)
+    E = []
+    def add(nome, s, ok_texto=None):
+        if not s:
+            E.append({"nome": nome, "estado": "pendente", "texto": ""})
+        else:
+            E.append({"nome": nome, "estado": "falhou" if s["kind"] in ("fail", "error") else "feito", "texto": ok_texto or s["msg"][:140]})
+    t = achar("Tarefa lida", "PR sem tarefa")
+    add("Ler a tarefa (PBI/bug)", t)
+    rq = achar("Requisitos:")
+    m = re.match(r"Requisitos: (\d+) de (\d+)", rq["msg"]) if rq else None
+    if m:
+        ok, n = int(m.group(1)), int(m.group(2))
+        E.append({"nome": "Regras de negócio", "estado": "feito" if ok == n else "falhou", "texto": f"{n} encontrada(s): {ok} passaram, {n - ok} não passaram"})
+    else:
+        E.append({"nome": "Regras de negócio", "estado": "pendente", "texto": ""})
+    add("Testes do back-end (só o que mudou)", achar("Testes:", "Nenhum teste cobre", "Testes quebraram", "Testes não executados"))
+    add("Testes do front-end (só o que mudou)", achar("Testes do front"))
+    add("Teste na tela (clicando)", achar("Teste na tela"))
+    add("Resultado", achar("Veredito"))
+    return E
+
+
 def group_by_pr(events, running):
     """Um grupo por PR (na ordem em que apareceram); eventos sem PR só entram se forem erro."""
     groups, order = {}, []
     for e in events:
-        if not e.get("pr") or e["pr"] in ("0", "base", "99"):
+        if not e.get("pr") or e["pr"] in ("0", "base", "99") or str(e["pr"]).startswith("bug-"):  # bugs têm tela própria
             continue
-        g = groups.setdefault(e["pr"], {"pr": e["pr"], "steps": []})
+        g = groups.setdefault(e["pr"], {"pr": e["pr"], "steps": [], "history": []})
+        if e["kind"] == "reset":  # "Rodar tudo de novo": o que havia vira histórico curto e a execução começa do zero
+            if g["steps"]:
+                resumo = [s for s in g["steps"] if s["kind"] in ("ok", "fail", "error", "approved", "manual", "verdict")]
+                g["history"].append({"ts": g["steps"][0]["ts"], "itens": [f"{s['ts'][11:16]} {re.sub(r' [|] https://\S+$', '', s['msg'])[:140]}" for s in resumo[-8:]]})
+            g["oldtitle"] = next((s["msg"] for s in g["steps"] if s["kind"] == "start" and not s["msg"].startswith("Rodando")), g.get("oldtitle"))
+            g["steps"] = []
+            if e["pr"] not in order:
+                order.append(e["pr"])
+            continue
         g["steps"].append({"ts": e["ts"], "kind": e["kind"], "msg": e["msg"], "detail": e.get("detail")})
         if e["pr"] not in order:
             order.append(e["pr"])
     out = []
     for pr in reversed(order):
         g = groups[pr]
-        last = g["steps"][-1]["kind"]
+        last = g["steps"][-1]["kind"] if g["steps"] else "step"
         g["state"] = "rodando" if pr in running else {"approved": "aprovado", "manual": "revisão manual", "verdict": "veredito", "error": "erro"}.get(last, "em andamento")
         live = pr_live(pr)
         if pr not in running:
@@ -114,8 +165,10 @@ def group_by_pr(events, running):
         g["acao"] = {"rodando": "Aguarde: o review está rodando.",
                      "mesclado": "Nada a fazer: PR já aprovado e mesclado.",
                      "abandonado": "Nada a fazer: PR abandonado.",
-                     "aprovado": "Nada a fazer: PR aprovado."}.get(g["state"]) or why or (g["curto"] or {}).get("acao") or "Aguarde a conclusão."
-        g["title"] = next((s["msg"] for s in g["steps"] if s["kind"] == "start"), f"PR {pr}")
+                     "aprovado": "Nada a fazer: PR aprovado."}.get(g["state"]) or why or (g.get("curto") or {}).get("acao") or "Aguarde a conclusão."
+        g["etapas"] = etapas(g["steps"], g["state"])
+        g["tela"] = tela_live(pr)
+        g["title"] = next((s["msg"] for s in g["steps"] if s["kind"] == "start"), g.get("oldtitle") or f"PR {pr}")
         vp = os.path.join(RUNS, f"pr-{pr}", "verdict.md")
         g["verdict"] = open(vp, encoding="utf-8").read()[:8000] if os.path.exists(vp) else None
         jp = os.path.join(RUNS, f"pr-{pr}", "verdict.json")
@@ -267,22 +320,41 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        m = re.fullmatch(r"/api/(approve|comment|read|move|hours)/((?:bb-)?\d+)", self.path)
-        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk")
+        m = re.fullmatch(r"/api/(approve|comment|read|move|hours|rerun)/((?:bb-)?\d+)", self.path)
+        bm = re.fullmatch(r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/(\d+)", self.path)
+        hm = self.path in ("/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
-            or (self.path in ("/api/teams/signal", "/api/assist", "/api/meeting/chunk") and origin.startswith("chrome-extension://"))
-        if not ((m or hm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
+            or (self.path in ("/api/teams/signal", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done") and origin.startswith("chrome-extension://"))
+        if not ((m or hm or bm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
             return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
         if hm:
             return self.simple_post()
+        if bm:
+            return self.bug_action(bm.group(1), int(bm.group(2)))
         action, pr = m.group(1), m.group(2)
         if action == "read":  # você abriu o PR no painel: cancela o lembrete
             notify.mark_read(pr)
             return self.send(200, b'{"ok":true}', "application/json")
         if action in ("move", "hours"):
             return self.task_action(action, int(pr))
+        if action == "rerun":  # roda tudo de novo: testes, tarefa, tela e relatório (fora do cgroup do painel)
+            # para uma execução deste PR que ainda esteja rodando, para recomeçar do zero
+            for pat in (f"tick.py --only {pr}$", f"prui.py {pr}$", f"review.py {pr}$", f"run-tests.sh {pr} "):
+                subprocess.run(["pkill", "-f", pat], capture_output=True)
+            cmd = ["sh", "-c", 'sleep 2; exec "$0" "$@"', sys.executable, os.path.join(HERE, "tick.py"), "--only", pr]
+            if shutil.which("systemd-run"):
+                cmd = ["systemd-run", "--user", "--scope", "--quiet", *cmd]
+            subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            rd = os.path.join(RUNS, f"pr-{pr}")
+            for f in ("verdict.json", "verdict.md", "ui.json", "front.json", "analysis.json", "ui-live.json", "backend.log"):  # resultado antigo não pode aparecer durante a nova execução
+                try:
+                    os.remove(os.path.join(rd, f))
+                except OSError:
+                    pass
+            events.emit("reset", pr, "Rodando de novo (pedido pelo painel)")
+            return self.send(200, b'{"ok":true}', "application/json")
         link = prsource.link(pr)
         try:
             state, vote, _ = prsource.my_vote(pr)
@@ -332,6 +404,12 @@ class Handler(BaseHTTPRequestHandler):
                 done = horometro.enviados(); done[s["day"]] = "manual" if s.get("on", True) else None
                 json.dump({k: v for k, v in done.items() if v}, open(horometro.SENT, "w", encoding="utf-8"))
                 _days["at"] = 0
+        elif self.path == "/api/outbox/claim":
+            return self.send(200, json.dumps({"job": outbox.claim()}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/outbox/done":
+            n = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(min(n, 2000)) or b"{}")
+            outbox.done(str(d.get("id")), bool(d.get("ok")), str(d.get("error") or ""))
         elif self.path in ("/api/assist", "/api/meeting/chunk"):
             n = int(self.headers.get("Content-Length") or 0)
             d = json.loads(self.rfile.read(min(n, 200000)) or b"{}")
@@ -365,6 +443,45 @@ class Handler(BaseHTTPRequestHandler):
             body = {"ok": True}
         except Exception as e:  # noqa: BLE001
             body = {"ok": False, "error": str(e)}
+        self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def bug_action(self, action, wid):
+        """Ações da tela Bugs: run (começa a corrigir), chat (comando para o Claude), validate, stop, settings, pr, qa."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            data = json.loads(self.rfile.read(min(n, 20000)) or b"{}")
+            if action != "stop" and wid not in {b["id"] for b in azdo.assigned_details() if b["type"] == "Bug"} and action in ("run", "chat", "validate"):
+                raise RuntimeError("este bug não está atribuído a você")
+            body = {"ok": True}
+            if action == "run":
+                bugs.spawn(wid, "run")
+            elif action == "chat":
+                text = str(data.get("text") or "").strip()[:4000]
+                if not text:
+                    raise RuntimeError("escreva a mensagem")
+                bugs.chat_add(wid, "user", text)
+                bugs.mark_read(wid)
+                if not (bugs.busy(wid) and bugs.send_to_claude(wid, text, bool(data.get("interrupt")))):
+                    if bugs.busy(wid):  # está em outra etapa (testes, revisão, preparo): interrompe e segue o seu comando
+                        bugs.chat_add(wid, "tool", "Interrompi a etapa em andamento para seguir o seu comando.")
+                        bugs.stop(wid)
+                        time.sleep(1)
+                    bugs.spawn(wid, "turn")
+            elif action == "validate":
+                bugs.spawn(wid, "validate")
+            elif action == "stop":
+                bugs.stop(wid)
+            elif action == "read":
+                bugs.mark_read(wid)
+            elif action == "settings":
+                bugs.save_settings(wid, data.get("effort"), data.get("estimate"))
+            elif action == "qa":
+                body = {"ok": True, **bugs.liberar_qa(wid)}
+            else:
+                body = {"ok": True, "url": bugs.open_pr(wid)}
+        except Exception as e:  # noqa: BLE001
+            msg = "sem permissão no Bitbucket: o token precisa de write:pullrequest" if "403" in str(e) or "401" in str(e) else str(e)
+            body = {"ok": False, "error": msg}
         self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def task_action(self, action, wid):
@@ -440,6 +557,21 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 body = {"error": str(e)}
             self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif re.fullmatch(r"/api/bug/shot/\d+/[\w.-]+\.(png|jpe?g)", self.path):
+            _, _, _, _, wid, name = self.path.split("/")
+            p = os.path.join(RUNS, f"bug-{int(wid)}", "ui", name)
+            self.send(200, open(p, "rb").read(), "image/png") if os.path.exists(p) else self.send(404, b"", "text/plain")
+        elif re.fullmatch(r"/api/bug/chat/\d+", self.path):
+            wid = int(self.path.rsplit("/", 1)[1])
+            self.send(200, json.dumps({"messages": bugs.chat_read(wid), "busy": bugs.busy(wid)}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/bugs":
+            try:
+                body = {"bugs": bugs.list_bugs(), "base": bugs.base_branch(), "bitbucket": bugs.bitbucket.configured(), "token": TOKEN}
+            except Exception as e:  # noqa: BLE001
+                body = {"bugs": [], "error": str(e), "token": TOKEN}
+            self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/bugs":
+            self.send(200, open(os.path.join(HERE, "bugs.html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path == "/tarefas":
             self.send(200, open(os.path.join(HERE, "tarefas.html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path == "/prs":

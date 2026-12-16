@@ -25,6 +25,7 @@ import events  # noqa: E402
 import notify  # noqa: E402
 import prsource  # noqa: E402
 import reunioes  # noqa: E402
+import bugs  # noqa: E402
 
 RUNS = os.path.join(HERE, "..", "runs")
 SEEN = os.path.join(RUNS, "seen.json")
@@ -75,15 +76,26 @@ def process(pr, commit, dry_run):
     if not dry_run:
         notify.pr_event(pid, "novo", "Novo PR para revisar", f"{prsource.label(pid)}: {limpo(pr['title'])[:120]}")
     events.emit("start", pid, f"PR novo: {pr['title']} (de {pr['author']}, branch {pr['branch']} → {pr['target']}) | {prsource.link(pid)}")
-    sel = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "select-tests.py"), pid],
-                                    capture_output=True, text=True, env=prsource.env_for(pid)).stdout or "{}")
     out = os.path.join(RUNS, f"pr-{pid}")
     os.makedirs(out, exist_ok=True)
+    for f in ("analysis.json", "ui.json", "ui-live.json", "front.json", "verdict.json"):  # nada de execução anterior pode entrar nesta
+        try:
+            os.remove(os.path.join(out, f))
+        except OSError:
+            pass
+    env = prsource.env_for(pid)
+    # 1. a tarefa (PBI/bug) e as regras de negócio, pela API
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "review.py"), pid, "--analise"], capture_output=True, text=True, env=env)
+    if r.returncode != 0:
+        return False  # review.py já registrou o erro; tenta de novo no próximo ciclo
+    # 2. testes do back, só do que mudou
+    events.emit("step", pid, "Testes do back-end: iniciou")
+    sel = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "select-tests.py"), pid],
+                                    capture_output=True, text=True, env=env).stdout or "{}")
     json.dump(sel, open(os.path.join(out, "selection.json"), "w", encoding="utf-8"), ensure_ascii=False)
     if sel.get("mode") != "none":
-      events.emit("step", pid, {"related": f"Testes do bloco escolhidos: {len(sel.get('classes', []))} classe(s)",
-                              "full": "Código compartilhado: vai rodar a suíte inteira"}.get(sel.get("mode"), "Seleção de testes indisponível"))
-    env = prsource.env_for(pid)
+        events.emit("step", pid, {"related": f"Testes do bloco escolhidos: {len(sel.get('classes', []))} classe(s)",
+                                  "full": "Código compartilhado: vai rodar a suíte inteira"}.get(sel.get("mode"), "Seleção de testes indisponível"))
     if sel.get("mode") == "related":
         env["TEST_FILTER"] = "|".join(sel["classes"])
     if sel.get("mode") == "none":
@@ -93,9 +105,13 @@ def process(pr, commit, dry_run):
         t = subprocess.run([os.path.join(HERE, "run-tests.sh"), pid, pr["branch"]], capture_output=True, text=True, env=env)
     if t.returncode != 0:
         events.emit("error", pid, f"Testes não rodaram (código {t.returncode}). Veja runs/pr-{pid}/backend.log")
+    import review
+    review.emit_tests(pid, review.test_summary(pid))
+    # 3. testes do front e teste na tela (prui.py), depois o veredito
+    subprocess.run([sys.executable, "-I", os.path.join(HERE, "prui.py"), pid], capture_output=True, text=True, env=prsource.env_for(pid))
     r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "review.py"), pid], capture_output=True, text=True, env=prsource.env_for(pid))
     if r.returncode != 0:
-        return False  # review.py já registrou o erro; tenta de novo no próximo ciclo
+        return False
     vp = os.path.join(out, "verdict.json")
     v = json.load(open(vp, encoding="utf-8"))
     v["commit"] = commit
@@ -121,6 +137,13 @@ def main():
             reunioes.avisar()
         except Exception:  # noqa: BLE001 - agenda fora do ar não pode atrapalhar os PRs
             pass
+    if not dry_run and not only:
+        try:  # bug novo atribuído a você: cria a branch e tenta corrigir sozinho (BUG_AUTO=0 desliga)
+            bugs.watch()
+            bugs.lembretes()
+            bugs.auto_start()
+        except Exception:  # noqa: BLE001
+            pass
     scan = os.path.join(RUNS, "last-scan.json")
     if REVIEW_PRS and not only and not dry_run:
         try:  # intervalo entre buscas de PRs novos (Configurações > Avisos); o job em si roda a cada minuto
@@ -135,7 +158,7 @@ def main():
         return  # review de PRs desligado: este job só cuida dos avisos de reunião e lembretes
     lock = open(os.path.join(RUNS, "tick.lock"), "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(lock, fcntl.LOCK_EX | (0 if only else fcntl.LOCK_NB))  # --only (rodar de novo) espera a vez; o ciclo normal desiste
     except OSError:
         return  # outra execução ainda em andamento
     events.heartbeat()

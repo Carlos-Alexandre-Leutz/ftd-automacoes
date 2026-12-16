@@ -57,6 +57,8 @@
   .alert { border-color:var(--bad); color:var(--bad) }
   button.approve { background:var(--ok); color:#fff; border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; margin:4px 0 8px }
   button.comment { background:var(--warn); color:#fff; border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer }
+  button.rerun { background:transparent; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer }
+  button.rerun:disabled { opacity:.5; cursor:default }
   textarea { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:14px/1.45 system-ui,sans-serif; resize:vertical }
   button.approve:disabled, button.comment:disabled { opacity:.5; cursor:default }
   .nav { display:flex; gap:8px; margin:0 0 12px } .nav a { text-decoration:none; padding:4px 12px; border:1px solid var(--line); border-radius:99px; color:var(--muted) }
@@ -86,7 +88,7 @@
 <script>
 const prLabel = pr => String(pr).startsWith("bb-") ? "Bitbucket #" + String(pr).slice(3) : "PR " + pr;
 const KIND = {start:"iniciou", tests:"testes", verdict:"veredito", error:"erro", done:"concluído", manual:"manual", approved:"aprovado"};
-const STATE = {rodando:"rodando", mesclado:"mesclado (já aprovado)", abandonado:"abandonado", aprovado:"aprovado", "revisão manual":"revisão manual", veredito:"veredito pronto", erro:"erro", "em andamento":"em andamento"};
+const STATE = {rodando:"novo PR para revisar", mesclado:"mesclado (já aprovado)", abandonado:"abandonado", aprovado:"aprovado", "revisão manual":"revisão manual", veredito:"veredito pronto", erro:"erro", "em andamento":"novo PR para revisar"};
 const $ = id => document.getElementById(id);
 function setFavicon(n) {                      // ícone da aba com uma bolinha vermelha quando há PR novo
   const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d");
@@ -114,14 +116,17 @@ function renderPr(g) {
     return `<details class="sd" data-key="${esc(key)}" ${openSteps.has(key) ? "open" : ""}><summary class="row ${esc(s.kind)}">${row}</summary>
       <div class="det">${s.detail.map(x => `<div>${esc(x)}</div>`).join("")}</div></details>`;
   }).join("");
-  const c = g.curto, active = ["revisão manual","erro","veredito","em andamento"].includes(g.state);
+  const c = g.curto, active = ["revisão manual","erro","veredito","em andamento"].includes(g.state) && (c || g.steps.some(s => s.kind === "verdict"));
   const title = short(g.title);
   const todo = active && c ? c.acoes : [g.acao];
   return `<details data-pr="${esc(g.pr)}" ${open.has(g.pr) ? "open" : ""}>
     <summary>${unread.has(g.pr) ? '<span class="new">novo</span>' : ""}<span class="tag ${cls(esc(g.state))}">${esc(STATE[g.state] || g.state)}</span>
       <span class="ttl" title="${esc(g.title)}"><b>${esc(prLabel(g.pr))}</b> · ${esc(title.length > 90 ? title.slice(0, 90) + "…" : title)}</span>
-      <span class="muted">${esc(g.steps[0].ts.slice(11,16))}</span></summary>
+      <span class="muted">${esc((g.steps[0] || g.history.at(-1) || {ts: "0000-00-00T--:--"}).ts.slice(11,16))}</span></summary>
     <div class="body">
+      ${g.state === "rodando" || !g.steps.some(s => ["verdict","approved","manual","error"].includes(s.kind)) && !["mesclado","abandonado","aprovado"].includes(g.state)
+        ? `<div class="todo"><b>Rodando do zero…</b><div class="li"><span>…</span><span>Lendo a tarefa, rodando testes e testando na tela. O resultado aparece aqui.</span></div>
+           <div class="acts"><button class="rerun" data-pr="${esc(g.pr)}">Rodar tudo de novo</button> <span class="muted" id="msg-${esc(g.pr)}"></span></div></div>` : `
       <div class="todo"><b>O que fazer</b>
         ${todo.map(t => `<div class="li"><span>➜</span><span>${esc(t)}</span></div>`).join("")}
         ${active && c && c.comentario ? `<div class="sec">Comentário sugerido (edite se quiser)</div>
@@ -129,9 +134,17 @@ function renderPr(g) {
         <div class="acts">
           ${active && c && c.comentario ? `<button class="comment" data-pr="${esc(g.pr)}">Comentar no PR</button>` : ""}
           ${active ? `<button class="approve" data-pr="${esc(g.pr)}">Aprovar este PR</button>` : ""}
+          <button class="rerun" data-pr="${esc(g.pr)}">Rodar tudo de novo</button>
           ${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${String(g.pr).startsWith("bb-") ? "Abrir no Bitbucket" : "Abrir no Azure"} ↗</a>` : ""}
-          <span class="muted" id="msg-${esc(g.pr)}"></span></div></div>
-      <div class="sec">O que o job fez</div>${steps}
+          <span class="muted" id="msg-${esc(g.pr)}"></span></div></div>`}
+      <div class="sec">Etapas</div>
+      ${(g.etapas || []).map(e => `<div class="li"><span>${e.estado === "feito" ? "✅" : e.estado === "falhou" ? "❌" : "⏳"}</span><span>${esc(e.nome)}${e.texto ? ` <span class="muted">— ${esc(e.texto)}</span>` : ""}</span></div>`).join("")}
+      ${g.tela ? `<div class="box" style="margin:8px 0;padding:8px 12px;border:1px solid var(--line);border-radius:8px"><b>Teste na tela: cenário ${g.tela.atual} de ${g.tela.total}</b>
+        <span class="muted"> — ${esc(g.tela.nome)} · ${g.tela.acoes} ação(ões) · há ${g.tela.minutos} min</span><br>
+        ${g.tela.travado ? `⚠️ <b>Pode estar travado:</b> sem atividade há ${g.tela.idade}s (se passar de 3 min, o job cancela este cenário).` : `✅ Rodando normalmente (última atividade há ${g.tela.idade}s).`}</div>` : ""}
+      <div class="sec">O que o job fez</div>${steps || '<div class="muted">Começando do zero…</div>'}
+      ${(g.history || []).length ? `<details class="hist"><summary class="muted">Histórico (${g.history.length} execução${g.history.length > 1 ? "ões" : ""} anterior${g.history.length > 1 ? "es" : ""})</summary>
+        ${g.history.slice().reverse().map(h => `<div class="det"><b>${esc(h.ts.replace("T", " ").slice(0, 16))}</b>${h.itens.map(x => `<div>${esc(x)}</div>`).join("")}</div>`).join("")}</details>` : ""}
       ${c ? `<div class="sec">Veredito</div>${list(c.feito, "g")}${list(c.faltou, "r")}${list(c.graves, "y")}` : ""}
     </div></details>`;
 }
@@ -160,6 +173,7 @@ async function refresh() {
     lastSig = sig; lastData = s.prs;
     $("prs").innerHTML = s.prs.length ? s.prs.map(renderPr).join("") : "Nenhum PR novo hoje.";
     document.querySelectorAll("button.approve").forEach(b => b.addEventListener("click", () => approve(b)));
+    document.querySelectorAll("button.rerun").forEach(b => b.addEventListener("click", () => rerun(b)));
     document.querySelectorAll("button.comment").forEach(b => b.addEventListener("click", () => comment(b)));
     document.querySelectorAll("#prs details.sd").forEach(d => d.addEventListener("toggle", () =>
       d.open ? openSteps.add(d.dataset.key) : openSteps.delete(d.dataset.key)));
@@ -183,6 +197,16 @@ async function comment(btn) {
     msg.textContent = r.ok ? "Comentário postado ✔" : "Não comentou: " + r.error;
     if (!r.ok) btn.disabled = false;
   } catch (e) { msg.textContent = "Falha de conexão com o painel."; btn.disabled = false; }
+}
+async function rerun(btn) {
+  const pr = btn.dataset.pr, msg = $("msg-" + pr);
+  if (!confirm("Rodar de novo o PR " + pr + "? Testes, tarefa, teste na tela e relatório (troca a branch do seu Vulcano local).")) return;
+  btn.disabled = true; msg.textContent = "iniciando…";
+  try {
+    const r = await (await fetch("/api/rerun/" + pr, {method: "POST", headers: {"X-Token": TOKEN}})).json();
+    msg.textContent = r.ok ? "Rodando… acompanhe abaixo." : "Não iniciou: " + r.error;
+  } catch (e) { msg.textContent = "Falha de conexão com o painel."; }
+  btn.disabled = false;
 }
 async function approve(btn) {
   const pr = btn.dataset.pr, msg = $("msg-" + pr);

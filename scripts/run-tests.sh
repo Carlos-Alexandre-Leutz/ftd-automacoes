@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Uso: scripts/run-tests.sh <pr-id> <branch-do-pr> [--filter=Classe]
+# Uso: scripts/run-tests.sh <pr-id> <branch-do-pr> [--filter=Classe]   (LOCAL_REF=refs/heads/x testa uma branch local, sem baixar)
 # Roda os testes de backend de uma branch num container descartável, com uma CÓPIA do banco
 # (volume ftd-db-base, criado por snapshot-db.sh). O banco original nunca é tocado e a cópia é apagada no fim.
 set -euo pipefail
@@ -32,8 +32,13 @@ trap 'ev error "$PR" "Review interrompido por erro (veja runs/pr-$PR/backend.log
 trap clean EXIT
 "$HERE/make-test-env.sh" >/dev/null
 
-git -C "$MIRROR" fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-git -C "$MIRROR" worktree add --detach "$WORK" "origin/$BRANCH"
+# LOCAL_REF: branch que ainda não foi enviada ao Bitbucket (correção de bug); senão baixa a do PR
+if [ -n "${LOCAL_REF:-}" ]; then
+  git -C "$MIRROR" worktree add --detach "$WORK" "$LOCAL_REF"
+else
+  git -C "$MIRROR" fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+  git -C "$MIRROR" worktree add --detach "$WORK" "origin/$BRANCH"
+fi
 ev ok "$PR" "Branch baixada ($BRANCH)"
 
 # A imagem vem do próprio Dockerfile-dev do PR; só reconstrói se ele mudar.

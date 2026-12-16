@@ -26,12 +26,8 @@ def git(*a):
     return r.stdout
 
 
-def main():
-    d = prsource.detail(sys.argv[1])
-    src, tgt = d["source"], d["targetCommit"]
-    prsource.fetch(sys.argv[1], d, git)
-    base = git("merge-base", tgt, src).strip()
-    changed = [l.split("\t")[-1] for l in git("diff", "--name-status", base, src).splitlines()]
+def select(changed, src, git=git):
+    """Testes do bloco alterado: `changed` são os arquivos do diff e `src` o commit com o código novo."""
     classes, files = set(), set()
     for f in changed:
         if f.startswith("tests/") and f.endswith("Test.php"):
@@ -43,12 +39,18 @@ def main():
                 if p.endswith("Test.php"):
                     classes.add(os.path.basename(p)[:-4]); files.add(p)
     if not classes:
-        out = {"mode": "none", "classes": [], "files": [], "changed": changed}
-    elif len(classes) > MAX_CLASSES:
-        out = {"mode": "full", "classes": sorted(classes), "files": sorted(files), "changed": changed}
-    else:
-        out = {"mode": "related", "classes": sorted(classes), "files": sorted(files), "changed": changed}
-    print(json.dumps(out, ensure_ascii=False))
+        return {"mode": "none", "classes": [], "files": [], "changed": changed}
+    mode = "full" if len(classes) > MAX_CLASSES else "related"
+    return {"mode": mode, "classes": sorted(classes), "files": sorted(files), "changed": changed}
+
+
+def main():
+    d = prsource.detail(sys.argv[1])
+    src, tgt = d["source"], d["targetCommit"]
+    prsource.fetch(sys.argv[1], d, git)
+    base = git("merge-base", tgt, src).strip()
+    changed = [l.split("\t")[-1] for l in git("diff", "--name-status", base, src).splitlines()]
+    print(json.dumps(select(changed, src), ensure_ascii=False))
 
 
 if __name__ == "__main__":

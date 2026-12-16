@@ -2,8 +2,8 @@
 // Carregado pelas duas páginas; atualiza sozinho, sem recarregar a tela.
 (() => {
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const here = ["prs", "tarefas", "reunioes", "configuracoes"].find(p => location.pathname.startsWith("/" + p)) || "home";
-  const TABS = [["home", "/", "Home", ""], ["prs", "/prs", "PRs", "bd-prs"], ["tarefas", "/tarefas", "Minhas tarefas", "bd-tasks"], ["reunioes", "/reunioes", "Reuniões de hoje", ""], ["configuracoes", "/configuracoes", "Configurações", ""]];
+  const here = ["prs", "tarefas", "bugs", "reunioes", "configuracoes"].find(p => location.pathname.startsWith("/" + p)) || "home";
+  const TABS = [["home", "/", "Home", ""], ["prs", "/prs", "PRs", "bd-prs"], ["tarefas", "/tarefas", "Minhas tarefas", "bd-tasks"], ["bugs", "/bugs", "Bugs", ""], ["reunioes", "/reunioes", "Reuniões de hoje", ""], ["configuracoes", "/configuracoes", "Configurações", ""]];
   let token = "";
 
   const css = document.createElement("style");

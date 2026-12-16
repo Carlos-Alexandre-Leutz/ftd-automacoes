@@ -7,7 +7,7 @@ DEST="${QA_DEST:-$HOME/.local/share/ftd-qa}"
 echo "→ Instalando em $DEST"
 command -v python3 >/dev/null || { echo "Precisa do python3 (sudo apt install python3)."; exit 1; }
 mkdir -p "$DEST/app"
-for f in server.py engine.py azure.py store.py login.js index.html package.json; do cp "$AQUI/$f" "$DEST/app/$f"; done
+for f in server.py engine.py azure.py store.py login.js index.html versao.txt package.json; do cp "$AQUI/$f" "$DEST/app/$f"; done
 
 # Node 18+ (usa o do sistema ou baixa um só para o agente)
 NODE=""
@@ -41,7 +41,8 @@ RestartSec=3
 WantedBy=default.target
 UNIT
 systemctl --user daemon-reload
-systemctl --user enable --now ftd-qa.service
+systemctl --user enable ftd-qa.service
+systemctl --user restart ftd-qa.service  # reinicia também numa reinstalação, para valer o código novo
 loginctl enable-linger "$USER" 2>/dev/null || true
 sleep 1
 curl -fsS http://127.0.0.1:8790/api/versao >/dev/null && echo "✔ Pronto! Agente rodando. Volte ao site e atualize a página." || { echo "✖ O agente não respondeu: systemctl --user status ftd-qa"; exit 1; }

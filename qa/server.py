@@ -9,6 +9,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+try:
+    with open(os.path.join(HERE, "versao.txt")) as _f:
+        VERSAO = int(_f.read().strip())  # sobe a cada mudança do agente; o site compara e avisa para atualizar
+except (OSError, ValueError):
+    VERSAO = 1
 import engine  # noqa: E402
 import store  # noqa: E402
 
@@ -61,7 +66,7 @@ class H(BaseHTTPRequestHandler):
             with open(os.path.join(HERE, "index.html"), "rb") as f:
                 return self._send(200, f.read(), "text/html")
         if p == "/api/versao":
-            return self._send(200, {"agente": "ftd-qa", "versao": 1})
+            return self._send(200, {"agente": "ftd-qa", "versao": VERSAO})
         if p == "/api/estado":
             return self._send(200, {"faltas": engine.status(), "config": store.public()})
         if p == "/api/runs":

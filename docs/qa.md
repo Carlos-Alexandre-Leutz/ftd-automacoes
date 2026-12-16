@@ -44,3 +44,7 @@ Local sem instalar: `python3 qa/server.py` (Node 18+ e `cd qa && npm install && 
 - Chamada do Copilot CLI (`-p … --additional-mcp-config @arquivo --allow-tool playwright`) escrita pela documentação, **não testada** (sem Copilot instalado/logado aqui). Se as flags divergirem, ajuste em `engine.py` (o campo "Comando do Copilot CLI" saiu da tela; a chave `copilot_cmd` do `config.json` ainda é respeitada).
 - Instalação completa **não executada** em máquina limpa. Testados: empacotamento, extração do `.sh`, CORS e recusa de origem estranha. O instalador do Windows nunca rodou em um Windows.
 - Windows mostra aviso do SmartScreen (arquivo sem assinatura digital). Ambiente com segundo fator ou captcha não passa no teste automático.
+
+## Atualização do agente
+- O agente roda em cada PC e **não se atualiza sozinho**: a pessoa baixa e roda o instalador de novo (reinicia o agente, então um teste em andamento é interrompido; configuração e histórico em `~/.config/ftd-qa` são mantidos).
+- `qa/versao.txt` guarda a versão do agente. **Suba o número sempre que mudar `server.py`, `engine.py`, `azure.py`, `store.py` ou `login.js`.** O agente informa a sua em `/api/versao`; o site publica `versao.txt` e, se a versão do agente for menor, mostra o aviso "Há uma atualização do agente" com o botão de baixar o instalador.

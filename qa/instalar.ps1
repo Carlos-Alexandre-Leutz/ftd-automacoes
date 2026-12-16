@@ -53,6 +53,7 @@ $acao = New-ScheduledTaskAction -Execute "$Py\pythonw.exe" -Argument "`"$App\ser
 $gatilho = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $cfg = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
 Register-ScheduledTask -TaskName 'FTD automacoes QA' -Action $acao -Trigger $gatilho -Settings $cfg -Force | Out-Null
+Stop-ScheduledTask -TaskName 'FTD automacoes QA' -ErrorAction SilentlyContinue
 Start-ScheduledTask -TaskName 'FTD automacoes QA'
 Start-Sleep 3
 try { Invoke-RestMethod http://127.0.0.1:8790/api/versao | Out-Null; Write-Host 'Pronto! Agente rodando. Volte ao site e atualize a pagina.' -ForegroundColor Green }

@@ -62,6 +62,8 @@
   <div id="baixar" class="card pad" hidden><b>Instale o agente neste computador</b>
     <p>Os testes rodam no <b>seu</b> PC (seu Copilot, seus acessos). Baixe e rode o instalador uma vez; depois ele inicia sozinho com o computador.</p>
     <p id="dl"></p><p class="muted" id="dlhelp"></p></div>
+  <div id="atualizar" class="card pad" hidden><b>Há uma atualização do agente</b>
+    <p>Baixe e rode o instalador de novo. Ele reinicia o agente (um teste em andamento é interrompido); sua configuração e o histórico são mantidos.</p><p class="dl"></p></div>
   <div id="aviso" class="card pad" hidden></div>
 
   <details class="card pad" id="cfgbox"><summary style="padding:0"><b>Configuração</b>&nbsp;<span class="muted">(fica só neste computador)</span></summary>
@@ -175,6 +177,7 @@ async function refresh() {
 async function estado() {
   let e; try { e = await api("/api/estado"); } catch (x) { $("baixar").hidden = false; $("aviso").hidden = true; return; }
   $("baixar").hidden = true;
+  try { const v = await api("/api/versao"), r = await fetch("versao.txt", {cache: "no-store"}); const q = r.ok ? parseInt(await r.text(), 10) : 0; $("atualizar").hidden = !(q > (v.versao || 1)); } catch (x) { $("atualizar").hidden = true; }
   $("aviso").hidden = !e.faltas.length; $("aviso").innerHTML = "<b>Falta configurar:</b> " + e.faltas.map(esc).join(", ");
   if (e.faltas.length) $("cfgbox").open = true;
   for (const k of ["modelo"]) if (document.activeElement !== $(k)) $(k).value = e.config[k] || "";
@@ -203,7 +206,7 @@ async function publicar(btn) {
 }
 (() => { const w = /Win/.test(navigator.userAgent), m = /Mac/.test(navigator.userAgent);
   if (m) { $("dl").textContent = "Mac: em breve."; return; }
-  $("dl").innerHTML = w ? '<a href="instalar-ftd-qa.cmd" download><button class="go">Baixar instalador (Windows)</button></a>' : '<a href="instalar-ftd-qa.sh" download><button class="go">Baixar instalador (Linux)</button></a>';
+  $("dl").innerHTML = document.querySelector("#atualizar .dl").innerHTML = w ? '<a href="instalar-ftd-qa.cmd" download><button class="go">Baixar instalador (Windows)</button></a>' : '<a href="instalar-ftd-qa.sh" download><button class="go">Baixar instalador (Linux)</button></a>';
   $("dlhelp").textContent = w ? 'Depois de baixar, dê dois cliques no arquivo. Se o Windows avisar "protegeu seu PC", clique em Mais informações > Executar assim mesmo. Quando terminar, atualize esta página.' : "Depois de baixar, no terminal: bash ~/Downloads/instalar-ftd-qa.sh e atualize esta página."; })();
 estado(); refresh(); setInterval(estado, 15000); setInterval(refresh, 3000);
 </script>

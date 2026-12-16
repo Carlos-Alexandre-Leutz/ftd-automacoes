@@ -6,7 +6,16 @@ import threading
 
 DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.config"), "ftd-qa") if os.name == "nt" else os.path.expanduser("~/.config/ftd-qa")
 RUNS = os.path.join(DIR, "runs")
-SECRETS = {"azure_pat", "copilot_token", "senha"}
+SECRETS = {"azure_pat", "copilot_token", "senha", "env_senha"}
+
+
+PAINEL = None  # no FTD automações (painel): função que devolve a config vinda do .env do painel
+
+
+def usar_painel(pasta, fonte):
+    """Modo painel: dados em <pasta> e credenciais cadastradas em Configurações do painel (o mesmo código roda no agente avulso e no painel)."""
+    global DIR, RUNS, PAINEL
+    DIR, RUNS, PAINEL = pasta, os.path.join(pasta, "runs"), fonte
 
 
 def write_private(path, text):
@@ -21,9 +30,12 @@ def write_private(path, text):
 def load():
     try:
         with open(os.path.join(DIR, "config.json")) as f:
-            return json.load(f)
+            cfg = json.load(f)
     except (OSError, ValueError):
-        return {}
+        cfg = {}
+    if PAINEL:
+        cfg.update(PAINEL())  # as credenciais do painel valem sobre qualquer arquivo local
+    return cfg
 
 
 def save(updates):

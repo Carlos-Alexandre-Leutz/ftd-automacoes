@@ -31,6 +31,7 @@ import nuvem  # noqa: E402
 import chat  # noqa: E402
 import totp  # noqa: E402
 import outbox  # noqa: E402
+import qa_painel  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)  # só a página servida por este servidor o conhece (protege contra POST de outros sites)
 RUNS = os.path.join(HERE, "..", "runs")
@@ -331,8 +332,11 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
             or (self.path in ("/api/teams/signal", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done") and origin.startswith("chrome-extension://"))
-        if not ((m or hm or bm or cm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
+        qm = self.path.startswith("/api/qa/")
+        if not ((m or hm or bm or cm or qm) and host_ok and origin_ok) or self.headers.get("X-Token") != TOKEN:
             return self.send(403, b'{"ok":false,"error":"requisicao recusada"}', "application/json")
+        if qm:
+            return self.qa_resposta(*qa_painel.post(self.path, json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")))
         if hm:
             return self.simple_post()
         if cm:
@@ -538,7 +542,14 @@ class Handler(BaseHTTPRequestHandler):
             body = {"ok": False, "error": msg}
         self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
+    def qa_resposta(self, code, body, ctype):
+        self.send(code, body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode(), ctype + "; charset=utf-8" if ctype.startswith("text") or ctype == "application/json" else ctype)
+
     def do_GET(self):
+        if self.path == "/qa":  # FTD automações QA (o mesmo código de qa/)
+            return self.send(200, qa_painel.pagina(), "text/html; charset=utf-8")
+        if self.path.startswith("/api/qa/"):
+            return self.qa_resposta(*qa_painel.get(self.path))
         if self.path == "/api/status":
             self.send(200, json.dumps(status(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/tasks":
@@ -629,14 +640,16 @@ class Handler(BaseHTTPRequestHandler):
 # O site usa as MESMAS telas do painel local (scripts/*.html + web/shim.js). Cada rota GET abaixo é publicada com a resposta
 # idêntica à da tela local; se mudar esta lista, mude PUBLICADOS em web/shim.js.
 PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams", "/api/meeting/list", "/api/badges", "/api/resumo",
-            "/api/horometro/days", "/api/chat")
+            "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado")
 # Rotas que o site pode acionar. Fora daqui (configurações, extensão, IA do Teams) nada passa.
 PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/\d+",
-              r"/api/horometro/(send|mark)", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))")
+              r"/api/horometro/(send|mark)", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))",
+              r"/api/qa/(testar|(casos|chat|parar|publicar)/[\d-]+|bug/[\d-]+/\d+/(criar|cancelar))")
 # Ações que mexem em algo: pedem o código do app autenticador (totp.py) quando vêm do site. Ler/marcar como visto e o chat de perguntas não pedem.
-PRIVILEGIADOS = (r"/api/(approve|comment|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings)/\d+", r"/api/horometro/send")
+PRIVILEGIADOS = (r"/api/(approve|comment|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings)/\d+", r"/api/horometro/send",
+                r"/api/qa/(testar|(casos|chat|parar|publicar)/[\d-]+|bug/[\d-]+/\d+/criar)")
 # Leituras sob demanda (o site pede quando precisa; com parâmetros que não dá para publicar antes).
-LEITURAS_OK = (r"/api/chat/\d+", r"/api/item/\d+", r"/api/horometro\?date=\d{4}-\d{2}-\d{2}", r"/api/meetings\?date=\d{4}-\d{2}-\d{2}", r"/api/bug/chat/\d+")
+LEITURAS_OK = (r"/api/chat/\d+", r"/api/item/\d+", r"/api/horometro\?date=\d{4}-\d{2}-\d{2}", r"/api/meetings\?date=\d{4}-\d{2}-\d{2}", r"/api/bug/chat/\d+", r"/api/qa/rascunho/[\d-]+")
 MAX_SECAO = 190_000
 
 

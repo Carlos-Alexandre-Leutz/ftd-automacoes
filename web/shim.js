@@ -7,7 +7,7 @@
   window.FTD_WEB = true;
   const realFetch = window.fetch.bind(window);
   const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
-  const PUBLICADOS = [/^\/api\/(status|tasks|bugs|links|teams|badges|resumo)$/, /^\/api\/meeting\/list$/, /^\/api\/horometro\/days$/, /^\/api\/chat$/, /^\/api\/chat\/\d+$/, /^\/api\/bug\/chat\/\d+$/];
+  const PUBLICADOS = [/^\/api\/(status|tasks|bugs|links|teams|badges|resumo)$/, /^\/api\/meeting\/list$/, /^\/api\/horometro\/days$/, /^\/api\/chat$/, /^\/api\/chat\/\d+$/, /^\/api\/bug\/chat\/\d+$/, /^\/api\/qa\/(runs|estado)$/];
   const secaoDe = (p) => p.toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
   const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });

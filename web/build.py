@@ -19,6 +19,11 @@ for origem, destino in TELAS.items():
     html = open(os.path.join(SCRIPTS, origem), encoding="utf-8").read()
     assert "<head>" in html, origem
     open(os.path.join(SAIDA, destino), "w", encoding="utf-8").write(html.replace("<head>", '<head>\n<script src="shim.js"></script>', 1))
+# QA no tablet: a mesma tela do QA (qa/index.html) como painel. Nome qa-painel porque /qa/ do site é o instalador do agente avulso.
+qa = open(os.path.join(AQUI, "..", "qa", "index.html"), encoding="utf-8").read()
+assert "<head>" in qa and "<script>" in qa
+qa = qa.replace("<head>", '<head>\n<script src="shim.js"></script>', 1).replace("<script>", "<script>window.QA_PAINEL = 1;</script>\n<script>", 1).replace("</body>", '<script src="nav.js"></script>\n</body>', 1)
+open(os.path.join(SAIDA, "qa-painel.html"), "w", encoding="utf-8").write(qa)
 for arq in (os.path.join(SCRIPTS, "nav.js"), os.path.join(AQUI, "shim.js"), os.path.join(AQUI, "firebase-config.js")):
     shutil.copy(arq, SAIDA)
 open(os.path.join(SAIDA, ".nojekyll"), "w").close()

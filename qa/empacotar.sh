@@ -4,7 +4,7 @@
 set -euo pipefail
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; OUT="${1:-.}"; mkdir -p "$OUT"
 T="$(mktemp -d)"; mkdir "$T/ftd-qa"
-cp "$AQUI"/{server.py,engine.py,azure.py,store.py,login.js,index.html,versao.txt,package.json,instalar.sh,desinstalar.sh,instalar.ps1,desinstalar.ps1} "$T/ftd-qa/"
+cp "$AQUI"/{server.py,api.py,engine.py,azure.py,store.py,login.js,index.html,versao.txt,package.json,instalar.sh,desinstalar.sh,instalar.ps1,desinstalar.ps1} "$T/ftd-qa/"
 cp "$AQUI/versao.txt" "$OUT/versao.txt"
 python3 - "$T" "$OUT" <<'PY'
 import sys, zipfile, os

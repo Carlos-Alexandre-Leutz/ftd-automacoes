@@ -53,6 +53,9 @@
   .tipo { font-size:12px; font-weight:600; border-radius:6px; padding:1px 7px; border:1px solid var(--line); flex:none } .tipo.bug { color:var(--bad); border-color:var(--bad) } .tipo.pbi { color:var(--ok); border-color:var(--ok) }
   .etapas { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0; font-size:13px; color:var(--muted) } .etapas .at { color:var(--text); font-weight:600 } .etapas .ok { color:var(--ok) }
   .caso { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 } .caso input { flex:1 1 220px; width:auto }
+  body.web img.shot { display:none } body.web .sem-prints { display:block !important }
+  body.painel .so-avulso { display:none !important }
+  select { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit }
   textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px }
   input[type=text], input[type=password], input:not([type]) { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit; width:100% }
   label { display:block; font-size:13px; color:var(--muted); margin:8px 0 2px }
@@ -63,9 +66,9 @@
 <body>
 <main>
   <h1>QA · testar item no ambiente <span class="beta">beta<span id="ver"></span></span></h1>
-  <div class="sub" id="sub">Os testes rodam no seu computador. <b>Funciona somente com o GitHub Copilot</b> (com a sua conta; o plano gratuito também funciona, mas com limitações de uso); outros modelos ainda não são suportados. Versão beta: pode ter falhas. Dúvidas ou melhorias: <a href="mailto:carlos.leutz@ftd.com.br">carlos.leutz@ftd.com.br</a>.</div>
+  <div class="sub" id="sub">Os testes rodam no seu computador. <b>Funciona com o GitHub Copilot ou com o Claude Code</b>, sempre com a sua conta (o plano gratuito do Copilot também serve, com limitações de uso); outros modelos ainda não são suportados. Versão beta: pode ter falhas. Dúvidas ou melhorias: <a href="mailto:carlos.leutz@ftd.com.br">carlos.leutz@ftd.com.br</a>.</div>
 
-  <details id="baixar" class="card pad"><summary style="padding:0"><b>Primeira vez por aqui?</b>&nbsp;<span class="muted">(baixar e instalar, passo a passo)</span></summary>
+  <details id="baixar" class="card pad so-avulso"><summary style="padding:0"><b>Primeira vez por aqui?</b>&nbsp;<span class="muted">(baixar e instalar, passo a passo)</span></summary>
     <p>Os testes rodam no <b>seu</b> computador (seu Copilot, seus acessos). Você instala um pequeno agente uma vez; depois ele inicia sozinho com o computador.</p>
     <ol class="tuto">
       <li><b>Baixe o instalador do seu sistema:</b> <span id="dl"></span></li>
@@ -87,13 +90,21 @@
   <div id="aviso" class="card pad" hidden></div>
 
   <details class="card pad" id="cfgbox"><summary style="padding:0"><b>Configuração</b>&nbsp;<span class="muted">(fica só neste computador)</span></summary>
-    <div class="grid"><div><label>Token do Azure DevOps (PAT, Work Items: Read &amp; write)</label><input id="azure_pat" type="password" autocomplete="off">
+    <div class="grid so-avulso"><div><label>Motor de IA (quem testa na tela)</label><select id="motor"><option value="copilot">GitHub Copilot</option><option value="claude">Claude Code (conta Pro/Max)</option></select></div><div></div></div>
+    <div id="ajuda-claude" class="card pad so-avulso" hidden><b>Claude Code: use a sua conta do plano, sem chave de API</b>
+      <ol class="tuto"><li>Instale o Claude Code. Linux: <code>curl -fsSL https://claude.ai/install.sh | bash</code>. Windows (PowerShell): <code>irm https://claude.ai/install.ps1 | iex</code>.</li>
+        <li>Entre com a sua conta: <code>claude auth login</code> (escolha a conta claude.ai, do plano Pro ou Max).</li>
+        <li>Volte aqui. O aviso "Falta configurar" some quando o login é encontrado.</li></ol>
+      <span class="muted">Os testes usam o limite do seu plano. Se houver chave de API no computador (<code>ANTHROPIC_API_KEY</code>), o QA a ignora para não gerar cobrança por uso.</span></div>
+    <div class="muted sem-prints" style="display:none">Pelo site os prints não aparecem (ficam no computador); o resto funciona igual.</div>
+    <div id="nota-painel" class="muted" hidden>No FTD automações o QA usa o token do Azure e o login do ambiente cadastrados em <a href="configuracoes">Configurações</a> e o Claude Code do painel.</div>
+    <div class="grid so-avulso"><div><label>Token do Azure DevOps (PAT, Work Items: Read &amp; write)</label><input id="azure_pat" type="password" autocomplete="off">
       <details class="ajuda"><summary>Como pegar este token</summary><ol>
         <li>No Azure DevOps (dev.azure.com), clique no ícone de <b>User settings</b> (boneco com engrenagem, canto superior direito) e em <b>Personal access tokens</b>.</li>
         <li>Clique em <b>New Token</b>, dê um nome (ex.: FTD QA) e escolha a organização e a validade.</li>
         <li>Em <b>Scopes</b>, marque <b>Custom defined</b> e, em <b>Work Items</b>, marque <b>Read &amp; write</b>.</li>
         <li>Clique em <b>Create</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol></details></div>
-    <div><label>Token do GitHub (conta com Copilot, inclusive o plano gratuito com limites; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off">
+    <div id="campo-copilot"><label>Token do GitHub (conta com Copilot, inclusive o plano gratuito com limites; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off">
       <details class="ajuda"><summary>Como pegar este token</summary><ol>
         <li>Acesse <b>github.com/settings/personal-access-tokens</b> (<b>Fine-grained tokens</b>, não o classic) e clique em <b>Generate new token</b>.</li>
         <li>Dê um nome, deixe como <b>Resource owner</b> a sua conta pessoal e defina uma validade.</li>
@@ -102,7 +113,7 @@
         <li>Clique em <b>Generate token</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol>
         <span class="muted">A conta precisa ter o GitHub Copilot ativo (o plano gratuito funciona, com limitações de uso).</span></details></div></div>
     <div class="grid"><div><label>Modelo (opcional)</label><input id="modelo"></div></div>
-    <div class="acts"><button id="salvar" class="go">Salvar</button><button id="sair" class="stop" title="Apaga os tokens e a sessão do ambiente guardados neste computador">Sair (apagar tokens e sessão)</button><span id="cfgmsg" class="muted"></span></div></details>
+    <div class="acts"><button id="salvar" class="go">Salvar</button><button id="sair" class="stop so-avulso" title="Apaga os tokens e a sessão do ambiente guardados neste computador">Sair (apagar tokens e sessão)</button><span id="cfgmsg" class="muted"></span></div></details>
 
   <div class="card pad"><b>Testar um item</b> <span class="muted">(PBI ou Bug: o QA identifica o tipo)</span>
     <label>Link do item (PBI ou Bug) no Azure DevOps</label><input id="pbi_url" placeholder="https://dev.azure.com/org/projeto/_workitems/edit/123">
@@ -118,7 +129,10 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BASE = ["127.0.0.1", "localhost"].includes(location.hostname) ? "" : "http://127.0.0.1:8790";
-const api = (p, b) => fetch(BASE + p, b ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(b)} : {}).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.erro || r.status); return j; });
+if (window.FTD_WEB) document.body.classList.add("web");  // tablet/celular pelo site: só o texto, os prints ficam no computador
+const PAINEL = !!window.QA_PAINEL;  // servido pelo FTD automações (painel): mesmas rotas em /api/qa, com o token do painel
+let TOKEN = "", tokenPronto = PAINEL ? fetch("/api/badges").then(r => r.json()).then(j => { TOKEN = j.token; }).catch(() => {}) : Promise.resolve();
+const api = async (p, b) => { await tokenPronto; const r = await fetch(PAINEL ? "/api/qa" + p.slice(4) : BASE + p, b ? {method:"POST", headers:{"Content-Type":"application/json", "X-Token":TOKEN}, body:JSON.stringify(b)} : {}); const j = await r.json(); if (!r.ok) throw new Error(j.erro || r.status); return j; };
 const STATE = {na_fila:"na fila", rodando:"trabalhando…", casos:"revisar casos", erro:"erro", parado:"parado"};
 const FINAL = {aprovar:"aprovado", alterar:"reprovado", comentar:"inconclusivo"};
 const ICON = {ok:"✓", error:"✗", step:"…", verdict:"➜"};
@@ -126,6 +140,8 @@ const REQ = {atendido:"✅", nao_atendido:"❌", nao_verificavel:"⚠️"};
 let opened = new Set(), lastSig = "", RUNS = [];
 try { for (const k of ["pbi_url", "env_url", "login"]) $(k).value = localStorage.getItem("qa_" + k) || ""; } catch (e) {}
 const drafts = {}, cdraft = {}, bst = {};
+let motorAtual = "copilot";
+const motorNome = () => motorAtual === "claude" ? "Claude Code" : "Copilot";
 const pend = r => (r.bugs || []).filter(b => b.status === "proposto").length;
 const temBugs = r => (r.bugs || []).length > 0;
 const etapasDe = r => ["Ler o item e propor casos", "Revisar os casos", "Testar na tela"].concat(temBugs(r) ? ["Revisar os bugs"] : [], ["Revisar o comentário", "Comentado"]);
@@ -180,11 +196,11 @@ function casosPanel(r) {
   const novo = r.status === "casos", lista = cd(r);
   if (!novo && !(r.casos || []).length) return r.status === "erro" || r.status === "parado" ? `<div class="acts"><button class="go" data-crun="${r.id}">Rodar novamente</button></div>` : "";
   return `<div class="sec">Casos de teste</div>
-    <div class="muted">${novo ? "O Copilot leu o item e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
+    <div class="muted">${novo ? motorNome() + " leu o item e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
     ${lista.map((c, i) => `<div class="caso"><input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
     <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : "Rodar novamente"}</button></div>`;
 }
-const shot = (r, f) => `${BASE}/shot/${r.id}/${encodeURIComponent(f)}`;
+const shot = (r, f) => `${PAINEL ? "/api/qa" : BASE}/shot/${r.id}/${encodeURIComponent(f)}`;
 
 function result(r) {
   const c = r.curto, res = r.resultado, cls = r.final === "aprovar" ? "ok" : r.final === "alterar" ? "bad" : "";
@@ -225,7 +241,7 @@ function render(r) {
         <textarea id="dr-${r.id}" rows="14" style="width:100%;font:inherit">${esc(drafts[r.id])}</textarea>
         ${(r.prints || []).length ? `<div class="muted">Cada print entra no comentário no lugar da linha <code>[imagem: arquivo.png]</code> (apague a linha para tirar o print; a imagem em si não é editável).</div><div>${r.prints.map(f => `<img class="shot" style="max-width:24%" src="${shot(r, f)}">`).join(" ")}</div>` : '<div class="muted">Este teste não gerou prints.</div>'}
         <div class="acts"><button class="pr" data-pub="${r.id}">Comentar no item</button><button class="stop" data-cancel="${r.id}">Cancelar</button></div>` : ""}
-      <div class="sec">Conversa com o Copilot neste teste</div><div class="chat" id="chat-${r.id}"></div>
+      <div class="sec">Conversa com o ${motorNome()} neste teste</div><div class="chat" id="chat-${r.id}"></div>
       <div class="acts"><input id="ci-${r.id}" style="flex:1;min-width:200px" placeholder="Dê um comando (ex.: teste também o filtro por data, olhe a tela X)…">
         <button class="go" data-send="${r.id}" title="${r.busy ? "Entra na fila e roda quando o teste atual terminar" : "Refaz o teste seguindo o seu comando"}">Enviar</button>
         ${r.busy ? `<button class="go" data-sendint="${r.id}" title="Corta o que ele está fazendo e segue só o seu comando">Interromper e enviar</button><button class="stop" data-stop="${r.id}">Parar</button>` : ""}</div>
@@ -236,7 +252,7 @@ function render(r) {
 }
 function chatHtml(r) {
   return (r.chat || []).map(m => `<div class="m ${esc(m.role)}">${esc(m.text)}${m.role === "tool" ? "" : `<small>${esc(m.ts)}</small>`}</div>`).join("")
-    + (r.busy ? '<div class="m tool">… Copilot trabalhando</div>' : "") || '<span class="muted">Nada ainda.</span>';
+    + (r.busy ? '<div class="m tool">… ' + motorNome() + ' trabalhando</div>' : "") || '<span class="muted">Nada ainda.</span>';
 }
 function paintChats() {
   RUNS.filter(r => opened.has(r.id)).forEach(r => {
@@ -288,10 +304,19 @@ async function estado() {
   try { const v = await api("/api/versao"); $("ver").textContent = " v" + (v.versao || 1); const r = await fetch("versao.txt", {cache: "no-store"}); const q = r.ok ? parseInt(await r.text(), 10) : 0; $("atualizar").hidden = !(q > (v.versao || 1)); } catch (x) { $("atualizar").hidden = true; }
   $("aviso").hidden = !e.faltas.length; $("aviso").innerHTML = "<b>Falta configurar:</b> " + e.faltas.map(esc).join(", ");
   if (e.faltas.length) $("cfgbox").open = true;
+  if (e.painel && !document.body.classList.contains("painel")) {
+    document.body.classList.add("painel"); $("nota-painel").hidden = false; $("sub").innerHTML = "Os testes rodam no seu computador, com o Claude Code e as credenciais já cadastradas no FTD automações.";
+    for (const [k, v] of [["login", e.config.env_login], ["env_url", e.config.env_url]]) if (v && !$(k).value) $(k).value = v;
+    if (e.config.env_senha) $("senha").placeholder = "usando a senha cadastrada em Configurações";
+  }
+  motorAtual = e.config.motor === "claude" ? "claude" : "copilot";
+  if (document.activeElement !== $("motor")) $("motor").value = motorAtual;
+  $("ajuda-claude").hidden = motorAtual !== "claude"; $("campo-copilot").hidden = motorAtual === "claude";
   for (const k of ["modelo"]) if (document.activeElement !== $(k)) $(k).value = e.config[k] || "";
   for (const k of ["azure_pat", "copilot_token"]) $(k).placeholder = e.config[k] ? "configurado (deixe em branco para manter)" : "";
 }
-$("salvar").onclick = async () => { try { await api("/api/config", Object.fromEntries(["azure_pat", "copilot_token", "modelo"].map(k => [k, $(k).value]))); $("azure_pat").value = $("copilot_token").value = ""; $("cfgmsg").textContent = "Salvo."; estado(); } catch (e) { $("cfgmsg").textContent = e.message; } };
+$("salvar").onclick = async () => { try { await api("/api/config", Object.fromEntries(["azure_pat", "copilot_token", "modelo", "motor"].map(k => [k, $(k).value]))); $("azure_pat").value = $("copilot_token").value = ""; $("cfgmsg").textContent = "Salvo."; estado(); } catch (e) { $("cfgmsg").textContent = e.message; } };
+$("motor").onchange = async () => { try { await api("/api/config", {motor: $("motor").value}); } catch (e) { $("cfgmsg").textContent = e.message; } estado(); };
 $("sair").onclick = async () => {
   if (!confirm("Apagar os tokens (Azure e GitHub) e a sessão do ambiente guardados neste computador? O histórico de testes é mantido.")) return;
   try { await api("/api/sair", {}); $("cfgmsg").textContent = "Saiu: tokens e sessão apagados."; estado(); } catch (e) { $("cfgmsg").textContent = e.message; }

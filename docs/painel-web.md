@@ -4,6 +4,8 @@
 
 O site mostra **exatamente as mesmas telas do painel local** (Home, PRs, Minhas tarefas, Bugs, Reuniões; os arquivos são os mesmos `scripts/*.html` e `scripts/nav.js`) e os botões fazem a mesma coisa. **Uma mudança numa tela vale para o local e para o site**, porque o arquivo é um só. A única diferença é de onde vêm os dados: no local, do painel em `127.0.0.1:8765`; no site, de uma cópia no Firestore que o painel do computador mantém, e os botões viram pedidos que o computador executa. **O computador precisa estar ligado** (o site mostra "● Computador online").
 
+Também está no site a aba **QA** ([qa.md](qa.md)): a mesma tela do QA (`qa/index.html`, publicada como `qa-painel.html`, porque `/qa/` do site é o instalador do agente avulso). Pelo tablet/celular dá para montar casos, aceitar e testar, resolver os cards de bug e comentar; **os prints não aparecem no site** (ficam no computador).
+
 Só no computador: Configurações (têm segredos), IA no Teams, fila de envio do Teams, as imagens de teste dos bugs (`/api/bug/shot/...`).
 
 ## Como funciona
@@ -24,9 +26,9 @@ tela (scripts/*.html) --fetch("/api/x")--> local: dashboard.py (127.0.0.1)
 
 ## Rotas
 
-- **Publicadas** (`PUBLICAR` em `dashboard.py`, igual a `PUBLICADOS` em `web/shim.js`; mude os dois juntos): `status`, `tasks`, `bugs`, `links`, `teams`, `meeting/list`, `badges`, `resumo`, `horometro/days`, `meetings?date=<hoje>` e `bug/chat/<id>` de cada bug da lista, `chat` e `chat/<id>` das 8 conversas mais recentes. Seção = rota sem símbolos (`/api/bug/chat/12` → `api_bug_chat_12`, `nuvem.secao_de`).
+- **Publicadas** (`PUBLICAR` em `dashboard.py`, igual a `PUBLICADOS` em `web/shim.js`; mude os dois juntos): `status`, `tasks`, `bugs`, `links`, `teams`, `qa/runs` (os 12 testes mais novos, com o fim da conversa), `qa/estado`, `meeting/list`, `badges`, `resumo`, `horometro/days`, `meetings?date=<hoje>` `qa/rascunho/<id>` sob demanda e `bug/chat/<id>` de cada bug da lista, `chat` e `chat/<id>` das 8 conversas mais recentes. Seção = rota sem símbolos (`/api/bug/chat/12` → `api_bug_chat_12`, `nuvem.secao_de`).
 - **Sob demanda** (`LEITURAS_OK`): `item/<id>`, `horometro?date=`, `meetings?date=`, `bug/chat/<id>`. O site pede, o computador publica e o site lê (cache de 45 s no navegador).
-- **Botões permitidos** (`PEDIDOS_OK`; os que mexem em algo exigem o código do app autenticador, veja [chat.md](chat.md)): `approve|comment|read|move|hours|rerun`, `bug/(run|pr|qa|chat|validate|stop|settings|read)`, `horometro/send|mark`, `tasks/seen`, `teams/seen`, `chat/(new|<id>/send|<id>/stop)`. **Nunca** configurações, extensão, IA do Teams, fila de envio. Para liberar mais, mude a lista e este documento.
+- **Botões permitidos** (`PEDIDOS_OK`; os que mexem em algo exigem o código do app autenticador, veja [chat.md](chat.md)): `approve|comment|read|move|hours|rerun`, `bug/(run|pr|qa|chat|validate|stop|settings|read)`, `horometro/send|mark`, `tasks/seen`, `teams/seen`, `chat/(new|<id>/send|<id>/stop)`, `qa/(testar|casos|chat|parar|publicar)/<id>` e `qa/bug/<id>/<n>/(criar|cancelar)` (todos pedem o código, menos cancelar o card; o teste roda no computador com o Claude Code dele). **Nunca** configurações (inclui as credenciais do QA e o Sair do QA), extensão, IA do Teams, fila de envio. Para liberar mais, mude a lista e este documento.
 
 ## Economia do Firebase (regra)
 

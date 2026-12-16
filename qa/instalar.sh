@@ -7,7 +7,7 @@ DEST="${QA_DEST:-$HOME/.local/share/ftd-qa}"
 echo "→ Instalando em $DEST"
 command -v python3 >/dev/null || { echo "Precisa do python3 (sudo apt install python3)."; exit 1; }
 mkdir -p "$DEST/app"
-for f in server.py engine.py azure.py store.py login.js index.html versao.txt package.json; do cp "$AQUI/$f" "$DEST/app/$f"; done
+for f in server.py api.py engine.py azure.py store.py login.js index.html versao.txt package.json; do cp "$AQUI/$f" "$DEST/app/$f"; done
 
 # Node 18+ (usa o do sistema ou baixa um só para o agente)
 NODE=""

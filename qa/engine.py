@@ -150,13 +150,63 @@ def status():
     faltas = []
     if not cfg.get("azure_pat"):
         faltas.append("Token do Azure DevOps")
-    if not cfg.get("copilot_token"):
-        faltas.append("Token do GitHub Copilot")
-    if not copilot_cmd(cfg):
-        faltas.append("Copilot CLI instalado (npm i -g @github/copilot)")
+    if motor(cfg) == "claude":
+        if not claude_bin():
+            faltas.append("Claude Code instalado (veja o passo a passo na Configuração)")
+        elif not claude_logado():
+            faltas.append("Entrar no Claude Code com a conta do plano (rode: claude auth login)")
+    else:
+        if not cfg.get("copilot_token"):
+            faltas.append("Token do GitHub Copilot")
+        if not copilot_cmd(cfg):
+            faltas.append("Copilot CLI instalado (npm i -g @github/copilot)")
     if not os.path.isdir(os.path.join(UITEST, "node_modules", "playwright")):
         faltas.append("Playwright (cd uitest && npm install)")
     return faltas
+
+
+def motor(cfg):
+    return "claude" if cfg.get("motor") == "claude" else "copilot"
+
+
+def nome_motor(cfg=None):
+    return "Claude Code" if motor(cfg or store.load()) == "claude" else "Copilot"
+
+
+def claude_bin():
+    """Executável do Claude Code. O agente roda com PATH curto, então também procura onde o instalador oficial coloca."""
+    w = shutil.which("claude")
+    if w:
+        return w
+    for p in (os.path.expanduser("~/.local/bin/claude"), os.path.expanduser("~/.local/bin/claude.exe"), os.path.expanduser("~/.claude/local/claude")):
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+_login_cache = [0, False]
+
+
+def claude_logado():
+    """Só vale a conta do plano (claude.ai): login por chave de API cobraria por uso, o que este QA evita."""
+    if time.time() - _login_cache[0] < 60:
+        return _login_cache[1]
+    try:
+        r = subprocess.run([claude_bin(), "auth", "status"], capture_output=True, text=True, timeout=20, env=_env_claude())
+        j = json.loads(r.stdout)
+        ok = bool(j.get("loggedIn")) and j.get("authMethod") == "claude.ai"
+    except (OSError, ValueError, subprocess.SubprocessError):
+        ok = False
+    _login_cache[:] = [time.time(), ok]
+    return ok
+
+
+def _env_claude():
+    """Sem chaves de API no ambiente: o Claude Code usa só o login do plano da pessoa (não gasta além dele)."""
+    env = dict(os.environ)
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"):
+        env.pop(k, None)
+    return env
 
 
 def copilot_cmd(cfg):
@@ -190,6 +240,8 @@ def busy(st):
 
 
 def new_run(data):
+    cfg = store.load()  # no painel, login e senha do ambiente vêm de Configurações quando a tela não traz
+    data = dict(data, login=data.get("login") or cfg.get("env_login", ""), senha=data.get("senha") or cfg.get("env_senha", ""))
     rid = time.strftime("%Y%m%d-%H%M%S")
     os.makedirs(os.path.join(store.run_dir(rid), "shots"), exist_ok=True)
     st = {"id": rid, "status": "na_fila", "pbi_url": data["pbi_url"], "env_url": data["env_url"], "login": data.get("login") or "",
@@ -217,7 +269,8 @@ def conversar(rid, texto, interrompe=False):
 
 
 def _base(st, fase):
-    d = dict(_dados.get(st["id"]) or {"env_url": st["env_url"], "pbi_url": st["pbi_url"], "login": st.get("login", ""), "senha": ""})
+    cfg = store.load()
+    d = dict(_dados.get(st["id"]) or {"env_url": st["env_url"], "pbi_url": st["pbi_url"], "login": st.get("login") or cfg.get("env_login", ""), "senha": cfg.get("env_senha", "")})
     d["fase"] = fase
     return d
 
@@ -272,31 +325,55 @@ def _conversa(st, instrucao):
 
 
 def _copilot(st, prompt, mcp_path):
-    """Roda o Copilot CLI, mostra o que ele faz na conversa e devolve toda a saída."""
+    """Roda o motor de IA escolhido (Copilot CLI ou Claude Code), mostra o que ele faz na conversa e devolve o texto final."""
     cfg, rid = store.load(), st["id"]
     d = store.run_dir(rid)
-    cmd = copilot_cmd(cfg) + ["-p", prompt] + (["--additional-mcp-config", "@" + mcp_path, "--allow-tool", "playwright"] if mcp_path else []) + [
-        "--no-color"] + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
-    env = dict(os.environ, COPILOT_GITHUB_TOKEN=cfg["copilot_token"], GH_TOKEN=cfg["copilot_token"])
+    claude = motor(cfg) == "claude"
+    if claude:
+        cmd = [claude_bin(), "-p", prompt, "--output-format", "stream-json", "--verbose"] + (
+            ["--mcp-config", mcp_path, "--strict-mcp-config", "--allowedTools", "mcp__playwright"] if mcp_path else []) + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
+        env = _env_claude()
+    else:
+        cmd = copilot_cmd(cfg) + ["-p", prompt] + (["--additional-mcp-config", "@" + mcp_path, "--allow-tool", "playwright"] if mcp_path else []) + [
+            "--no-color"] + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
+        env = dict(os.environ, COPILOT_GITHUB_TOKEN=cfg["copilot_token"], GH_TOKEN=cfg["copilot_token"])
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=d, start_new_session=(os.name != "nt"))
     _procs[rid] = proc
     threading.Timer(1800, lambda: proc.poll() is None and proc.kill()).start()
-    saida, ultimo, em_json = [], 0, False
+    saida, bruto, ultimo, em_json = [], [], 0, False
+
+    def mostra(t):
+        nonlocal ultimo
+        chat_add(st, "tool", t[:160])
+        if time.time() - ultimo > 1.5:
+            ultimo = time.time()
+            store.save_run(st)
     for line in proc.stdout:
+        bruto.append(line)
+        if claude:
+            try:
+                j = json.loads(line)
+            except ValueError:
+                saida.append(line)
+                continue
+            if j.get("type") == "assistant":
+                for c in (j.get("message") or {}).get("content") or []:
+                    if c.get("type") == "tool_use":
+                        mostra("● %s · %s" % (str(c.get("name", "")).replace("mcp__playwright__", ""), json.dumps(c.get("input") or {}, ensure_ascii=False)))
+            elif j.get("type") == "result":
+                saida.append(str(j.get("result") or ""))
+            continue
         saida.append(line)
         t = line.strip()
         if t.startswith("```json"):
             em_json = True
         if t and not em_json:
-            chat_add(st, "tool", t[:160])
-            if time.time() - ultimo > 1.5:
-                ultimo = time.time()
-                store.save_run(st)
+            mostra(t)
         if em_json and t == "```":
             em_json = False
     proc.wait()
     saida = "".join(saida)
-    store.write_private(os.path.join(d, "copilot-%d.txt" % st["turno"]), saida)
+    store.write_private(os.path.join(d, "copilot-%d.txt" % st["turno"]), "".join(bruto))
     if rid in _parados:
         raise RuntimeError("parado")
     return saida
@@ -310,7 +387,7 @@ def _planejar(st, data, instrucao):
     p = azure.pbi(cfg["azure_pat"], org, proj, wid)
     st["pbi"] = p
     st["tipo"] = p["rotulo"]
-    step(st, "step", "Copilot pensando nos casos de teste (leva um ou dois minutos)")
+    step(st, "step", nome_motor() + " pensando nos casos de teste (leva um ou dois minutos)")
     chat_add(st, "assistant", "Lendo o item e montando os casos de teste." if not instrucao else "Entendi, refazendo os casos de teste com o seu comando.")
     store.save_run(st)
     prompt = PROMPT_PLANO.format(env=data["env_url"], id=wid, tipo=p["tipo"], titulo=p["titulo"], descricao=p["descricao"] or "(vazia)",
@@ -322,7 +399,7 @@ def _planejar(st, data, instrucao):
         try:
             j = json.loads(b)
             if isinstance(j.get("casos"), list):
-                casos = [{"titulo": str(c.get("titulo", "")).strip(), "passos": str(c.get("passos", "")).strip(), "origem": "copilot"} for c in j["casos"] if str(c.get("titulo", "")).strip()]
+                casos = [{"titulo": str(c.get("titulo", "")).strip(), "passos": str(c.get("passos", "")).strip(), "origem": "ia"} for c in j["casos"] if str(c.get("titulo", "")).strip()]
                 break
         except (ValueError, AttributeError):
             pass
@@ -334,7 +411,7 @@ def _planejar(st, data, instrucao):
 
 
 def _erro_copilot(saida, turno):
-    return "O Copilot não devolveu um resultado legível. Veja copilot-%d.txt na pasta da execução. %s" % (turno, saida[-200:])
+    return "O %s não devolveu um resultado legível. Veja copilot-%d.txt na pasta da execução. %s" % (nome_motor(), turno, saida[-200:])
 
 
 def _run(st, data, instrucao):
@@ -376,7 +453,7 @@ def _testar(st, data, instrucao):
     prompt = PROMPT.format(env=data["env_url"], id=wid, tipo=p["tipo"], titulo=p["titulo"], descricao=p["descricao"] or "(vazia)",
                            criterios=p["criterios"] or "(sem critérios: use a descrição)", repro=p["repro"] or "(n/a)", pre="t%d-" % st["turno"],
                            comentarios="\n".join("- " + c for c in p["comentarios"]) or "(nenhum)", casos=casos, conversa=_conversa(st, instrucao))
-    step(st, "step", "3. Copilot testando %d casos na tela (pode levar alguns minutos)" % len(st.get("casos") or []))
+    step(st, "step", "3. " + nome_motor() + " testando %d casos na tela (pode levar alguns minutos)" % len(st.get("casos") or []))
     chat_add(st, "assistant", "Começando o teste na tela." if not instrucao else "Entendi, refazendo o teste com o seu comando.")
     store.save_run(st)
     saida = _copilot(st, prompt, mcp_path)

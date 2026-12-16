@@ -1,22 +1,38 @@
 // Entra no ambiente com o login e a senha do usuário e salva a sessão (cookies) para o teste.
-// A senha NUNCA vai para o LLM: só este script a vê. Uso: node login.js <url> <login> <saida.json>  (senha em QA_PASSWORD)
+// A senha NUNCA vai para o LLM: só este script a vê.
+// Uso: node login.js <url> <login> <sessao.json> [manual]   (senha em QA_PASSWORD)
+// A sessão salva é reaproveitada nas próximas vezes. Com "manual", abre o navegador e a pessoa entra sozinha
+// (serve para captcha e segundo fator).
 const path = require('path');
+const fs = require('fs');
 const { chromium } = (() => { try { return require(path.join(__dirname, 'node_modules', 'playwright')); } catch (e) { return require(path.join(__dirname, '..', 'uitest', 'node_modules', 'playwright')); } })();
 (async () => {
-  const [url, login, out] = process.argv.slice(2);
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.QA_CHROME || undefined });
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+  const [url, login, out, modo] = process.argv.slice(2);
+  const manual = modo === 'manual';
+  const browser = await chromium.launch({ headless: !manual, executablePath: process.env.QA_CHROME || undefined });
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, storageState: fs.existsSync(out) ? out : undefined });
   const page = await ctx.newPage();
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  const pass = page.locator('input[type=password]:visible').first();
-  if (await pass.count()) {
-    const user = page.locator('input[type=email]:visible, input[name*=login i]:visible, input[name*=user i]:visible, input[name*=email i]:visible, input[type=text]:visible').first();
-    await user.fill(login);
-    await pass.fill(process.env.QA_PASSWORD || '');
-    await Promise.all([page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {}), pass.press('Enter')]);
-    await page.waitForTimeout(1500);
-    if (await page.locator('input[type=password]:visible').count()) { console.error('LOGIN_FALHOU'); process.exit(2); }
+  await page.waitForTimeout(1500);
+  const pedeSenha = () => page.locator('input[type=password]:visible').count();
+  if (await pedeSenha()) {
+    if (manual) {
+      for (let i = 0; i < 180 && await pedeSenha(); i++) await page.waitForTimeout(1000);
+    } else {
+      const user = page.locator('input[name*=login i]:visible, input[type=email]:visible, input[name*=user i]:visible, input[name*=email i]:visible, input[type=text]:visible').first();
+      await user.fill(login);
+      await page.locator('input[type=password]:visible').first().fill(process.env.QA_PASSWORD || '');
+      // o botão de entrar só habilita depois que o captcha invisível carrega: clicar nele (Enter não envia)
+      const botao = page.locator('form:has(input[type=password]) button[type=submit], form:has(input[type=password]) input[type=submit]').first();
+      await botao.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+      for (let i = 0; i < 20 && await botao.isDisabled().catch(() => false); i++) await page.waitForTimeout(500);
+      if (await botao.count() && !(await botao.isDisabled().catch(() => false))) await botao.click(); else await page.keyboard.press('Enter');
+      await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
+      await page.waitForTimeout(2000);
+    }
+    if (await pedeSenha()) { console.error(manual ? 'LOGIN_MANUAL_NAO_FEITO' : 'LOGIN_FALHOU'); await browser.close(); process.exit(2); }
   }
+  fs.mkdirSync(path.dirname(out), { recursive: true });
   await ctx.storageState({ path: out });
   await browser.close();
 })().catch(e => { console.error(String(e)); process.exit(1); });

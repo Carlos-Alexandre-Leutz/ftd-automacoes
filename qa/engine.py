@@ -91,14 +91,6 @@ def copilot_cmd(cfg):
     return [w] if w else None
 
 
-def board(url):
-    """Link do board/sprint/query -> PBIs e bugs para escolher."""
-    cfg = store.load()
-    if not cfg.get("azure_pat"):
-        raise RuntimeError("Cadastre o token do Azure antes.")
-    return azure.board_items(cfg["azure_pat"], url)
-
-
 def new_run(data):
     rid = time.strftime("%Y%m%d-%H%M%S")
     d = store.run_dir(rid)
@@ -137,12 +129,13 @@ def _run(st, data):
     origin = urllib.parse.urlsplit(data["env_url"])
     origin = "%s://%s" % (origin.scheme, origin.netloc)
     env = dict(os.environ, QA_PASSWORD=data.get("senha") or "", QA_CHROME=chrome() or "")
-    state = os.path.join(d, "session.json")
+    host = urllib.parse.urlsplit(data["env_url"]).netloc.replace(":", "_")
+    state = os.path.join(store.DIR, "sessoes", host + ".json")  # reaproveitada nos próximos testes
     _log(st, "Entrando no ambiente como " + (data.get("login") or "(sem login)"))
-    r = subprocess.run([node(), os.path.join(HERE, "login.js"), data["env_url"], data.get("login") or "", state],
-                       env=env, capture_output=True, text=True, timeout=120)
+    r = subprocess.run([node(), os.path.join(HERE, "login.js"), data["env_url"], data.get("login") or "", state] + (["manual"] if data.get("manual") else []),
+                       env=env, capture_output=True, text=True, timeout=300 if data.get("manual") else 120)
     if r.returncode == 2:
-        raise RuntimeError("Login ou senha do ambiente não foram aceitos.")
+        raise RuntimeError("Não consegui entrar no ambiente. Se o login e a senha estão certos, o ambiente deve exigir captcha ou segundo fator: marque 'Entrar eu mesmo no navegador' e tente de novo." if not data.get("manual") else "O login não foi concluído a tempo (3 minutos).")
     if r.returncode:
         raise RuntimeError("Falha ao abrir o ambiente: " + (r.stderr or r.stdout)[-300:])
     mcp = {"mcpServers": {"playwright": {"command": node(), "args": [

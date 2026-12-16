@@ -15,7 +15,7 @@ Parte **separada** do painel: qualquer pessoa com plano **GitHub Copilot pago** 
 ## Uso
 
 1. **Configuração (uma vez, manual):** token do Azure DevOps (PAT, Work Items Read & write) e token do GitHub com "Copilot Requests" (plano Copilot pago da pessoa).
-2. **Testar:** link da PBI (ou do **board/sprint/query**, que lista PBIs e bugs para marcar e testar em fila), link do ambiente, login e senha do ambiente.
+2. **Testar:** link da PBI (uma por vez; não há teste de várias PBIs ao mesmo tempo, por decisão do dono), link do ambiente, login e senha do ambiente.
 3. O Copilot testa na tela (Playwright MCP), tira prints e dá veredito por critério: aprovado, reprovado ou inconclusivo.
 4. **Publicar** (botão, com confirmação): anexa os prints e comenta na PBI a avaliação como QA.
 
@@ -25,8 +25,9 @@ Local sem instalar: `python3 qa/server.py` (Node 18+ e `cd qa && npm install && 
 
 - **Nada vai ao Azure sozinho.** O comentário só é publicado pelo botão. Não altera a descrição nem o estado da PBI.
 - **A senha do ambiente nunca vai ao LLM nem é gravada:** só `qa/login.js` a usa para entrar e salvar a sessão; o Copilot recebe o navegador já logado, limitado à origem do ambiente (`--allowed-origins`).
+- **Login no ambiente:** `login.js` preenche usuário/senha e **clica** no botão de entrar (espera ele habilitar; Enter não envia no `qa-vulcano`, que usa reCAPTCHA invisível). A sessão é guardada em `~/.config/ftd-qa/sessoes/<host>.json` e reaproveitada nos próximos testes. A caixa **Entrar eu mesmo no navegador** abre uma janela para a pessoa fazer o login (captcha ou segundo fator); o sistema não tenta burlar captcha.
 - Segredos ficam em `~/.config/ftd-qa/config.json` (0600) e nunca voltam para a tela. Execuções em `~/.config/ftd-qa/runs/<data>/` (`run.json`, `shots/`, `copilot.txt`).
-- Só em `127.0.0.1`, com checagem de Host e Origin (POST de origem desconhecida é recusado). Um teste por vez. Só biblioteca padrão no Python.
+- Só em `127.0.0.1`, com checagem de Host e Origin (POST de origem desconhecida é recusado). Um teste por vez (um novo só começa quando o anterior termina). Só biblioteca padrão no Python.
 - Usa o próprio `qa/node_modules`, ou o Playwright de `uitest/` quando rodando do repositório.
 
 ## Arquivos

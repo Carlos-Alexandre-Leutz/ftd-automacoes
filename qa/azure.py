@@ -64,31 +64,3 @@ def comment(pat, org, project, wid, html_text):
         urllib.parse.quote(org), urllib.parse.quote(project), wid)
     return _req(pat, "POST", url, {"text": html_text})
 
-
-def board_items(pat, url):
-    """Link de board, sprint (taskboard/backlog) ou query -> lista de PBIs e bugs.
-    Aceita .../_boards/board/t/<time>/<board>, .../_sprints/..., .../_queries/query/<guid>."""
-    u = urllib.parse.urlsplit(urllib.parse.unquote(url or ""))
-    m = re.match(r"^/([^/]+)/([^/]+)/", u.path + "/") if u.netloc.endswith("dev.azure.com") else None
-    if not m:
-        raise ValueError("Link do board não reconhecido (use https://dev.azure.com/org/projeto/_boards/...).")
-    org, proj = m.group(1), m.group(2)
-    q = re.search(r"_queries/query/([0-9a-f-]{36})", u.path)
-    base = "https://dev.azure.com/%s/%s" % (urllib.parse.quote(org), urllib.parse.quote(proj))
-    if q:
-        r = _req(pat, "GET", "%s/_apis/wit/wiql/%s?api-version=7.1" % (base, q.group(1)))
-        ids = [w["id"] for w in r.get("workItems", [])]
-    else:
-        wiql = {"query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND "
-                "[System.WorkItemType] IN ('Product Backlog Item','Bug','User Story') AND [System.IterationPath] = @currentIteration "
-                "AND [System.State] IN ('Waiting QA','Testing','Resolved','Committed','In Progress') ORDER BY [System.ChangedDate] DESC"}
-        ids = [w["id"] for w in _req(pat, "POST", "%s/_apis/wit/wiql?api-version=7.1" % base, wiql).get("workItems", [])]
-    out = []
-    for i in range(0, min(len(ids), 100), 50):
-        r = _req(pat, "GET", "%s/_apis/wit/workitems?ids=%s&fields=System.Title,System.State,System.WorkItemType&api-version=7.1" % (
-            base, ",".join(map(str, ids[i:i + 50]))))
-        for w in r.get("value", []):
-            f = w["fields"]
-            out.append({"id": w["id"], "titulo": f.get("System.Title", ""), "estado": f.get("System.State", ""),
-                        "tipo": f.get("System.WorkItemType", ""), "url": "%s/_workitems/edit/%d" % (base, w["id"])})
-    return out

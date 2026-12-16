@@ -97,8 +97,6 @@ class H(BaseHTTPRequestHandler):
                 if engine.status():
                     return self._send(400, {"erro": "Falta configurar: " + ", ".join(engine.status())})
                 return self._send(200, {"id": engine.new_run(data)})
-            if p == "/api/board":
-                return self._send(200, {"itens": engine.board(data.get("board_url", ""))})
             if p.startswith("/api/publicar/"):
                 st = engine.publicar(p.split("/")[3])
                 return self._send(200, {"ok": True, "publicado": st["publicado"]})

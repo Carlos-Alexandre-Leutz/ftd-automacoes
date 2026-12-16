@@ -30,10 +30,8 @@ img{max-width:100%;border:1px solid var(--bd);border-radius:6px;margin-top:6px}.
 <label>Link da PBI no Azure DevOps</label><input id="pbi_url" placeholder="https://dev.azure.com/org/projeto/_workitems/edit/123">
 <label>Link do ambiente a testar</label><input id="env_url" placeholder="https://qa-vulcano.ftd.com.br/usuario/pendencia">
 <div class="row"><div><label>Login do ambiente</label><input id="login" autocomplete="off"></div><div><label>Senha do ambiente (não é salva nem enviada ao Copilot)</label><input id="senha" type="password" autocomplete="off"></div></div>
+<label style="color:var(--tx)"><input type="checkbox" id="manual" style="width:auto"> Entrar eu mesmo no navegador (captcha ou segundo fator): abre uma janela, você faz o login e o sistema guarda a sessão</label>
 <button id="testar">Testar PBI</button> <span id="msg" class="mut"></span></div>
-<div class="card"><h2>Ou testar várias PBIs de um board/sprint</h2>
-<label>Link do board, da sprint ou de uma query do Azure DevOps</label><input id="board_url" placeholder="https://dev.azure.com/org/projeto/_boards/board/t/time/Backlog%20items">
-<button id="board" class="sec">Listar PBIs</button> <span id="bmsg" class="mut"></span><div id="bitens"></div></div>
 <div id="detalhe"></div>
 <div class="card"><h2>Testes anteriores</h2><div id="lista" class="mut">Nenhum.</div></div>
 </main><script>
@@ -53,7 +51,7 @@ async function estado(){let e;try{e=await api('/api/estado')}catch(x){$('baixar'
  $('dlhelp').textContent=w?'Depois de baixar, dê dois cliques no arquivo. Se o Windows avisar "protegeu seu PC", clique em Mais informações > Executar assim mesmo. Quando terminar, atualize esta página.':'Depois de baixar, no terminal: bash ~/Downloads/instalar-ftd-qa.sh e atualize esta página.'})();
 $('salvar').onclick=async()=>{try{await api('/api/config',Object.fromEntries(['azure_pat','copilot_token','modelo','copilot_cmd'].map(k=>[k,$(k).value])));$('azure_pat').value=$('copilot_token').value='';$('cfgmsg').textContent='Salvo.';estado()}catch(e){$('cfgmsg').textContent=e.message}};
 $('testar').onclick=async()=>{try{for(const k of ['pbi_url','env_url','login'])localStorage.setItem('qa_'+k,$(k).value)}catch(e){}
- $('testar').disabled=true;try{const r=await api('/api/testar',{pbi_url:$('pbi_url').value.trim(),env_url:$('env_url').value.trim(),login:$('login').value,senha:$('senha').value});$('senha').value='';$('msg').textContent='';abrir(r.id)}catch(e){$('msg').textContent=e.message}$('testar').disabled=false};
+ $('testar').disabled=true;try{const r=await api('/api/testar',{pbi_url:$('pbi_url').value.trim(),env_url:$('env_url').value.trim(),login:$('login').value,senha:$('senha').value,manual:$('manual').checked});$('senha').value='';$('msg').textContent='';abrir(r.id)}catch(e){$('msg').textContent=e.message}$('testar').disabled=false};
 async function abrir(id){atual=id;clearTimeout(timer);const s=await api('/api/run/'+id);
  let h=`<div class="card"><h2>${esc(s.pbi?s.pbi.id+' · '+s.pbi.titulo:id)} <span class="tag ${s.status}">${esc(s.status)}</span></h2><pre>${esc((s.log||[]).join('\n'))}</pre>`;
  if(s.erro)h+=`<p class="erro">${esc(s.erro)}</p>`;
@@ -64,8 +62,5 @@ async function abrir(id){atual=id;clearTimeout(timer);const s=await api('/api/ru
  $('detalhe').innerHTML=h+'</div>';
  if($('pub'))$('pub').onclick=async()=>{if(!confirm('Publicar o relatório (com os prints) como comentário na PBI?'))return;$('pub').disabled=true;try{await api('/api/publicar/'+id,{});abrir(id)}catch(e){$('pm').textContent=e.message;$('pub').disabled=false}};
  if(s.status==='rodando'||s.status==='na_fila')timer=setTimeout(()=>abrir(id),3000);estado()}
-$('board').onclick=async()=>{$('bmsg').textContent='Lendo…';try{const r=await api('/api/board',{board_url:$('board_url').value.trim()});$('bmsg').textContent=r.itens.length+' itens';
- $('bitens').innerHTML=r.itens.map(i=>`<label style="color:var(--tx)"><input type="checkbox" style="width:auto" value="${esc(i.url)}"> ${i.id} · ${esc(i.tipo)} · ${esc(i.estado)} · ${esc(i.titulo)}</label>`).join('')+(r.itens.length?'<button id="bt">Testar selecionadas (uma por vez)</button>':'');
- if($('bt'))$('bt').onclick=async()=>{const us=[...$('bitens').querySelectorAll('input:checked')].map(x=>x.value);let ult;for(const u of us){try{ult=(await api('/api/testar',{pbi_url:u,env_url:$('env_url').value.trim(),login:$('login').value,senha:$('senha').value})).id}catch(e){$('bmsg').textContent=e.message;return}}$('senha').value='';if(ult)abrir(ult);$('bmsg').textContent=us.length+' na fila'}}catch(e){$('bmsg').textContent=e.message}};
 estado();setInterval(estado,15000);
 </script></body></html>

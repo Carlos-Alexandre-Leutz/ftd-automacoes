@@ -38,7 +38,7 @@ Siga na ordem. Os passos 5 e 6 são só para quem usa o review de PRs, os bugs c
 1. **Requisitos** (seção acima): Linux com GNOME e systemd, Python 3.10+, `git`. Para os passos 5 a 7, também Docker, Node.js 18+ e o **Claude Code** logado (`claude auth login`, conta do seu plano).
 2. **Baixar e instalar os serviços** (seção "Instalação" abaixo): `git clone`, `cd`, `scripts/install-services.sh`.
 3. **Configurar:** abra **http://127.0.0.1:8765**, vá em **Configurações** e preencha o **Azure DevOps** (seção "Configuração" abaixo). Os outros itens são opcionais.
-4. **Ligar sempre que o PC ligar:** já é automático (os serviços ficam habilitados no systemd). Confira com `systemctl --user status ftd-dashboard` e veja "Ligar sempre que o PC ligar" abaixo.
+4. **Ligar sempre que o PC ligar:** já é automático (os serviços ficam habilitados no systemd). Confira com `systemctl --user status ftd-dashboard` e veja "Ligar sempre que o PC ligar" abaixo. Para atualizar depois, veja "Atualizar para a versão nova".
 5. **Deixar o Vulcano local rodando** (usado pelo teste na tela dos PRs e dos bugs):
    - Clone o Vulcano em `~/code/vulcano` (Azure, abre em `http://localhost`) e, para PRs do Bitbucket, em `~/code/vulcano-bb` (abre em `http://localhost:8080`).
    - **A completar: o comando para subir os containers do Vulcano local** (o do próprio projeto Vulcano; ele não está neste repositório). Depois de subir, o endereço acima tem que abrir o Vulcano.
@@ -83,6 +83,19 @@ systemctl --user restart ftd-dashboard      # reiniciar o painel
 journalctl --user -u ftd-dashboard -n 50    # ver o log do painel
 scripts/install-services.sh --remove        # desligar e apagar tudo
 ```
+
+## Atualizar para a versão nova
+
+```bash
+cd ftd-automacoes
+git pull
+systemctl --user restart ftd-dashboard
+```
+
+- **Reiniciar o painel é preciso** sempre que o `git pull` trouxer arquivos Python (`scripts/*.py`, `qa/*.py`): eles só são lidos quando o painel inicia. As telas (arquivos `.html` e `nav.js`) pegam na hora: basta recarregar a página.
+- Se a extensão do Chrome mudou, recarregue-a em `chrome://extensions`.
+- Reiniciar interrompe um teste do QA que esteja rodando: espere terminar.
+- O site do painel (tablet) não depende do `git pull`: ele é publicado pelo GitHub Pages a cada push na `master`.
 
 ## Configuração (aba Configurações)
 

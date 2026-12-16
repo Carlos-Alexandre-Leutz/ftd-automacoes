@@ -54,7 +54,7 @@
   .etapas { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0; font-size:13px; color:var(--muted) } .etapas .at { color:var(--text); font-weight:600 } .etapas .ok { color:var(--ok) }
   .caso { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 } .caso input { flex:1 1 220px; width:auto }
   body.web img.shot { display:none } body.web .sem-prints { display:block !important }
-  body.painel .so-avulso { display:none !important }
+  body.painel .so-avulso, body.painel #cfgbox { display:none !important }
   select { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit }
   textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px }
   input[type=text], input[type=password], input:not([type]) { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit; width:100% }
@@ -89,6 +89,7 @@
     <p>Baixe e rode o instalador de novo. Ele reinicia o agente (um teste em andamento é interrompido); sua configuração e o histórico são mantidos.</p><p class="dl"></p></div>
   <div id="aviso" class="card pad" hidden></div>
 
+  <div id="nota-painel" class="card pad muted" hidden>No FTD automações o QA usa o token do Azure e o login do ambiente cadastrados em <a href="configuracoes">Configurações</a> e o Claude Code do painel.</div>
   <details class="card pad" id="cfgbox"><summary style="padding:0"><b>Configuração</b>&nbsp;<span class="muted">(fica só neste computador)</span></summary>
     <div class="grid so-avulso"><div><label>Motor de IA (quem testa na tela)</label><select id="motor"><option value="copilot">GitHub Copilot</option><option value="claude">Claude Code (conta Pro/Max)</option></select></div><div></div></div>
     <div id="ajuda-claude" class="card pad so-avulso" hidden><b>Claude Code: use a sua conta do plano, sem chave de API</b>
@@ -97,7 +98,6 @@
         <li>Volte aqui. O aviso "Falta configurar" some quando o login é encontrado.</li></ol>
       <span class="muted">Os testes usam o limite do seu plano. Se houver chave de API no computador (<code>ANTHROPIC_API_KEY</code>), o QA a ignora para não gerar cobrança por uso.</span></div>
     <div class="muted sem-prints" style="display:none">Pelo site os prints não aparecem (ficam no computador); o resto funciona igual.</div>
-    <div id="nota-painel" class="muted" hidden>No FTD automações o QA usa o token do Azure e o login do ambiente cadastrados em <a href="configuracoes">Configurações</a> e o Claude Code do painel.</div>
     <div class="grid so-avulso"><div><label>Token do Azure DevOps (PAT, Work Items: Read &amp; write)</label><input id="azure_pat" type="password" autocomplete="off">
       <details class="ajuda"><summary>Como pegar este token</summary><ol>
         <li>No Azure DevOps (dev.azure.com), clique no ícone de <b>User settings</b> (boneco com engrenagem, canto superior direito) e em <b>Personal access tokens</b>.</li>
@@ -130,7 +130,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BASE = ["127.0.0.1", "localhost"].includes(location.hostname) ? "" : "http://127.0.0.1:8790";
 if (window.FTD_WEB) document.body.classList.add("web");  // tablet/celular pelo site: só o texto, os prints ficam no computador
-const PAINEL = !!window.QA_PAINEL;  // servido pelo FTD automações (painel): mesmas rotas em /api/qa, com o token do painel
+const PAINEL = !!window.QA_PAINEL;
+if (PAINEL) document.body.classList.add("painel");  // dentro do FTD automações nunca há o que baixar ou instalar  // servido pelo FTD automações (painel): mesmas rotas em /api/qa, com o token do painel
 let TOKEN = "", tokenPronto = PAINEL ? fetch("/api/badges").then(r => r.json()).then(j => { TOKEN = j.token; }).catch(() => {}) : Promise.resolve();
 const api = async (p, b) => { await tokenPronto; const r = await fetch(PAINEL ? "/api/qa" + p.slice(4) : BASE + p, b ? {method:"POST", headers:{"Content-Type":"application/json", "X-Token":TOKEN}, body:JSON.stringify(b)} : {}); const j = await r.json(); if (!r.ok) throw new Error(j.erro || r.status); return j; };
 const STATE = {na_fila:"na fila", rodando:"trabalhando…", casos:"revisar casos", erro:"erro", parado:"parado"};
@@ -300,12 +301,12 @@ async function refresh() {
 }
 let baixarAuto = false;
 async function estado() {
-  let e; try { e = await api("/api/estado"); } catch (x) { if (!baixarAuto) { baixarAuto = true; $("baixar").open = true; } $("aviso").hidden = true; return; }
+  let e; try { e = await api("/api/estado"); } catch (x) { if (PAINEL) { $("aviso").hidden = false; $("aviso").innerHTML = "<b>Sem resposta do painel do computador.</b> Confira se o computador está ligado e o painel rodando."; return; } if (!baixarAuto) { baixarAuto = true; $("baixar").open = true; } $("aviso").hidden = true; return; }
   try { const v = await api("/api/versao"); $("ver").textContent = " v" + (v.versao || 1); const r = await fetch("versao.txt", {cache: "no-store"}); const q = r.ok ? parseInt(await r.text(), 10) : 0; $("atualizar").hidden = !(q > (v.versao || 1)); } catch (x) { $("atualizar").hidden = true; }
   $("aviso").hidden = !e.faltas.length; $("aviso").innerHTML = "<b>Falta configurar:</b> " + e.faltas.map(esc).join(", ");
-  if (e.faltas.length) $("cfgbox").open = true;
+  if (e.faltas.length && !e.painel) $("cfgbox").open = true;
   if (e.painel && !document.body.classList.contains("painel")) {
-    document.body.classList.add("painel"); $("nota-painel").hidden = false; $("sub").innerHTML = "Os testes rodam no seu computador, com o Claude Code e as credenciais já cadastradas no FTD automações.";
+    document.body.classList.add("painel"); $("nota-painel").hidden = false; $("cfgbox").hidden = true; $("sub").innerHTML = "Os testes rodam no seu computador, com o Claude Code e as credenciais já cadastradas no FTD automações.";
     for (const [k, v] of [["login", e.config.env_login], ["env_url", e.config.env_url]]) if (v && !$(k).value) $(k).value = v;
     if (e.config.env_senha) $("senha").placeholder = "usando a senha cadastrada em Configurações";
   }

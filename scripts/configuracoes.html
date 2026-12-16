@@ -89,8 +89,9 @@ document.addEventListener("click", async e => {
     q("totp-corpo").innerHTML = `<div class="acts"><button id="totp-go" class="${on ? "sec" : ""}">${on ? "Gerar nova chave (troca o app)" : "Configurar"}</button></div>`;
     q("totp-go").onclick = async () => {
       const r = await post("/api/totp/setup"); if (!r.ok) return alert(r.error);
-      q("totp-corpo").innerHTML = `<ol><li>No iPhone, abra o app autenticador, toque em <b>+</b> e escolha <b>Inserir chave de configuração</b> (ou "Digitar manualmente").</li>
-        <li>Nome: <b>FTD automações</b>. Chave (baseada em tempo): <code style="user-select:all;font-size:15px">${r.segredo}</code></li>
+      q("totp-corpo").innerHTML = `<ol><li>No celular, abra o app autenticador (Google Authenticator, Microsoft Authenticator, Authy…), toque em <b>+</b> e escolha <b>Ler código QR</b>:
+        <div style="background:#fff;display:inline-block;padding:6px;border-radius:6px;margin:8px 0;max-width:220px">${r.qr}</div></li>
+        <li>Sem câmera? Escolha <b>Inserir chave de configuração</b> (ou "Digitar manualmente"), nome <b>FTD automações</b>, chave (baseada em tempo): <code style="user-select:all;font-size:15px">${r.segredo}</code></li>
         <li>Digite aqui o código de 6 dígitos que o app mostrar:</li></ol>
         <div class="acts"><input id="totp-cod" inputmode="numeric" maxlength="8" style="max-width:160px"><button id="totp-ok">Confirmar</button><span id="totp-msg" class="muted"></span></div>`;
       q("totp-ok").onclick = async () => { const c = await post("/api/totp/confirm", { code: q("totp-cod").value }); if (!c.ok) { q("totp-msg").textContent = c.error; return; }

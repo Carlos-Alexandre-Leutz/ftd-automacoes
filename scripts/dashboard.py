@@ -419,13 +419,13 @@ class Handler(BaseHTTPRequestHandler):
         """Chat: new (nova conversa), <id>/send (mensagem), <id>/stop (para o Claude)."""
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            data = json.loads(self.rfile.read(min(n, 20000)) or b"{}")
+            data = json.loads(self.rfile.read(min(n, 3_000_000)) or b"{}")
             if rota == "new":
                 body = {"ok": True, "id": chat.novo()}
             else:
                 cid, acao = rota.split("/")
                 if acao == "send":
-                    chat.enviar(cid, str(data.get("text") or ""))
+                    chat.enviar(cid, str(data.get("text") or ""), data.get("images") if isinstance(data.get("images"), list) else None)
                 else:
                     chat.parar(cid)
                 body = {"ok": True}

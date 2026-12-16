@@ -12,6 +12,7 @@ import json
 import os
 import secrets
 import struct
+import sys
 import time
 
 ARQ = os.path.expanduser("~/.config/ftd-automacoes/totp.json")
@@ -50,7 +51,18 @@ def iniciar():
     """Gera um segredo novo (ainda não ativo) e devolve a chave para digitar no app e o endereço otpauth://."""
     s = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
     _gravar({"pendente": s, "ativo": False})
-    return {"segredo": s, "uri": f"otpauth://totp/FTD%20automa%C3%A7%C3%B5es?secret={s}&issuer=FTD%20automa%C3%A7%C3%B5es"}
+    uri = f"otpauth://totp/FTD%20automa%C3%A7%C3%B5es?secret={s}&issuer=FTD%20automa%C3%A7%C3%B5es"
+    return {"segredo": s, "uri": uri, "qr": _qr_svg(uri)}
+
+
+def _qr_svg(uri):
+    """QR code (SVG) do endereço otpauth://, gerado aqui mesmo (biblioteca em scripts/vendor); nada sai do computador."""
+    import io
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor"))
+    import segno
+    b = io.BytesIO()
+    segno.make(uri, error="m").save(b, kind="svg", scale=5, border=2, xmldecl=False, svgns=True, nl=False)
+    return b.getvalue().decode()
 
 
 def _bloqueado():

@@ -8,6 +8,7 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 |---|---|
 | [prs.md](prs.md) | PRs: review automático, veredito, teste na tela, aprovar/comentar (**núcleo, não remover**) |
 | [bugs.md](bugs.md) | Tela Bugs: correção automática, PR do bug, Liberar para QA |
+| [qa.md](qa.md) | FTD automações QA: parte separada para qualquer pessoa testar PBIs com o próprio Copilot |
 | [tarefas.md](tarefas.md) | Minhas tarefas: quadro da sprint, mover, horas |
 | [home-resumo.md](home-resumo.md) | Home e Resumo do dia (o que fazer hoje / o que fiz ontem) |
 | [reunioes.md](reunioes.md) | Reuniões de hoje e aviso antes da reunião |

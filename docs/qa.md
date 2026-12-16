@@ -1,0 +1,40 @@
+# FTD automações QA (pasta `qa/`)
+
+Parte **separada** do painel: qualquer pessoa com plano **GitHub Copilot pago** cadastra os próprios dados e testa PBIs/bugs em um ambiente. Não depende do painel nem do `.env` do dono do projeto. **Mantenha este arquivo atualizado a cada mudança em `qa/`.**
+
+## Como funciona (site + agente no PC de cada pessoa)
+
+- **Site** (`qa/index.html`, publicado em `.../ftd-automacoes/qa/` pelo workflow `pages.yml`): só a tela. Não guarda nada.
+- **Agente** (`qa/server.py`): roda no PC de quem usa, em `127.0.0.1:8790`, e faz tudo: lê a PBI, entra no ambiente, Copilot testa, prints, comentário. O site fala com ele pelo navegador (CORS só para `QA_WEB_ORIGINS`, padrão o site do GitHub Pages; o Chrome pede permissão de rede local). Se o agente não responde, o site mostra **Baixar instalador**.
+- **Instaladores** (gerados por `qa/empacotar.sh`; sem administrador; baixam Node, Chromium do Playwright, Copilot CLI; Windows também baixa Python embutido; o agente inicia sozinho com o PC):
+  - Linux: `instalar-ftd-qa.sh` (serviço `systemd --user`), dados em `~/.local/share/ftd-qa`.
+  - Windows 10/11: `instalar-ftd-qa.cmd` (duplo clique; tarefa agendada "FTD automacoes QA"), dados em `%LOCALAPPDATA%\ftd-qa`, config em `%APPDATA%\ftd-qa`.
+  - Mac: ainda não.
+- Desinstalar: `desinstalar.sh` / `desinstalar.ps1`.
+
+## Uso
+
+1. **Configuração (uma vez, manual):** token do Azure DevOps (PAT, Work Items Read & write) e token do GitHub com "Copilot Requests" (plano Copilot pago da pessoa).
+2. **Testar:** link da PBI (ou do **board/sprint/query**, que lista PBIs e bugs para marcar e testar em fila), link do ambiente, login e senha do ambiente.
+3. O Copilot testa na tela (Playwright MCP), tira prints e dá veredito por critério: aprovado, reprovado ou inconclusivo.
+4. **Publicar** (botão, com confirmação): anexa os prints e comenta na PBI a avaliação como QA.
+
+Local sem instalar: `python3 qa/server.py` (Node 18+ e `cd qa && npm install && npx playwright install chromium`).
+
+## Regras
+
+- **Nada vai ao Azure sozinho.** O comentário só é publicado pelo botão. Não altera a descrição nem o estado da PBI.
+- **A senha do ambiente nunca vai ao LLM nem é gravada:** só `qa/login.js` a usa para entrar e salvar a sessão; o Copilot recebe o navegador já logado, limitado à origem do ambiente (`--allowed-origins`).
+- Segredos ficam em `~/.config/ftd-qa/config.json` (0600) e nunca voltam para a tela. Execuções em `~/.config/ftd-qa/runs/<data>/` (`run.json`, `shots/`, `copilot.txt`).
+- Só em `127.0.0.1`, com checagem de Host e Origin (POST de origem desconhecida é recusado). Um teste por vez. Só biblioteca padrão no Python.
+- Usa o próprio `qa/node_modules`, ou o Playwright de `uitest/` quando rodando do repositório.
+
+## Arquivos
+
+`qa/server.py` (rotas) · `qa/index.html` (tela) · `qa/engine.py` (fluxo, prompt, relatório) · `qa/azure.py` (PBI, anexo, comentário) · `qa/store.py` (config e execuções) · `qa/login.js` (login) · `qa/instalar.*`, `qa/desinstalar.*`, `qa/empacotar.sh` (instalação).
+
+## Não verificado
+
+- Chamada do Copilot CLI (`-p … --additional-mcp-config @arquivo --allow-tool playwright`) escrita pela documentação, **não testada** (sem Copilot instalado/logado aqui). Ajuste em "Comando do Copilot CLI" se as flags divergirem.
+- Instalação completa **não executada** em máquina limpa. Testados: empacotamento, extração do `.sh`, CORS e recusa de origem estranha. O instalador do Windows nunca rodou em um Windows.
+- Windows mostra aviso do SmartScreen (arquivo sem assinatura digital). Ambiente com segundo fator ou captcha não passa no teste automático.

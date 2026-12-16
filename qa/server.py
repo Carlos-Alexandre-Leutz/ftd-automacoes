@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FTD automações QA: tela local para testar PBIs no ambiente com o Copilot do próprio usuário.
+"""FTD automações QA: tela local para testar itens (PBI ou Bug) no ambiente com o Copilot do próprio usuário.
 Uso: python3 qa/server.py   ->  http://127.0.0.1:8790"""
 import json
 import mimetypes
@@ -105,7 +105,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/testar":
                 for k in ("pbi_url", "env_url"):
                     if not (data.get(k) or "").startswith(("http://", "https://")):
-                        return self._send(400, {"erro": "Informe o link da PBI e o do ambiente."})
+                        return self._send(400, {"erro": "Informe o link do item e o do ambiente."})
                 if engine.status():
                     return self._send(400, {"erro": "Falta configurar: " + ", ".join(engine.status())})
                 return self._send(200, {"id": engine.new_run(data)})
@@ -116,6 +116,13 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if p == "/api/sair":
                 store.sair()
+                return self._send(200, {"ok": True})
+            if p.startswith("/api/bug/"):
+                _, _, _, rid, i, acao = p.split("/")
+                if acao == "criar":
+                    b = engine.criar_bug(rid, int(i), data.get("titulo"), data.get("texto"))
+                    return self._send(200, {"ok": True, "url": b["url"], "id": b["wid"]})
+                engine.cancelar_bug(rid, int(i))
                 return self._send(200, {"ok": True})
             if p.startswith("/api/casos/"):
                 engine.rodar(p.split("/")[3], data.get("casos"))

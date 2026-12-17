@@ -5,7 +5,7 @@ Parte **separada** do painel: qualquer pessoa com conta do **GitHub Copilot** (o
 ## Como funciona (site + agente no PC de cada pessoa)
 
 - **Site** (`qa/index.html`, publicado em `.../ftd-automacoes/qa/` pelo workflow `pages.yml`): só a tela. Não guarda nada.
-- **Agente** (`qa/server.py`): roda no PC de quem usa, em `127.0.0.1:8790`, e faz tudo: lê a PBI, entra no ambiente, Copilot testa, prints, comentário. O site fala com ele pelo navegador (CORS só para `QA_WEB_ORIGINS`, padrão o site do GitHub Pages; o Chrome pede permissão de rede local). Se o agente não responde, o site mostra **Baixar instalador**.
+- **Agente** (`qa/server.py`): roda no PC de quem usa, em `127.0.0.1:8790`, e faz tudo: lê a PBI, entra no ambiente, Copilot testa, prints, comentário. O site fala com ele pelo navegador (só `Content-Type` nos POST: mandar `X-Token` fora do painel faz o preflight falhar com "Failed to fetch"; CORS só para `QA_WEB_ORIGINS`, padrão o site do GitHub Pages; o Chrome pede permissão de rede local). Se o agente não responde, o site mostra **Baixar instalador**.
 - **Instaladores** (gerados por `qa/empacotar.sh`; sem administrador; baixam Node, Chromium do Playwright, Copilot CLI; Windows também baixa Python embutido; o agente inicia sozinho com o PC):
   - Linux: `instalar-ftd-qa.sh` (serviço `systemd --user`), dados em `~/.local/share/ftd-qa`.
   - Windows 10/11: `instalar-ftd-qa.cmd` (duplo clique; tarefa agendada "FTD automacoes QA"), dados em `%LOCALAPPDATA%\ftd-qa`, config em `%APPDATA%\ftd-qa`.

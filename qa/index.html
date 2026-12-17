@@ -136,7 +136,7 @@ if (window.FTD_WEB) document.body.classList.add("web");  // tablet/celular pelo 
 const PAINEL = !!window.QA_PAINEL;
 if (PAINEL) document.body.classList.add("painel");  // dentro do FTD automações nunca há o que baixar ou instalar  // servido pelo FTD automações (painel): mesmas rotas em /api/qa, com o token do painel
 let TOKEN = "", tokenPronto = PAINEL ? fetch("/api/badges").then(r => r.json()).then(j => { TOKEN = j.token; }).catch(() => {}) : Promise.resolve();
-const api = async (p, b) => { await tokenPronto; const r = await fetch(PAINEL ? "/api/qa" + p.slice(4) : BASE + p, b ? {method:"POST", headers:{"Content-Type":"application/json", "X-Token":TOKEN}, body:JSON.stringify(b)} : {}); const j = await r.json(); if (!r.ok) throw new Error(j.erro || r.status); return j; };
+const api = async (p, b) => { await tokenPronto; const r = await fetch(PAINEL ? "/api/qa" + p.slice(4) : BASE + p, b ? {method:"POST", headers:PAINEL ? {"Content-Type":"application/json", "X-Token":TOKEN} : {"Content-Type":"application/json"}, body:JSON.stringify(b)} : {}); const j = await r.json(); if (!r.ok) throw new Error(j.erro || r.status); return j; };
 const STATE = {na_fila:"na fila", rodando:"trabalhando…", casos:"revisar casos", erro:"erro", parado:"parado"};
 const FINAL = {aprovar:"aprovado", alterar:"reprovado", comentar:"inconclusivo"};
 const ICON = {ok:"✓", error:"✗", step:"…", verdict:"➜"};

@@ -443,9 +443,9 @@ def _testar(st, data, instrucao):
         raise RuntimeError("Falha ao abrir o ambiente: " + (r.stderr or r.stdout)[-300:])
     step(st, "ok", "Entrou no ambiente")
     mcp = {"mcpServers": {"playwright": {"command": node(), "args": [
-        os.path.join(UITEST, "node_modules", ".bin", "playwright-mcp"), "--headless", "--isolated",
+        os.path.join(UITEST, "node_modules", ".bin", "playwright-mcp"), "--isolated",
         "--storage-state", state, "--allowed-origins", origin, "--viewport-size", "1366x800",
-        "--output-dir", os.path.join(d, "shots")] + (["--executable-path", chrome()] if chrome() else ["--browser", "chromium"])}}}
+        "--output-dir", os.path.join(d, "shots")] + (["--headless"] if os.environ.get("QA_HEADLESS") else []) + (["--executable-path", chrome()] if chrome() else ["--browser", "chromium"])}}}
     mcp_path = os.path.join(d, "mcp.json")
     store.write_private(mcp_path, json.dumps(mcp))
     casos = "\n".join("%d. %s%s" % (i + 1, c["titulo"], (" — " + c["passos"]) if c.get("passos") else "") for i, c in enumerate(st.get("casos") or [])) or "(nenhum: extraia os requisitos da PBI)"

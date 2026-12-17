@@ -82,3 +82,6 @@ Local sem instalar: `python3 qa/server.py` (Node 20+ e `cd qa && npm install && 
 - O QA avulso (instalador) é independente do painel e do banco: continua só no computador de cada pessoa.
 - No painel e no site do painel a seção **Configuração** fica **escondida** (credenciais vêm de Configurações do painel); a tela só mostra o aviso de onde configurar e o que falta.
 - **Node:** o Playwright exige Node 20+. `engine.node()` ignora o `node` do PATH se for mais antigo e usa o mais novo de `~/.nvm/versions/node/*` (`MIN_NODE`).
+
+## Navegador do teste visível
+- O Chromium do teste (Playwright MCP) abre **com janela** e fica aberto enquanto o Copilot/Claude testa, para a pessoa acompanhar a tela. Fecha sozinho ao fim do teste. Para voltar ao modo sem janela (servidor sem tela), defina `QA_HEADLESS=1` no ambiente do agente. Precisa de `DISPLAY` (o `login.js` já exigia).

@@ -704,9 +704,9 @@ PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams"
 PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/\d+",
               r"/api/horometro/(send|mark)", r"/api/flags", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))",
               r"/api/qa/(testar|(casos|chat|parar|publicar)/[\d-]+|bug/[\d-]+/\d+/(criar|cancelar))")
-# Ações que mexem em algo: pedem o código do app autenticador (totp.py) quando vêm do site. Ler/marcar como visto e o chat de perguntas não pedem.
-PRIVILEGIADOS = (r"/api/(approve|comment|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings)/\d+", r"/api/horometro/send", r"/api/flags",
-                r"/api/qa/(testar|(casos|chat|parar|publicar)/[\d-]+|bug/[\d-]+/\d+/criar)")
+# Pedem o código do app autenticador (totp.py) quando vêm do site SÓ as ações que alteram código: corrigir o bug (o Claude edita o código),
+# mandar comando a essa correção e abrir o PR dela. Todo o resto (aprovar, comentar, QA, horas, chaves...) passa sem código.
+PRIVILEGIADOS = (r"/api/bug/(run|pr|chat)/\d+",)
 # Leituras sob demanda (o site pede quando precisa; com parâmetros que não dá para publicar antes).
 LEITURAS_OK = (r"/api/chat/\d+", r"/api/item/\d+", r"/api/horometro\?date=\d{4}-\d{2}-\d{2}", r"/api/meetings\?date=\d{4}-\d{2}-\d{2}", r"/api/bug/chat/\d+", r"/api/qa/rascunho/[\d-]+")
 MAX_SECAO = 190_000

@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,9 +20,13 @@ sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import prsource  # noqa: E402
 import events  # noqa: E402
+import flags  # noqa: E402
 
 MIRROR = os.path.expanduser(os.environ.get("REVIEW_MIRROR", "~/reviews/vulcano.git"))
 MAX_DIFF = 60000
+# Modelo/esforço da revisão: o padrão do Claude Code (modelo grande, esforço alto) gasta muito do limite de 5h.
+REVIEW_MODEL = os.environ.get("REVIEW_MODEL", "sonnet")
+REVIEW_EFFORT = os.environ.get("REVIEW_EFFORT", "low")
 # Áreas em que nunca se aprova sozinho: só comenta, para revisão humana.
 SENSITIVE = ["database/migrations/*", "app/Http/Middleware/*", "config/auth.php", "config/*", ".env*",
              "deploy.php", "Jenkinsfile", "Dockerfile*", "docker-compose*", "nginx/*", "composer.json",
@@ -121,9 +126,21 @@ def describe_work_items(items):
     return "\n".join(out) or "(nenhuma tarefa vinculada)"
 
 
+def registrar_uso(origem, res, cwd=""):
+    """Anota tokens e custo de cada chamada do Claude em runs/claude-uso.jsonl (para saber quanto cada PR gasta)."""
+    try:
+        reg = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "origem": origem, "cwd": os.path.basename(cwd or ""),
+               "custo_usd": res.get("total_cost_usd"), "turnos": res.get("num_turns"), "uso": res.get("usage"), "modelos": list((res.get("modelUsage") or {}).keys())}
+        with open(os.path.join(HERE, "..", "runs", "claude-uso.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(reg, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001 - registro nunca derruba o job
+        pass
+
+
 def ask_model(prompt, cwd):
     r = subprocess.run(["claude", "-p", "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
-                        "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--no-session-persistence"],
+                        "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--no-session-persistence",
+                        "--model", REVIEW_MODEL, "--effort", REVIEW_EFFORT, "--exclude-dynamic-system-prompt-sections"],
                        input=prompt, capture_output=True, text=True, timeout=900, cwd=cwd)
     try:
         out = json.loads(r.stdout)
@@ -134,6 +151,7 @@ def ask_model(prompt, cwd):
         if "authenticate" in str(msg).lower() or out.get("api_error_status") == 401:
             msg = "Claude Code sem login (token expirou). Rode `claude` no terminal e faça /login. " + str(msg)
         raise RuntimeError(f"claude falhou: {msg}")
+    registrar_uso("veredito", out, cwd)
     data = out.get("structured_output") or out.get("result")
     return json.loads(data) if isinstance(data, str) else data
 
@@ -193,7 +211,7 @@ def decide(model, detail, files, tests):
             final = "comentar"
             motivos.append("Testes não rodaram.")
     elif tests.get("semTestes"):
-        if final == "aprovar":
+        if final == "aprovar" and not flags.get("sem_teste_ok"):
             final = "comentar"
         motivos.append(M_SEM_TESTE)
     elif not tests["ok"]:
@@ -216,7 +234,8 @@ def resumo_curto(model, final, motivos, tests, changed=()):
     graves = [f"{p['arquivo']}: {p['descricao']}" for p in model["problemas"] if p["severidade"] in ("alta", "media")]
     titulo = {"aprovar": "Aprovado", "alterar": "Pedir alteração", "comentar": "Precisa de revisão manual"}[final]
     if final == "aprovar":
-        return {"titulo": titulo, "porque": "Requisitos atendidos e testes passaram.", "acoes": ["Pode aprovar."],
+        sem = M_SEM_TESTE in motivos or "Nenhum teste do front cobre o que mudou." in motivos
+        return {"titulo": titulo, "porque": "Requisitos atendidos; nenhum teste cobre a área alterada (liberado pela chave)." if sem else "Requisitos atendidos e testes passaram.", "acoes": ["Pode aprovar."],
                 "comentario": None, "feito": feito, "faltou": faltou, "graves": graves, "acao": "Pode aprovar."}
     cut = lambda t, n=110: t if len(t) <= n else t[:n].rstrip() + "…"  # noqa: E731
     acoes, pedidos = [], []
@@ -366,7 +385,8 @@ def main():
             final = "alterar"
             motivos.append("Testes do front falharam: " + front["linha"][:100])
         elif front and front.get("semTestes") and final == "aprovar":
-            final = "comentar"
+            if not flags.get("sem_teste_ok"):
+                final = "comentar"
             motivos.append("Nenhum teste do front cobre o que mudou.")
         if ui:
             if ui["resultado"] == "falhou":

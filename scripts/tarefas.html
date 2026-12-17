@@ -65,10 +65,13 @@
 <style>
   :root { --c-pbi:#3b82d6; --c-task:#d4a800; --c-bug:#e5484d; --c-np:#e56bb0; --c-other:#98a1b3 }
   main { max-width:1200px }
-  .board { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; align-items:stretch }
+  .board { display:grid; grid-template-columns:minmax(190px,.85fr) repeat(4,minmax(0,1fr)); gap:0; align-items:stretch }
+  .lane { display:contents } .lane.closed .cell { display:none }
+  .chev { cursor:pointer; user-select:none; color:var(--muted); width:16px; flex:none } .chev:hover { color:var(--text) }
+  .k.pk { cursor:default; background:var(--card) } .k.pk .t1 { cursor:pointer }
   .ch { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); display:flex; justify-content:space-between; padding:8px 10px; border-bottom:3px solid var(--idle) }
   .ch.doing { border-color:var(--warn) } .ch.hold { border-color:var(--bad) } .ch.done { border-color:var(--ok) }
-  .c1, .c2, .c3 { border-left:2px solid rgba(128,138,160,.45) }
+  .c1, .c2, .c3, .c4 { border-left:2px solid rgba(128,138,160,.45) }
   .cell { min-height:40px; padding:2px 10px 0 } .cell.over { background:rgba(128,138,160,.14) }
   .pbi { grid-column:1/-1; margin:18px 0 8px; padding:10px 12px; background:var(--card); border:1px solid var(--line); border-left:5px solid var(--c-other); border-radius:10px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap }
   .pbi .ttl { font-weight:600; cursor:pointer; flex:1 1 300px } .pbi .ttl:hover, .k .t1:hover { text-decoration:underline }
@@ -130,6 +133,7 @@ const colOf = st => ["done", "hold", "todo", "doing"].find(k => COLS.find(c => c
 const typeCls = t => /bug/i.test(t) ? "bug" : /product backlog|pbi/i.test(t) ? "pbi-t" : /planejad/i.test(t) ? "np" : /task|tarefa/i.test(t) ? "task" : "other";
 const typeName = t => t === "Product Backlog Item" ? "PBI" : t;
 let token = "", last = null, dragging = false, newIds = [];
+let fechadas; try { fechadas = new Set(JSON.parse(localStorage.getItem("ftd-lanes") || "[]")); } catch (e) { fechadas = new Set(); }  // PBIs/Bugs recolhidos
 
 function toast(msg, bad) {
   const t = document.createElement("div"); t.className = "toast" + (bad ? " err" : ""); t.textContent = msg;
@@ -161,7 +165,7 @@ function render(r) {
     : '<span class="muted">Nenhuma sprint em andamento para os seus times.</span>';
   const groups = new Map();
   r.items.forEach(t => {
-    const p = t.parent || (t.type === "Product Backlog Item" ? { id: t.id, title: t.title, type: t.type, state: t.state, link: t.link } : null);
+    const p = t.parent || (/product backlog|bug/i.test(t.type) ? { id: t.id, title: t.title, type: t.type, state: t.state, link: t.link } : null);
     const key = p ? p.id : 0;
     if (!groups.has(key)) groups.set(key, { p, items: [] });
     if (t.parent || !p) groups.get(key).items.push(t);
@@ -178,11 +182,15 @@ function render(r) {
         <input type="text" placeholder="o que foi feito (vira comentário)"><button class="go">Salvar</button></form></div>`;
   };
   const count = k => r.items.filter(t => colOf(t.state) === k).length;
-  document.getElementById("board").innerHTML = COLS.map(([k, name], i) => `<div class="ch ${k} c${i}"><span>${name}</span><span>${count(k)}</span></div>`).join("") +
-    [...groups.values()].map(g => `<div class="pbi ${g.p ? typeCls(g.p.type) : ""}">${g.p
+  const pcard = p => `<div class="k pk ${typeCls(p.type)}"><div class="t1" data-open="${p.id}" title="Clique para ler">${esc(p.title)}</div>
+      <div class="m"><a class="lk" href="${esc(p.link)}" target="_blank" rel="noopener" title="Abrir no Azure">#${p.id} ↗</a><span class="ty ${typeCls(p.type)}">${esc(typeName(p.type))}</span><span>${esc(p.state)}</span></div></div>`;
+  document.getElementById("board").innerHTML = `<div class="ch c0"><span>Item</span></div>` + COLS.map(([k, name], i) => `<div class="ch ${k} c${i + 1}"><span>${name}</span><span>${count(k)}</span></div>`).join("") +
+    [...groups.values()].map(g => { const key = g.p ? g.p.id : 0, closed = fechadas.has(String(key));
+      return `<div class="lane ${closed ? "closed" : ""}" data-lane="${key}"><div class="pbi ${g.p ? typeCls(g.p.type) : ""}"><span class="chev" data-chev="${key}" title="Recolher ou abrir">${closed ? "▸" : "▾"}</span>${g.p
         ? `<a class="id lk" href="${esc(g.p.link)}" target="_blank" rel="noopener" title="Abrir no Azure">#${g.p.id} ↗</a><span class="ttl" data-open="${g.p.id}">${esc(g.p.title)}</span><span class="ty ${typeCls(g.p.type)}">${esc(typeName(g.p.type))}</span><span class="tag">${esc(g.p.state)}</span>`
         : '<span class="ttl">Sem PBI vinculado</span>'}</div>` +
-      COLS.map(([k], i) => `<div class="cell c${i}" data-col="${k}">${g.items.filter(t => colOf(t.state) === k).map(card).join("")}</div>`).join("")).join("");
+      `<div class="cell c0">${g.p ? pcard(g.p) : ""}</div>` +
+      COLS.map(([k], i) => `<div class="cell c${i + 1}" data-col="${k}">${g.items.filter(t => colOf(t.state) === k).map(card).join("")}</div>`).join("") + "</div>"; }).join("");
   document.getElementById("now").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
 }
 
@@ -223,6 +231,9 @@ document.addEventListener("submit", async ev => {
   const [h, n] = f.querySelectorAll("input");
   await post("/api/hours/" + f.dataset.form, { hours: parseFloat(h.value), note: n.value });
 });
+board.addEventListener("click", ev => { const c = ev.target.closest("[data-chev]"); if (!c) return; const id = c.dataset.chev;
+  fechadas.has(id) ? fechadas.delete(id) : fechadas.add(id); try { localStorage.setItem("ftd-lanes", JSON.stringify([...fechadas])); } catch (e) {}
+  const l = c.closest(".lane"); l.classList.toggle("closed", fechadas.has(id)); c.textContent = fechadas.has(id) ? "▸" : "▾"; });
 board.addEventListener("dragstart", ev => { const k = ev.target.closest(".k"); if (!k) return; dragging = true; k.classList.add("drag"); ev.dataTransfer.setData("text/plain", k.dataset.id); });
 board.addEventListener("dragend", () => { dragging = false; document.querySelectorAll(".drag,.over").forEach(x => x.classList.remove("drag", "over")); });
 board.addEventListener("dragover", ev => { const c = ev.target.closest(".cell"); if (c) { ev.preventDefault(); c.classList.add("over"); } });

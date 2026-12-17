@@ -126,6 +126,10 @@ def approve(pr_id):
     return _req("POST", f"{repo()}/pullrequests/{pr_id}/approve")
 
 
+def request_changes(pr_id):
+    return _req("POST", f"{repo()}/pullrequests/{pr_id}/request-changes")
+
+
 def comment(pr_id, text):
     return _req("POST", f"{repo()}/pullrequests/{pr_id}/comments", body={"content": {"raw": text}})
 

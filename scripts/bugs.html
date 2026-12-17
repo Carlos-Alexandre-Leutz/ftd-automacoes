@@ -81,7 +81,7 @@ function result(r) {
     : `${t.ok ? "✅" : "❌"} ${esc(t.linha)}`;
   return `<div class="todo ${cls}"><b>Para conferir</b>
       <div class="li"><span>🌿</span><span>Branch: <code>${esc(r.branch)}</code> (criada de <code>${esc(r.base)}</code> atualizada, @ ${esc((r.baseSha || "").slice(0, 8))}) · commit <code>${esc((r.commit || "").slice(0, 8))}</code></span></div>
-      <div class="li"><span>🎯</span><span>O PR vai para <b>${esc(r.base)}</b> no Bitbucket.</span></div>
+      <div class="li"><span>🎯</span><span>O PR vai para <b>${esc(r.base)}</b> no ${r.destino === "azure" ? "Azure" : "Bitbucket"}.</span></div>
       <div class="li"><span>➜</span><span>${esc(rv.curto.titulo)}${rv.motivos.length ? ": " + esc(rv.motivos.join(" ")) : ""}</span></div></div>
     <div class="sec">O que foi feito</div><div class="box">${fix.explicacao.map(x => `<div class="li"><span>•</span><span>${esc(x)}</span></div>`).join("")}</div>
     <div class="sec">Arquivos alterados</div><div class="box">${(r.files || []).map(f => `<div><code>${esc(f.replace("\t", "  "))}</code></div>`).join("")}</div>
@@ -103,18 +103,23 @@ function steps(r) {
                     : `<div class="row ${esc(s.kind)}">${row}</div>`;
   }).join("");
 }
+function rotulo(r, fora) {  // PR aberto vira "PR mesclado" / "PR recusado" conforme o estado real do PR
+  if (r.status !== "pr_aberto") return STATE[r.status] || r.status;
+  if (r.release || fora) return "Liberado para QA";
+  return r.prState === "MERGED" ? "PR mesclado" : r.prState === "DECLINED" ? "PR recusado" : STATE.pr_aberto;
+}
 function render(b) {
   const r = b.run, st = r ? r.status : null;
   const d = details[b.id];
   return `<details class="bug" data-id="${b.id}" ${opened.has(b.id) ? "open" : ""}>
-    <summary>${st ? `<span class="tag ${esc(st)}">${esc(STATE[st] || st)}</span>` : '<span class="tag">novo</span>'}
+    <summary>${st ? `<span class="tag ${esc(st)}">${esc(rotulo(r, b.fora))}</span>` : '<span class="tag">novo</span>'}
       <span class="ttl"><b>Bug ${b.id}</b> · ${esc(clean(b.title) || b.title)}</span>
       <span class="muted">${b.fora ? `fora da sua lista · some em ${esc(r.expira.split("-").reverse().join("/"))}` : esc(b.severity || "")}</span></summary>
     <div class="body">
       <div class="acts" style="margin-top:0"><a href="${esc(b.link)}" target="_blank" rel="noopener">Abrir o bug no Azure ↗</a>
         <span class="muted">${esc(b.state)} · prioridade ${esc(b.priority ?? "—")}</span></div>
       ${r && r.task ? `<div class="acts" style="margin-top:4px"><span>🧩 Tarefa vinculada: <a href="${esc(r.task.link)}" target="_blank" rel="noopener">${r.task.id}</a> (${esc(r.task.state)}, no seu nome)</span></div>` : ""}
-      ${r && r.status !== "pr_aberto" || r && r.status === "pr_aberto" && !r.release ? `<div class="sec">Esforço (vai para o Azure na entrega)</div>
+      ${r && !b.fora && (r.status !== "pr_aberto" || !r.release) ? `<div class="sec">Esforço (vai para o Azure na entrega)</div>
         <div class="acts cfg" style="margin-top:0"><label>Effort do bug <input data-effort="${b.id}" value="${esc(r.settings.effort ?? "")}" inputmode="decimal"></label>
           <label>Original Estimate (h) <input data-est="${b.id}" value="${esc(r.settings.estimate ?? "")}" inputmode="decimal"></label>
           <button data-cfg="${b.id}">Salvar</button><span class="muted">Remaining Work fica igual ao Original Estimate; a tarefa é finalizada com esse tempo.</span></div>` : ""}
@@ -123,17 +128,19 @@ function render(b) {
         ${d.comments.length ? `<hr><b>Comentários</b>${d.comments.map(c => `<div><b>${esc(c.who)}:</b> ${c.html}</div>`).join("")}` : ""}</div>` : '<div class="muted">carregando…</div>'}
       <div class="acts">
         ${r && r.busy ? '<span class="muted">Trabalhando nisso… acompanhe na conversa abaixo (esta tela atualiza sozinha).</span>'
-          : st === "pr_aberto" ? `<a href="${esc(r.prUrl)}" target="_blank" rel="noopener">Ver o PR no Bitbucket ↗</a>
+          : st === "pr_aberto" ? `<a href="${esc(r.prUrl)}" target="_blank" rel="noopener">Ver o PR no ${r.destino === "azure" ? "Azure" : "Bitbucket"} ↗</a>
               ${r.release ? `<span>✅ Liberado para a QA (${esc(r.release.para)}) em ${esc(r.release.at)}</span>
                   ${(() => { const t = (r.release.teamsStatus || {}).status;
                     return t === "enviado" ? "<span>💬 Mensagem enviada no Teams</span>"
                       : t === "falhou" ? `<span class="muted">💬 Teams não enviou (${esc(r.release.teamsStatus.error || "")})</span> <a href="${esc(r.release.teams)}" target="_blank" rel="noopener">Avisar no Teams ↗</a>`
                       : '<span class="muted">💬 Enviando no Teams pela extensão… (Chrome precisa estar aberto)</span>'; })()}`
+                : b.fora ? `<span class="muted">Este bug já saiu da sua lista (foi para a QA): nada a liberar</span>`
                 : r.prState === "MERGED" ? `<button class="pr" data-qa="${b.id}">Liberar para QA</button><span class="muted">PR mesclado: finaliza a tarefa e passa o bug para a QA</span>`
                 : `<span class="muted">PR ${esc(r.prState === "DECLINED" ? "recusado" : "aguardando merge")}: o botão de QA aparece depois do merge</span>`}`
           : `<button class="go" data-run="${b.id}">${r ? "Tentar de novo" : "Criar branch e tentar resolver"}</button>
+             <button class="go" data-run="${b.id}" data-destino="azure" title="Mesmo fluxo, mas a branch e o PR vão para o Azure DevOps">${r ? "Tentar de novo no Azure" : "Criar branch e resolver (PR no Azure)"}</button>
              <span class="muted">cria a branch a partir de ${esc(BASE)} atualizada; não abre PR sozinho</span>`}
-        ${["pronto", "revisar"].includes(st) && !r.dirty ? `<button class="pr" data-pr="${b.id}" ${BB ? "" : "disabled title='Configure o Bitbucket'"}>Abrir PR para ${esc(BASE)} (Bitbucket)</button>` : ""}
+        ${["pronto", "revisar"].includes(st) && !r.dirty ? `<button class="pr" data-pr="${b.id}" ${BB ? "" : "disabled title='Configure o Bitbucket'"}>Abrir PR para ${esc(BASE)} (${r.destino === "azure" ? "Azure" : "Bitbucket"})</button>` : ""}
         <span class="muted" id="msg-${b.id}"></span></div>
       ${r ? `<div class="sec">Conversa com o Claude neste conserto</div><div class="chat" id="chat-${b.id}"></div>
         ${st === "pr_aberto" ? "" : `<div class="acts"><input id="ci-${b.id}" style="flex:1;min-width:200px" placeholder="Dê um comando para este conserto (ex.: use outra abordagem, olhe o arquivo X)…">
@@ -151,9 +158,10 @@ async function loadDetail(id) {
   try { details[id] = await (await fetch("/api/item/" + id)).json(); } catch (e) { details[id] = {repro:"", description:"(não consegui ler o bug)", comments:[]}; }
   lastSig = ""; refresh();
 }
+let primeira = true;   // só ao abrir a tela relê no Azure o estado da tarefa vinculada (se foi movida na mão)
 async function refresh() {
   try {
-    const s = await (await fetch("/api/bugs")).json();
+    const s = await (await fetch("/api/bugs" + (primeira ? "?atualizar=1" : ""))).json(); primeira = false;
     TOKEN = s.token; BASE = s.base || BASE; BB = s.bitbucket !== false;
     $("sub").textContent = s.error ? "Erro ao buscar os bugs: " + s.error
       : s.bugs.length ? `${s.bugs.length} bug(s) atribuído(s) a você · branch nova a partir de ${BASE} · PR sempre para ${BASE} (Bitbucket)` : "Nenhum bug atribuído a você agora.";
@@ -180,17 +188,17 @@ async function refresh() {
   } catch (e) { $("sub").textContent = "Painel sem conexão com o servidor local."; }
 }
 async function run(btn) {
-  const id = btn.dataset.run;
-  if (!confirm(`Criar a branch do bug ${id} a partir de ${BASE} atualizada e tentar corrigir? Leva alguns minutos e roda os testes. Nada é enviado ao Bitbucket.`)) return;
+  const id = btn.dataset.run, az = btn.dataset.destino === "azure";
+  if (!confirm(`Criar a branch do bug ${id} a partir de ${BASE} atualizada${az ? " do Azure" : ""} e tentar corrigir? Leva alguns minutos e roda os testes. Nada é enviado ao ${az ? "Azure" : "Bitbucket"}.`)) return;
   btn.disabled = true;
-  const r = await post("/api/bug/run/" + id);
+  const r = await post("/api/bug/run/" + id, az ? { destino: "azure" } : undefined);
   if (!r.ok) { $("msg-" + id).textContent = "Não iniciou: " + r.error; btn.disabled = false; return; }
   lastSig = ""; setTimeout(refresh, 600);
 }
 async function openPr(btn) {
   const id = btn.dataset.pr, b = (await (await fetch("/api/bugs")).json()).bugs.find(x => x.id == id), r0 = b && b.run;
   if (!r0) return;
-  if (!confirm(`Enviar a branch ${r0.branch} ao Bitbucket e abrir um PR para ${r0.base}?` + (r0.status === "revisar" ? "\n\nAtenção: a revisão pediu para conferir alguns pontos antes." : ""))) return;
+  if (!confirm(`Enviar a branch ${r0.branch} ao ${r0.destino === "azure" ? "Azure" : "Bitbucket"} e abrir um PR para ${r0.base}?` + (r0.status === "revisar" ? "\n\nAtenção: a revisão pediu para conferir alguns pontos antes." : ""))) return;
   btn.disabled = true; $("msg-" + id).textContent = "abrindo o PR…";
   const r = await post("/api/bug/pr/" + id);
   $("msg-" + id).textContent = r.ok ? "PR aberto ✔" : "Não abriu: " + r.error;

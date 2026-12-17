@@ -21,6 +21,7 @@ import events  # noqa: E402
 import horometro  # noqa: E402
 import teams  # noqa: E402
 import config  # noqa: E402
+import flags  # noqa: E402
 import prsource  # noqa: E402
 import resumo  # noqa: E402
 import agenda  # noqa: E402
@@ -331,6 +332,7 @@ def status():
         "today": {"prs": len(prs), "approved": sum(g["state"] == "aprovado" for g in prs),
                   "manual": sum(g["state"] in ("revisão manual", "erro") for g in prs), "errors": len(errors)},
         "prs": prs,
+        "flags": flags.load(),
         "token": TOKEN,
         "systemErrors": [e for e in errors if not e.get("pr")][-5:],
     }
@@ -340,9 +342,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def send(self, code, body, ctype):
+    def send(self, code, body, ctype, extra=None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
@@ -351,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours|rerun)/((?:bb-)?\d+)", self.path)
         bm = re.fullmatch(r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/(\d+)", self.path)
         cm = re.fullmatch(r"/api/chat/(new|\d+/(?:send|stop))", self.path)
-        hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
+        hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/flags", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
@@ -395,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
             if state != "active":
                 raise RuntimeError(f"o PR não está aberto (status: {state})")
             if action == "approve":
-                if vote != 0:
+                if vote not in (0, -5):  # -5 = o próprio painel/você pediu alterações; aprovar depois é permitido
                     raise RuntimeError("você já votou neste PR")
                 if prsource.is_mine(pr):
                     raise RuntimeError("este PR é seu: não dá para aprovar o próprio PR")
@@ -445,6 +449,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.path == "/api/horometro/send":
             return self.horometro_send()
+        if self.path == "/api/flags":  # chaves da tela /prs (só pela tela local)
+            try:
+                data = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 500)) or b"{}")
+                body = {"ok": True, "flags": flags.save(data)}
+            except Exception as e:  # noqa: BLE001
+                body = {"ok": False, "error": str(e)}
+            return self.send(200, json.dumps(body).encode(), "application/json")
         if self.path.startswith("/api/config/"):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -516,7 +527,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise RuntimeError("este bug não está atribuído a você")
             body = {"ok": True}
             if action == "run":
-                bugs.spawn(wid, "run")
+                bugs.spawn(wid, "run", *(["azure"] if data.get("destino") == "azure" else []))
             elif action == "chat":
                 text = str(data.get("text") or "").strip()[:4000]
                 if not text:
@@ -607,6 +618,15 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 body = {"day": day, "meetings": [], "configured": bool(azdo.ENV.get("AGENDA_ICS_URL")), "error": str(e)}
             self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/extensao-chrome.zip":  # extensão do Chrome (ponte do Teams) para baixar em Configurações
+            import io, zipfile
+            pasta = os.path.join(os.path.dirname(HERE), "extensao-chrome")
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                for nome in sorted(os.listdir(pasta)):
+                    if os.path.isfile(os.path.join(pasta, nome)):
+                        z.write(os.path.join(pasta, nome), "extensao-chrome/" + nome)
+            self.send(200, buf.getvalue(), "application/zip", {"Content-Disposition": 'attachment; filename="extensao-chrome.zip"'})
         elif self.path in ("/configuracoes", "/reunioes"):
             self.send(200, open(os.path.join(HERE, self.path[1:] + ".html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path == "/api/teams":
@@ -647,9 +667,9 @@ class Handler(BaseHTTPRequestHandler):
         elif re.fullmatch(r"/api/bug/chat/\d+", self.path):
             wid = int(self.path.rsplit("/", 1)[1])
             self.send(200, json.dumps({"messages": bugs.chat_read(wid), "busy": bugs.busy(wid)}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
-        elif self.path == "/api/bugs":
+        elif self.path.split("?")[0] == "/api/bugs":
             try:
-                body = {"bugs": bugs.list_bugs(), "base": bugs.base_branch(), "bitbucket": bugs.bitbucket.configured(), "token": TOKEN}
+                body = {"bugs": bugs.list_bugs("atualizar=1" in self.path), "base": bugs.base_branch(), "bitbucket": bugs.bitbucket.configured(), "token": TOKEN}
             except Exception as e:  # noqa: BLE001
                 body = {"bugs": [], "error": str(e), "token": TOKEN}
             self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
@@ -671,10 +691,10 @@ PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams"
             "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado", "/api/myprs")
 # Rotas que o site pode acionar. Fora daqui (configurações, extensão, IA do Teams) nada passa.
 PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/\d+",
-              r"/api/horometro/(send|mark)", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))",
+              r"/api/horometro/(send|mark)", r"/api/flags", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))",
               r"/api/qa/(testar|(casos|chat|parar|publicar)/[\d-]+|bug/[\d-]+/\d+/(criar|cancelar))")
 # Ações que mexem em algo: pedem o código do app autenticador (totp.py) quando vêm do site. Ler/marcar como visto e o chat de perguntas não pedem.
-PRIVILEGIADOS = (r"/api/(approve|comment|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings)/\d+", r"/api/horometro/send",
+PRIVILEGIADOS = (r"/api/(approve|comment|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings)/\d+", r"/api/horometro/send", r"/api/flags",
                 r"/api/qa/(testar|(casos|chat|parar|publicar)/[\d-]+|bug/[\d-]+/\d+/criar)")
 # Leituras sob demanda (o site pede quando precisa; com parâmetros que não dá para publicar antes).
 LEITURAS_OK = (r"/api/chat/\d+", r"/api/item/\d+", r"/api/horometro\?date=\d{4}-\d{2}-\d{2}", r"/api/meetings\?date=\d{4}-\d{2}-\d{2}", r"/api/bug/chat/\d+", r"/api/qa/rascunho/[\d-]+")

@@ -4,10 +4,11 @@ e deixa tudo pronto para você conferir. O PR só é aberto pelo botão da tela 
 
 Histórico: o bug continua na tela, com tudo o que foi feito, até o fim da sprint seguinte à do trabalho; depois é apagado.
 
-Uso:  bugs.py list | run <id> | turn <id> | validate <id> | pr <id> | qa <id>
+Uso:  bugs.py list | run <id> [azure] | turn <id> | validate <id> | pr <id> | qa <id>
 
-Por enquanto só o Bitbucket (clone espelho ~/reviews/vulcano-bb.git). O PR sempre vai para a homologação
-(BUG_BASE_BRANCH, padrão "homolog"). Estado de cada bug em runs/bug-<id>/state.json.
+Destino do PR: Bitbucket (padrão; clone espelho ~/reviews/vulcano-bb.git) ou Azure (clone espelho ~/reviews/vulcano.git),
+escolhido ao começar: `bugs.py run <id> azure`. O PR sempre vai para a homologação (BUG_BASE_BRANCH, padrão "homolog").
+Estado de cada bug em runs/bug-<id>/state.json.
 """
 import importlib.util
 import json
@@ -37,7 +38,17 @@ import prsource  # noqa: E402
 
 RUNS = os.path.join(HERE, "..", "runs")
 MIRROR = os.path.expanduser(os.environ.get("REVIEW_MIRROR_BB", "~/reviews/vulcano-bb.git"))
+MIRROR_AZ = os.path.expanduser(os.environ.get("REVIEW_MIRROR", "~/reviews/vulcano.git"))
 WORK_DIR = os.path.expanduser("~/reviews/work")
+DESTINOS = {"bitbucket": "Bitbucket", "azure": "Azure"}
+
+
+def destino(st):
+    return (st or {}).get("destino") or "bitbucket"
+
+
+def mirror_of(st):
+    return MIRROR_AZ if destino(st) == "azure" else MIRROR
 
 FIX_SCHEMA = {
     "type": "object",
@@ -156,15 +167,29 @@ _pr_live = {}
 
 
 def pr_state(st):
-    """Estado do PR no Bitbucket (cache de 30 s)."""
+    """Estado do PR no Bitbucket ou no Azure: OPEN, MERGED, DECLINED (cache de 30 s)."""
     c = _pr_live.get(st["id"])
     if not c or time.time() - c[0] > 30:
         try:
-            c = (time.time(), bitbucket.pr_state(st["prId"]))
+            c = (time.time(), azdo.pr_state(st["prId"]) if destino(st) == "azure" else bitbucket.pr_state(st["prId"]))
         except Exception:  # noqa: BLE001
             c = (time.time() - 20, c[1] if c else None)
         _pr_live[st["id"]] = c
     return c[1]
+
+
+def task_atual(wid, atualizar=False):
+    """Tarefa vinculada. Só com atualizar=True (ao abrir a tela) relê o estado no Azure: se você a moveu na mão, o painel guarda o novo estado."""
+    t = _extra(wid, "task.json")
+    if t and atualizar:
+        try:
+            estado = azdo.work_items([t["id"]])[0]["state"]
+            if estado and estado != t.get("state"):
+                t = {**t, "state": estado}
+                _save_extra(wid, "task.json", t)
+        except Exception:  # noqa: BLE001
+            pass
+    return t
 
 
 def busy(wid):
@@ -173,11 +198,11 @@ def busy(wid):
     return b["kind"] if b and alive(b.get("pid")) else None
 
 
-def spawn(wid, kind):
+def spawn(wid, kind, *extra):
     """Inicia um processo separado para o bug (um por vez). Fica registrado em busy.json para a tela e para o botão Parar."""
     if busy(wid):
         raise RuntimeError("este bug já está sendo trabalhado: espere ou clique em Parar")
-    cmd = [sys.executable, "-I", os.path.join(HERE, "bugs.py"), kind, str(wid)]
+    cmd = [sys.executable, "-I", os.path.join(HERE, "bugs.py"), kind, str(wid), *extra]
     if shutil.which("systemd-run"):  # fora do serviço do painel: reiniciar o painel não derruba o trabalho em andamento
         cmd = ["systemd-run", "--user", "--scope", "--quiet", "--collect", *cmd]
     p = subprocess.Popen(cmd, start_new_session=True,
@@ -234,7 +259,7 @@ def save_settings(wid, effort, estimate):
     _save_extra(wid, "settings.json", {"effort": e, "estimate": h})
 
 
-def public_state(wid):
+def public_state(wid, atualizar=False):
     """Estado para a tela; um 'rodando' cujo processo morreu (painel reiniciado, PC desligado) vira erro."""
     st = load(wid)
     kind = busy(wid)
@@ -246,17 +271,17 @@ def public_state(wid):
         rel = _extra(wid, "release.json")
         if rel and rel.get("outbox"):
             rel["teamsStatus"] = outbox.status(rel["outbox"])
-        st = {**st, "task": _extra(wid, "task.json"), "release": rel, "busy": kind, "settings": settings(wid), "expira": expira(st)}
+        st = {**st, "task": task_atual(wid, atualizar), "release": rel, "busy": kind, "settings": settings(wid), "expira": expira(st)}
         if st["status"] == "pr_aberto" and st.get("prId"):
             st["prState"] = pr_state(st)
     return st
 
 
-def assigned_bugs():
+def assigned_bugs(atualizar=False):
     out = []
     for b in azdo.assigned_details():
         if b["type"] == "Bug":
-            out.append({**b, "run": public_state(b["id"])})
+            out.append({**b, "run": public_state(b["id"], atualizar)})
     return sorted(out, key=lambda b: (b.get("priority") or 9, b["id"]))
 
 
@@ -285,15 +310,15 @@ def local_ids():
     return [int(os.path.basename(d)[4:]) for d in glob.glob(os.path.join(RUNS, "bug-[0-9]*")) if os.path.exists(os.path.join(d, "state.json"))]
 
 
-def list_bugs():
+def list_bugs(atualizar=False):
     """Bugs atribuídos a você + os que já foram trabalhados aqui e saíram da sua lista (foram para a QA, por exemplo):
     ficam na tela com o que foi feito até o fim da sprint seguinte (veja expira)."""
-    out = assigned_bugs()
+    out = assigned_bugs(atualizar)
     ids = {b["id"] for b in out}
     hoje = time.strftime("%Y-%m-%d")
     antigos = []
     for wid in local_ids():
-        st = public_state(wid) if wid not in ids else None
+        st = public_state(wid, atualizar) if wid not in ids else None
         if st and expira(st) >= hoje:
             antigos.append({"id": wid, "title": st["title"], "type": "Bug", "state": "fora da sua lista", "priority": None, "severity": None,
                             "link": st.get("link"), "fora": True, "run": st})
@@ -307,7 +332,7 @@ def limpar_expirados():
         st = load(wid)
         if st and not busy(wid) and expira(st) < hoje:
             shutil.rmtree(_dir(wid), ignore_errors=True)
-            git("worktree", "remove", "--force", os.path.join(WORK_DIR, f"bug-{wid}"), check=False)
+            git("worktree", "remove", "--force", os.path.join(WORK_DIR, f"bug-{wid}"), cwd=mirror_of(st), check=False)
 
 
 # ---------- avisos (som + notificação): bug novo, início, fim e lembretes se você não voltar ----------
@@ -416,7 +441,7 @@ def _phase(wid, phase):
 def claude_turn(wid, prompt, cwd, session, resume):
     """Rodada do Claude no bug, com a conversa gravada no chat conforme acontece. O processo fica ouvindo o chat: o que você
     escrever enquanto ele trabalha é entregue a ele na hora (e 'interromper' corta o que ele está fazendo). Devolve o último JSON (FIX_SCHEMA)."""
-    args = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(FIX_SCHEMA),
+    args = ["claude", "-p", "--model", "sonnet", "--effort", "low", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(FIX_SCHEMA),
             "--tools", "Read,Grep,Glob,Edit,Write", "--allowedTools", "Read,Grep,Glob,Edit,Write",
             "--resume" if resume else "--session-id", session]
     err = open(os.path.join(RUNS, "bugs.err"), "a")
@@ -515,7 +540,7 @@ def _run_tests(wid, branch, sel, st):
     if sel["mode"] == "none":
         open(os.path.join(out, "backend.log"), "w").write("SEM_TESTES_RELACIONADOS\n")
         return
-    env = {**os.environ, "REVIEW_MIRROR": MIRROR, "LOCAL_REF": f"refs/heads/{branch}"}
+    env = {**os.environ, "REVIEW_MIRROR": mirror_of(st), "LOCAL_REF": f"refs/heads/{branch}"}
     if sel["mode"] == "related":
         env["TEST_FILTER"] = "|".join(sel["classes"])
     t = subprocess.run([os.path.join(HERE, "run-tests.sh"), pid, branch], capture_output=True, text=True, env=env, timeout=5400)
@@ -597,15 +622,20 @@ def _fim(wid):
         pass
 
 
-def run(wid):
+def run(wid, dest=None):
     """Começo do trabalho num bug: em andamento, tarefa, branch nova da homologação, tentativa de correção (com chat) e validação."""
     wid = int(wid)
     item = _item(wid)
     prev = load(wid)
+    dest = dest if dest in DESTINOS else destino(prev)
     if prev and prev.get("prUrl"):
-        raise SystemExit("o PR deste bug já foi aberto")
+        if destino(prev) == dest:
+            raise SystemExit("o PR deste bug já foi aberto")
+        # novo destino: guarda o registro do PR anterior (ex.: aberto no Bitbucket por engano) e recomeça
+        _save_extra(wid, f"state-{destino(prev)}.json", prev)
+        prev = {k: v for k, v in prev.items() if k == "sprint"}
     branch = branch_name(wid, item["title"])
-    st = {"id": wid, "title": item["title"], "status": "rodando", "base": base_branch(), "branch": branch, "session": str(uuid.uuid4()),
+    st = {"id": wid, "title": item["title"], "status": "rodando", "base": base_branch(), "destino": dest, "branch": branch, "session": str(uuid.uuid4()),
           "started": time.strftime("%Y-%m-%d %H:%M:%S"), "steps": [], "link": item["link"],
           "sprint": (prev or {}).get("sprint") or sprint_atual()}
     for f in ("chat.jsonl", "inbox.jsonl"):
@@ -616,6 +646,8 @@ def run(wid):
     save(st)
     _avisar("bug_inicio", f"Começando o bug {wid}", limpo(item["title"])[:120])
     work = os.path.join(WORK_DIR, f"bug-{wid}")
+    mirror = mirror_of(st)
+    nome = DESTINOS[dest]
     try:
         # 0. o bug passa para "In Progress" (só se ainda estiver novo) e ganha a tarefa vinculada
         if item["state"] == "New":
@@ -629,15 +661,18 @@ def run(wid):
         except Exception as e:  # noqa: BLE001
             step(st, "fail", f"Não consegui criar a tarefa vinculada ao bug ({e})")
         # 1. branch nova a partir da homologação atualizada
-        step(st, "step", f"Atualizando a {st['base']} do Bitbucket")
-        git("fetch", "-q", "origin", f"+refs/heads/{st['base']}:refs/remotes/origin/{st['base']}")
-        base_sha = git("rev-parse", f"refs/remotes/origin/{st['base']}").strip()
-        if git("ls-remote", "--heads", "origin", branch).strip():
-            raise RuntimeError(f"a branch {branch} já existe no Bitbucket; apague-a ou renomeie antes de tentar de novo")
-        git("worktree", "remove", "--force", work, check=False)
-        git("worktree", "prune")
-        git("branch", "-D", branch, check=False)
-        git("worktree", "add", "-q", "-B", branch, work, f"refs/remotes/origin/{st['base']}")
+        step(st, "step", f"Atualizando a {st['base']} do {nome}")
+        git("fetch", "-q", "origin", f"+refs/heads/{st['base']}:refs/remotes/origin/{st['base']}", cwd=mirror)
+        base_sha = git("rev-parse", f"refs/remotes/origin/{st['base']}", cwd=mirror).strip()
+        if git("ls-remote", "--heads", "origin", branch, cwd=mirror).strip():
+            raise RuntimeError(f"a branch {branch} já existe no {nome}; apague-a ou renomeie antes de tentar de novo")
+        for m in (MIRROR, MIRROR_AZ):  # a pasta de trabalho pode ser de uma tentativa anterior, de qualquer um dos espelhos
+            git("worktree", "remove", "--force", work, cwd=m, check=False)
+        shutil.rmtree(work, ignore_errors=True)
+        for m in (MIRROR, MIRROR_AZ):
+            git("worktree", "prune", cwd=m, check=False)
+        git("branch", "-D", branch, cwd=mirror, check=False)
+        git("worktree", "add", "-q", "-B", branch, work, f"refs/remotes/origin/{st['base']}", cwd=mirror)
         st["baseSha"] = base_sha
         step(st, "ok", f"Branch criada: {branch} (a partir de {st['base']} @ {base_sha[:8]})")
 
@@ -717,10 +752,12 @@ BUG:
 _FRONT = {"controle-de-projetos/": "vulcano-watch-vue3", "plugins/": "vulcano-watch-plugins", "resources/": "vulcano-watch-assets", "public/": "vulcano-watch-assets"}
 
 
-def ui_cfg():
+def ui_cfg(dest="bitbucket"):
     g = lambda k, d="": azdo.ENV.get(k) or os.environ.get(k) or d  # noqa: E731
-    return {"on": g("UI_TEST", "1") != "0", "url": g("UI_TEST_URL", "http://localhost:8080").rstrip("/"), "login": g("UI_TEST_LOGIN"),
-            "senha": g("UI_TEST_PASSWORD", "123456"), "clone": os.path.expanduser(g("UI_TEST_CLONE", "~/code/vulcano-bb"))}
+    az = dest == "azure"  # Azure: clone ~/code/vulcano em http://localhost (mesmos UI_TEST_*_AZ do review de PRs)
+    return {"on": g("UI_TEST", "1") != "0", "url": (g("UI_TEST_URL_AZ", "http://localhost") if az else g("UI_TEST_URL", "http://localhost:8080")).rstrip("/"),
+            "login": g("UI_TEST_LOGIN"), "senha": g("UI_TEST_PASSWORD", "123456"),
+            "clone": os.path.expanduser(g("UI_TEST_CLONE_AZ", "~/code/vulcano") if az else g("UI_TEST_CLONE", "~/code/vulcano-bb"))}
 
 
 def _ui_result(resultado, resumo):
@@ -744,7 +781,7 @@ def _wait_front(files, since, log=None):
 
 def testar_tela(st, item):
     """Abre a tela do Vulcano local na branch do bug e testa o que o bug pede. Devolve o dict de UI_SCHEMA (nunca levanta)."""
-    wid, cfg = st["id"], ui_cfg()
+    wid, cfg = st["id"], ui_cfg(destino(st))
     if not cfg["on"]:
         return None
     if not cfg["login"]:
@@ -752,7 +789,7 @@ def testar_tela(st, item):
     try:
         urllib.request.urlopen(cfg["url"] + "/auth", timeout=8)
     except Exception:  # noqa: BLE001
-        return _ui_result("inconclusivo", f"O Vulcano local ({cfg['url']}) não respondeu: ligue o container vulcano-bb.")
+        return _ui_result("inconclusivo", f"O Vulcano local ({cfg['url']}) não respondeu: ligue o container do Vulcano local.")
     clone = cfg["clone"]
     if git("status", "--porcelain", "--untracked-files=no", cwd=clone, check=False).strip():
         return _ui_result("inconclusivo", "O seu clone do Vulcano local tem alterações não salvas: não troquei a branch para não atrapalhar. Faça commit/stash e valide de novo.")
@@ -769,7 +806,7 @@ def testar_tela(st, item):
     fcntl.flock(lock, fcntl.LOCK_EX)  # um teste de tela por vez
     try:
         step(st, "step", f"Testando na tela ({cfg['url']}): colocando a branch no seu Vulcano local")
-        git("fetch", "-q", MIRROR, f"+refs/heads/{st['branch']}:refs/heads/{st['branch']}", cwd=clone)
+        git("fetch", "-q", mirror_of(st), f"+refs/heads/{st['branch']}:refs/heads/{st['branch']}", cwd=clone)
         t0 = time.time()
         git("checkout", "-q", st["branch"], cwd=clone)
         _wait_front(st.get("files", []), t0)
@@ -790,9 +827,11 @@ def testar_tela(st, item):
 def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=None, stall=None):
     """Uma chamada do Claude com resposta estruturada; as ações dele aparecem no chat do bug (ou em log(texto), se dado)."""
     log = log or (lambda t: chat_add(wid, "tool", t))
-    p = subprocess.Popen(["claude", "-p", "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(schema), "--no-session-persistence", *extra],
+    p = subprocess.Popen(["claude", "-p", "--model", "sonnet", "--effort", "low", "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(schema), "--no-session-persistence", *extra],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.path.join(RUNS, "bugs.err"), "a"), text=True, cwd=cwd)
-    threading.Timer(timeout, p.kill).start()
+    timer = threading.Timer(timeout, p.kill)
+    timer.daemon = True  # sem isso o processo (prui.py) ficava vivo até o fim do prazo e o veredito do PR nunca chegava
+    timer.start()
     last, stalled = [time.time()], []
     if stall:  # vigia: sem nenhuma saída do Claude por 'stall' segundos = travou
         def vigia():
@@ -823,6 +862,9 @@ def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=No
     p.wait()
     if stalled:
         raise RuntimeError(f"travou: sem atividade por {stall} s")
+    if final:
+        import review
+        review.registrar_uso("teste-na-tela" if "playwright" in str(extra) else "claude-json", final, cwd)
     if not final or final.get("is_error"):
         raise RuntimeError((final or {}).get("result") or "sem resposta do Claude")
     raw = final.get("structured_output") or final.get("result")
@@ -1018,14 +1060,16 @@ def open_pr(wid):
         raise RuntimeError("há mudanças novas sem validar: clique em “Validar de novo” antes de abrir o PR")
     if st.get("prUrl"):
         return st["prUrl"]
-    if not bitbucket.configured():
-        raise RuntimeError("configure o Bitbucket em Configurações")
+    az = destino(st) == "azure"
+    if not (azdo.configured() if az else bitbucket.configured()):
+        raise RuntimeError("configure o Azure DevOps em Configurações" if az else "configure o Bitbucket em Configurações")
     branch = st["branch"]
-    git("push", "origin", f"{st['commit']}:refs/heads/{branch}")  # sem force: falha se a branch já existe
-    n, url = bitbucket.create_pr(f"Bug {wid}: {limpo(st['title'])}", branch, st["base"], descricao_pr(st))
-    git("worktree", "remove", "--force", os.path.join(WORK_DIR, f"bug-{wid}"), check=False)
+    git("push", "origin", f"{st['commit']}:refs/heads/{branch}", cwd=mirror_of(st))  # sem force: falha se a branch já existe
+    titulo = f"Bug {wid}: {limpo(st['title'])}"
+    n, url = azdo.create_pr(titulo, branch, st["base"], descricao_pr(st), [wid]) if az else bitbucket.create_pr(titulo, branch, st["base"], descricao_pr(st))
+    git("worktree", "remove", "--force", os.path.join(WORK_DIR, f"bug-{wid}"), cwd=mirror_of(st), check=False)
     st.update(prUrl=url, prId=n, status="pr_aberto")
-    step(st, "ok", f"PR aberto no Bitbucket: {url}")
+    step(st, "ok", f"PR aberto no {DESTINOS[destino(st)]}: {url}")
     try:
         azdo.add_comment(wid, comentario_pr(st, url))
         st["commented"] = True
@@ -1040,7 +1084,7 @@ if __name__ == "__main__":
     if cmd == "list":
         print(json.dumps(list_bugs(), ensure_ascii=False, indent=2))
     elif cmd == "run" and len(sys.argv) > 2:
-        run(sys.argv[2])
+        run(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     elif cmd == "qa" and len(sys.argv) > 2:
         print(liberar_qa(int(sys.argv[2])))
     elif cmd == "validate" and len(sys.argv) > 2:

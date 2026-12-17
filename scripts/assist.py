@@ -50,7 +50,7 @@ def _clean(msgs):
 
 
 def _claude(prompt, schema):
-    r = subprocess.run(["claude", "-p", "--output-format", "json", "--json-schema", json.dumps(schema),
+    r = subprocess.run(["claude", "-p", "--model", "sonnet", "--effort", "low", "--output-format", "json", "--json-schema", json.dumps(schema),
                         "--tools", "", "--no-session-persistence"],
                        input=prompt, capture_output=True, text=True, timeout=180, cwd=HERE)
     try:

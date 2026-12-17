@@ -174,7 +174,7 @@ def enviar(cid, text, imagens=None):
         if caminhos:  # o Claude enxerga a imagem lendo o arquivo (Read mostra imagens)
             text += "\n\n[Imagens anexadas pelo dono; abra com Read para ver: " + ", ".join(caminhos) + "]"
         _parcial.pop(str(cid), None)
-        args = ["claude", "-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob",
+        args = ["claude", "-p", "--model", "sonnet", "--effort", "low", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob",
                 "--settings", json.dumps({"permissions": {"deny": NEGAR}}), "--append-system-prompt", SISTEMA,
                 "--resume" if m["turns"] else "--session-id", m["session"]]
         p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.path.join(RUNS, "chat.err"), "a"), text=True, cwd=ROOT)

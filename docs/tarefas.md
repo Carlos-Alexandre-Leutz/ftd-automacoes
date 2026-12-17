@@ -2,7 +2,7 @@
 
 ## O que faz
 
-Quadro da sprint atual no Azure Boards (To Do, In Progress, On Hold, Done), agrupado por PBI. Arrastar move a tarefa, lança horas e mostra a descrição completa (`/api/item/<id>`). **Tudo é gravado no Azure Boards.**
+Quadro da sprint atual no Azure Boards (To Do, In Progress, On Hold, Done), agrupado por PBI ou Bug. Arrastar move a tarefa, lança horas e mostra a descrição completa (`/api/item/<id>`). **Tudo é gravado no Azure Boards.**
 
 ## Código
 
@@ -10,6 +10,9 @@ Quadro da sprint atual no Azure Boards (To Do, In Progress, On Hold, Done), agru
 
 ## Regras
 
+- **Layout do quadro**: a primeira coluna, "Item", mostra o card do PBI ou Bug de cada grupo (título abre a descrição, `#id ↗` abre no Azure); depois vêm as 4 colunas de estado.
+- **Grupos**: tarefa com pai é agrupada pelo pai. Item sem pai que seja PBI **ou Bug** vira o próprio grupo; o resto cai em "Sem PBI vinculado".
+- **Recolher**: a setinha ▾/▸ no cabeçalho do grupo esconde ou mostra as tarefas dele. O estado fica só no navegador (`localStorage`, chave `ftd-lanes`) e não vai para o Azure.
 - Estados aceitos: `To Do`, `In Progress`, `On Hold`, `Done`. Outro valor é recusado.
 - **Para `Done` as horas gastas são obrigatórias**: vão antes para *Original Estimate* e *Remaining Work* (`azdo.move_item`).
 - **Lançar horas** (`/api/hours/<id>`): entre 0,1 e 24 h; soma ao *Completed Work*, abate do *Remaining Work* (nunca abaixo de 0) e, se houver texto, comenta na tarefa com "(+N h registradas)".

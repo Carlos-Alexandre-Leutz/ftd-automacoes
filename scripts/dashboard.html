@@ -81,6 +81,15 @@
     <div><div class="num" id="nReviews">0</div><div class="lbl">aprovados</div></div>
     <div><div class="num" id="nErrors">0</div><div class="lbl">precisam de revisão manual</div></div></div></div>
 
+  <div class="card" id="flags">
+    <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="fAprovar">
+      <span><b>Aprovar sozinho</b><br><span class="muted" id="fAprovarTxt">Quando desligado, o painel nunca aprova um PR: só mostra o relatório.</span></span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin-top:10px"><input type="checkbox" id="fSemTeste">
+      <span><b>Aprovar mesmo sem teste cobrindo a área alterada</b><br><span class="muted">Ligado: se o único motivo para pedir revisão manual for "Nenhum teste cobre a área alterada", o PR pode ser aprovado sozinho (precisa estar ligado "Aprovar sozinho"). Desligado: esses PRs sempre ficam para você. Vale para os próximos testes; PRs já concluídos só mudam com "Rodar tudo de novo".</span></span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin-top:10px"><input type="checkbox" id="fComentar">
+      <span><b>Comentar e bloquear sozinho</b><br><span class="muted">Ligado: quando o veredito não é aprovar, o painel posta sozinho o comentário sugerido no PR, com o seu usuário. Se o veredito é "pedir alteração", também vota <b>solicitar alterações</b> (no Azure: "Aguardando o autor"). Nunca em PR seu nem em PR que você já aprovou; uma vez por commit. Desligado: só você comenta, pelo botão.</span></span></label>
+    <div class="muted" id="fMsg" style="margin-top:6px"></div></div>
+
   <div class="card newbox" id="newbox" hidden></div>
 
   <div class="card"><h2>PRs de hoje</h2><div id="prs" class="muted">Nenhum PR novo hoje.</div></div>
@@ -130,7 +139,9 @@ function renderPr(g) {
     <div class="body">
       ${g.state === "rodando" || !g.steps.some(s => ["verdict","approved","manual","error"].includes(s.kind)) && !["mesclado","abandonado","aprovado"].includes(g.state)
         ? `<div class="todo"><b>Rodando do zero…</b><div class="li"><span>…</span><span>Lendo a tarefa, rodando testes e testando na tela. O resultado aparece aqui.</span></div>
-           <div class="acts"><button class="rerun" data-pr="${esc(g.pr)}">Rodar tudo de novo</button> <span class="muted" id="msg-${esc(g.pr)}"></span></div></div>` : `
+           <div class="acts"><button class="rerun" data-pr="${esc(g.pr)}">Rodar tudo de novo</button>
+           ${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${String(g.pr).startsWith("bb-") ? "Abrir no Bitbucket" : "Abrir no Azure"} ↗</a>` : ""}
+           <span class="muted" id="msg-${esc(g.pr)}"></span></div></div>` : `
       <div class="todo"><b>O que fazer</b>
         ${todo.map(t => `<div class="li"><span>➜</span><span>${esc(t)}</span></div>`).join("")}
         ${active && c && c.comentario ? `<div class="sec">Comentário sugerido (edite se quiser)</div>
@@ -156,6 +167,7 @@ async function refresh() {
   try {
     const s = await (await fetch("/api/status")).json();
     TOKEN = s.token;
+    pintaFlags(s.flags);
     $("now").textContent = "Atualizado às " + s.now.slice(11);
     $("job").className = "card " + s.job.state;
     $("jobLabel").textContent = s.job.label;
@@ -191,6 +203,27 @@ async function refresh() {
     $("now").textContent = "Painel sem conexão com o servidor local.";
   }
 }
+function pintaFlags(f) {
+  if (!f || document.activeElement?.type === "checkbox") return;
+  $("fAprovar").checked = f.aprovar_sozinho === null ? true : f.aprovar_sozinho;
+  $("fAprovar").indeterminate = false;
+  $("fAprovarTxt").textContent = f.aprovar_sozinho === null ? "Segue a configuração atual (Azure: ligado por padrão; Bitbucket: só avisa). Clicar aqui passa a valer para todos os PRs."
+    : f.aprovar_sozinho ? "Ligado: aprova sozinho os PRs que passarem em tudo (Azure e Bitbucket)." : "Desligado: o painel nunca aprova um PR, só mostra o relatório.";
+  $("fSemTeste").checked = f.sem_teste_ok;
+  $("fComentar").checked = f.comentar_sozinho;
+}
+async function salvaFlag(k, v) {
+  try {
+    const r = await (await fetch("/api/flags", {method: "POST", headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: JSON.stringify({[k]: v})})).json();
+    $("fMsg").textContent = r.ok ? "Salvo." : "Não salvou: " + r.error;
+    if (r.ok) pintaFlags(r.flags);
+  } catch (e) { $("fMsg").textContent = "Falha de conexão com o painel."; }
+}
+$("fAprovar").addEventListener("change", e => salvaFlag("aprovar_sozinho", e.target.checked));
+$("fComentar").addEventListener("change", e => {
+  if (e.target.checked && !confirm("O painel vai postar comentários e votar 'solicitar alterações' nos PRs sozinho, com o seu usuário. Ligar?")) { e.target.checked = false; return; }
+  salvaFlag("comentar_sozinho", e.target.checked); });
+$("fSemTeste").addEventListener("change", e => salvaFlag("sem_teste_ok", e.target.checked));
 let meusAt = 0;
 async function meus() {
   if (Date.now() - meusAt < 20000) return;

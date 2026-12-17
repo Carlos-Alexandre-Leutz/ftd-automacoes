@@ -13,7 +13,7 @@
 
 ## Job de 1 minuto (`tick.py`) — ordem
 
-1. Lembrete de PR (antes do lock). 2. Aviso de reunião. 3. Bugs: `watch`, `lembretes`, `auto_start`. 4. Se `REVIEW_PRS` desligado: só `heartbeat` e fim. 5. Respeita `PR_CHECK_MINUTES` (`runs/last-scan.json`). 6. Lock `runs/tick.lock` (`--only` espera a vez; ciclo normal desiste). 7. Lista PRs pendentes e processa os novos. Cada bloco de avisos está em `try/except`: **um recurso fora do ar não derruba os outros**.
+1. Lembrete de PR (antes do lock). 2. Aviso de reunião. 3. Bugs: `watch`, `lembretes`, `auto_start`. 4. Se `REVIEW_PRS` desligado: só `heartbeat` e fim. 5. Respeita `PR_CHECK_MINUTES` (`runs/last-scan.json`). 6. Lock `runs/tick.lock` (`--only` espera a vez; ciclo normal desiste). 7. Lista PRs pendentes e processa os novos. Cada bloco de avisos está em `try/except`: **um recurso fora do ar não derruba os outros**. Uma thread do `tick.py` grava o `heartbeat` a cada 60 s enquanto o processo vive, para um teste longo (teste na tela, Docker) não aparecer como "Parado" no painel (que marca parado após `HEARTBEAT_STALE_SECONDS`=600 s sem sinal).
 
 ## Pasta `runs/` (local, no `.gitignore`)
 
@@ -36,3 +36,9 @@
 ## Requisitos
 
 Linux com GNOME e systemd, Python 3.10+, `notify-send`, `pw-play`, `busctl`, Chrome; para review: Docker e Claude Code logado (`claude`, `/login`).
+
+## Modelo do Claude
+
+Todas as chamadas `claude -p` (revisão de PR, bugs, chat, assist) usam `--model sonnet --effort low` para não gastar o limite de 5h. Só a revisão de PR é configurável (`REVIEW_MODEL`/`REVIEW_EFFORT`).
+
+Cada chamada do Claude grava tokens e custo em `runs/claude-uso.jsonl` (`review.registrar_uso`), para medir quanto um PR gasta.

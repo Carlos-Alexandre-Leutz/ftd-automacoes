@@ -41,7 +41,17 @@ const SECTIONS = {
   avisos: ["Avisos e intervalos", `Quanto tempo o painel espera antes de agir. Números inteiros de minutos (mínimo 1); vale na hora, sem reiniciar. A busca de PRs só tem efeito com o review automático ligado, e o job continua rodando a cada minuto.`],
   outlook: ["Outlook · calendário", `Para listar as reuniões, avisar 5 min antes e preencher o Horômetro. No Outlook na web: Configurações → Calendário → Calendários compartilhados → <b>Publicar um calendário</b> (permissão "Pode ver todos os detalhes") e copie o link que termina em <b>.ics</b>. O link dá leitura do seu calendário: trate como senha.`],
   horometro: ["Horômetro", `No site do Horômetro: <b>Conectar IA → Gerar conexão</b>, copie o prompt e cole abaixo (pode ser o prompt inteiro). A chave só consegue criar textos pendentes, que você aceita no site.`],
-  teams: ["Teams (mensagens)", `As mensagens aparecem aqui pelas notificações que o próprio Teams mostra no seu desktop: deixe o <b>Teams aberto no Chrome</b>, com as notificações permitidas. Para o painel saber quando você <b>leu ou respondeu</b>, instale a extensão desta pasta: no Chrome abra <b>chrome://extensions</b>, ligue o <b>Modo do desenvolvedor</b>, clique em <b>Carregar sem compactação</b> e escolha a pasta <code>extensao-chrome</code> do projeto. Ela envia ao painel só o número de não lidas, se a aba está em foco e o título da aba. Opcional: um arquivo de som (.wav/.ogg/.oga) para o aviso de mensagem.`],
+  teams: ["Teams (mensagens)", `As mensagens aparecem aqui pelas notificações que o próprio Teams mostra no seu desktop: deixe o <b>Teams aberto no Chrome</b>, com as notificações permitidas. Para o painel saber quando você <b>leu ou respondeu</b> (e para enviar no Teams o aviso de bug liberado), instale a <b>extensão do Chrome</b>. Ela envia ao painel só o número de não lidas, se a aba está em foco e o título da aba, nunca o conteúdo das conversas.
+    <p><a href="/extensao-chrome.zip" download><button type="button" class="sec">Baixar extensão do Chrome</button></a></p>
+    <b>Como instalar:</b>
+    <ol>
+      <li>Baixe o arquivo acima e <b>extraia</b> o zip (vira a pasta <code>extensao-chrome</code>). Deixe a pasta num lugar fixo: se ela for apagada ou movida, a extensão para de funcionar.</li>
+      <li>No Chrome, abra <b>chrome://extensions</b> e ligue o <b>Modo do desenvolvedor</b> (canto superior direito).</li>
+      <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta <code>extensao-chrome</code>.</li>
+      <li>Deixe o Teams aberto numa aba do Chrome e clique em <b>Testar</b> abaixo: deve aparecer "extensão do Chrome ativa".</li>
+      <li>Para atualizar depois: baixe de novo, substitua os arquivos da pasta e clique em <b>recarregar</b> na extensão em <b>chrome://extensions</b>.</li>
+    </ol>
+    Opcional: um arquivo de som (.wav/.ogg/.oga) para o aviso de mensagem.`],
 };
 let cfg = null, token = "";
 async function post(p, b) { return (await fetch(p, { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(b) })).json(); }

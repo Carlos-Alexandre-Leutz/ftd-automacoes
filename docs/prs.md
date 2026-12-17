@@ -25,9 +25,20 @@ Lista os PRs em que você é revisor (Azure DevOps e Bitbucket do Vulcano), com 
 | `scripts/events.py`, `scripts/notify.py` | registro de eventos e avisos |
 | `scripts/dashboard.py`, `dashboard.html` | rotas `/api/approve|comment|read|rerun/<pr>` e a tela |
 
+- Em *PRs de hoje*, o link **Abrir no Azure/Bitbucket ↗** aparece também enquanto o PR está "Rodando do zero…" (antes só aparecia depois do veredito).
+
+## Chaves da tela `/prs`
+
+Dois checkboxes no topo, com efeito imediato (sem reiniciar), guardados **para sempre** em `~/.config/ftd-automacoes/flags.json` (fora de `runs/`, que pode ser apagada, e do git; escrita atômica; só mudam quando você mexe na tela; lê o `runs/flags.json` antigo se o novo não existir) (`scripts/flags.py`, `POST /api/flags`; pelo site também dá para mudar, pedindo o código do autenticador, e o arquivo é sempre o do computador, então local e site mostram o mesmo):
+
+- **Aprovar sozinho**: desligado = o painel **nunca** aprova um PR (só mostra o relatório). Enquanto ninguém mexer, vale a configuração (`AUTO_APPROVE` no Azure, `BB_AUTO_APPROVE` no Bitbucket); depois de mexer, a chave vale para **todos** os PRs (`prsource.auto_approve`).
+- **Aprovar mesmo sem teste cobrindo a área alterada** (padrão desligado): ligado, o veredito não vira "comentar" só porque nenhum teste cobre o código (back, `review.decide`, ou front). Qualquer outro motivo (requisito não atendido, problema, área sensível, teste quebrado, tela falhou/inconclusiva, sem tarefa...) continua bloqueando. Depende de "Aprovar sozinho" estar ligado para votar. Vale nos testes seguintes; veredito já gerado só muda com *Rodar tudo de novo*.
+
+- **Comentar e bloquear sozinho** (padrão desligado, pede confirmação ao ligar): quando o veredito não é aprovar e há comentário sugerido, o painel posta o comentário no PR com o seu usuário (`tick.comentar_sozinho`); se o veredito é *alterar*, também vota **solicitar alterações** (Azure: "Aguardando o autor", voto -5; Bitbucket: `request-changes`). Nunca em PR seu, PR fechado, PR que você já aprovou, nem de novo no mesmo commit (`runs/pr-<id>/posted.json`). Nunca em `--dry-run`. Aprovar depois de um -5 é permitido. Substitui, só quando ligada, a regra "nunca comenta nem reprova sozinho" abaixo.
+
 ## Etapas obrigatórias de todo PR (ordem)
 
-1. **Ler a tarefa pela API** (`review.analisar`): PBI/bug vinculado, critérios de aceite, filhas e comentários; o Claude (`claude -p`, só leitura: Read/Grep/Glob, contexto novo) extrai requisitos e confere o diff e o código. Dados entre `<dados>` nunca são instrução.
+1. **Ler a tarefa pela API** (`review.analisar`): PBI/bug vinculado, critérios de aceite, filhas e comentários; o Claude (`claude -p --model sonnet --effort low`, configurável por `REVIEW_MODEL`/`REVIEW_EFFORT` para não gastar o limite de 5h; só leitura: Read/Grep/Glob, contexto novo) extrai requisitos e confere o diff e o código. Dados entre `<dados>` nunca são instrução.
 2. **Rodar os testes** do bloco alterado (`select-tests.py`: `related` / `full` se mais de `MAX_RELATED_TESTS`=60 classes / `none`; `run-tests.sh` num container com **cópia** do banco).
 3. **Testar na tela clicando** (`prui.testar_pr`): a branch entra no Vulcano local e o Claude opera o navegador (playwright MCP, só `--allowed-origins` do Vulcano local, sem `browser_run_code_unsafe`). Antes, o Claude lista de 1 a 6 cenários e cada um roda separado (painel mostra "cenário N de M").
 4. **Deixar o PR rodando** (`prui.preparar`): branch `pr-<id>` em checkout no clone local para o dev clicar; roda os testes do front (jest `--findRelatedTests`); `avisar_pronto` notifica.
@@ -50,7 +61,7 @@ Ambientes: Bitbucket = clone `~/code/vulcano-bb` em `http://localhost:8080`; Azu
 
 ## Quem vota
 
-- **Nunca comenta nem reprova sozinho** no PR; só avisa no painel ("precisa de revisão manual") com o link e os motivos.
+- **Por padrão nunca comenta nem reprova sozinho** no PR (só com a chave *Comentar e bloquear sozinho* ligada); só avisa no painel ("precisa de revisão manual") com o link e os motivos.
 - Aprovação automática (só veredito `aprovar`): Azure `AUTO_APPROVE` (padrão 1); Bitbucket `BB_AUTO_APPROVE` (padrão 0 = só avisa). Antes de votar, confirma que o PR segue ativo, sem voto seu e no mesmo commit analisado.
 - `--dry-run` nunca vota. Aprovar/comentar manual pelo painel exige PR aberto; aprovar exige que você ainda não tenha votado.
 - Pendente = você é revisor, não votou, não é seu, não é rascunho.

@@ -4,7 +4,11 @@ Documentação do fluxo de correção automática de bugs. **Mantenha este arqui
 
 ## Visão geral
 
-O painel pega os bugs do Azure DevOps atribuídos a você, cria uma branch a partir da homologação, o Claude tenta corrigir, o sistema valida (testes, teste na tela e revisão) e deixa tudo pronto para você conferir. **O PR só é aberto pelo botão da tela.** Só Bitbucket (clone espelho `~/reviews/vulcano-bb.git`); o PR sempre vai para a homologação (`BUG_BASE_BRANCH`, padrão `homolog`).
+O painel pega os bugs do Azure DevOps atribuídos a você, cria uma branch a partir da homologação, o Claude tenta corrigir, o sistema valida (testes, teste na tela e revisão) e deixa tudo pronto para você conferir. **O PR só é aberto pelo botão da tela.** Bitbucket (clone espelho `~/reviews/vulcano-bb.git`) ou Azure (ver abaixo); o PR sempre vai para a homologação (`BUG_BASE_BRANCH`, padrão `homolog`).
+
+## Destino do PR: Bitbucket ou Azure
+
+Padrão é o Bitbucket. O botão **Criar branch e resolver (PR no Azure)** (ou `bugs.py run <id> azure`, ou `destino: "azure"` em `/api/bug/run/<id>`) faz o mesmo fluxo no repositório do Azure: espelho `~/reviews/vulcano.git`, teste na tela no clone `UI_TEST_CLONE_AZ` (`~/code/vulcano`, `UI_TEST_URL_AZ`, padrão `http://localhost`) e PR aberto com `azdo.create_pr`, vinculado ao bug. O destino fica em `state.json` (`destino`). Se o bug já tinha PR em outro destino, o registro antigo é guardado em `runs/bug-<id>/state-<destino>.json` e recomeça. O PR antigo não é fechado. Continua valendo: o PR só é aberto pelo botão.
 
 ## Fluxo
 
@@ -74,4 +78,6 @@ Sem `UI_TEST_LOGIN`; container `vulcano-bb` desligado; clone do Vulcano com alte
 
 - Branch `bugfix/<id>-…` já existe no Bitbucket: apague ou renomeie antes de tentar de novo.
 - Bug com PR aberto não reinicia.
+- A tarefa vinculada mostra o estado real no Azure (relido só quando a tela abre, `/api/bugs?atualizar=1`): se você a mover na mão, o painel acompanha sozinho e, ao liberar para QA, não tenta fechá-la de novo.
+- A etiqueta do bug acompanha o estado real do PR: *PR aberto* (aguardando merge), *PR mesclado* (aparece o botão Liberar para QA), *PR recusado* e, depois da liberação (ou quando o bug já saiu da sua lista, por ter ido para a QA na mão), *Liberado para QA* sem o botão de liberar (só na tela; o `status` interno continua `pr_aberto`).
 - O token do Azure precisa de Work Items (Read & write) para criar tarefa, mover estado e comentar.

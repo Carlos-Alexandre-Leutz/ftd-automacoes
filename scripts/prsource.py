@@ -11,6 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import bitbucket  # noqa: E402
+import flags  # noqa: E402
 
 
 def is_bb(pid):
@@ -52,12 +53,19 @@ def approve(pid):
     return bitbucket.approve(num(pid)) if is_bb(pid) else azdo.approve(pid)
 
 
+def request_changes(pid):
+    return bitbucket.request_changes(num(pid)) if is_bb(pid) else azdo.request_changes(pid)
+
+
 def comment(pid, text):
     return bitbucket.comment(num(pid), text) if is_bb(pid) else azdo.comment(pid, text)
 
 
 def auto_approve(pid):
     """Aprovar sozinho? Azure: AUTO_APPROVE (padrão 1). Bitbucket: BB_AUTO_APPROVE (padrão 0: só avisa)."""
+    chave = flags.get("aprovar_sozinho")  # chave da tela /prs, quando foi mexida, vale para os dois
+    if chave is not None:
+        return chave
     if is_bb(pid):
         return (azdo.ENV.get("BB_AUTO_APPROVE") or os.environ.get("BB_AUTO_APPROVE") or "0") == "1"
     return (azdo.ENV.get("AUTO_APPROVE") or os.environ.get("AUTO_APPROVE") or "1") == "1"

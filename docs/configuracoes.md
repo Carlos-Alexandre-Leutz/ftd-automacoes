@@ -10,6 +10,7 @@ Preenche e testa tudo, sem editar arquivos. Cada cartão tem **Salvar** e **Test
 - Valores entre aspas (`_q`), para os scripts de shell também lerem (`source`). Quebras de linha removidas. Só chaves de `FIELDS` são aceitas.
 - Vale **sem reiniciar** (`azdo.reload()`); intervalos são relidos do arquivo a cada uso.
 - **Adicionar chave nova** = incluir em `FIELDS` (seção, rótulo, segredo?), em `DEFAULTS` se tiver padrão, no `test()` da seção e documentar aqui e na parte que usa.
+- Seção **Teams**: botão **Baixar extensão do Chrome** (`GET /extensao-chrome.zip`, zip da pasta `extensao-chrome/` gerado na hora) e o passo a passo de instalação (extrair, `chrome://extensions`, Modo do desenvolvedor, Carregar sem compactação, Testar).
 - Menu de links (`links()`): Horômetro, Board da sprint, PRs no Azure, Teams, Outlook e-mail, Outlook calendário.
 
 ## Chaves por seção
@@ -24,6 +25,8 @@ Preenche e testa tudo, sem editar arquivos. Cada cartão tem **Salvar** e **Test
 | outlook | `AGENDA_ICS_URL` (segredo) |
 | horometro | `HOROMETRO_URL` + conexão colada (não é chave do `.env`) |
 | teams | `TEAMS_URL`, `TEAMS_SOUND`, `TEAMS_AI` (1), `TEAMS_MY_NAME`, `MEETING_SUMMARY_MINUTES` (10), `TEAMS_MATCH` |
+
+`AUTO_APPROVE`/`BB_AUTO_APPROVE` são sobrepostos pela chave **Aprovar sozinho** da tela `/prs` depois que ela é mexida ([prs.md](prs.md)).
 
 Chaves só no `.env` (sem campo na tela): `BASE_DB_PASSWORD`, `SNAPSHOT_SOURCE_DB`, `TEST_DB_*` (snapshot do banco de testes), `REVIEW_MIRROR`, `REVIEW_MIRROR_BB`, `UI_TEST_STALL_SEGUNDOS`, `MAX_RELATED_TESTS`.
 

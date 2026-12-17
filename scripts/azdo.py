@@ -124,6 +124,16 @@ def approve(pr_id):
         return json.load(r)
 
 
+def request_changes(pr_id):
+    """Voto 'Aguardando o autor' (-5), o 'solicitar alterações' do Azure. Exige PAT com Code (Read & write)."""
+    uid = me()
+    req = urllib.request.Request(f"{repo_url()}/pullrequests/{pr_id}/reviewers/{uid}?api-version=7.1",
+                                 data=json.dumps({"vote": -5}).encode(), method="PUT",
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
 def comment(pr_id, text):
     """Abre uma conversa (thread) no PR com o seu usuário. Exige PAT com Pull Request Threads (Read & write)."""
     req = urllib.request.Request(f"{repo_url()}/pullrequests/{pr_id}/threads?api-version=7.1",
@@ -226,6 +236,23 @@ def pr_detail(pr_id):
         "target": pr["targetRefName"].removeprefix("refs/heads/"),
         "workItems": items,
     }
+
+
+def pr_state(pr_id):
+    """OPEN, MERGED ou DECLINED (mesmos nomes do Bitbucket)."""
+    st = get(f"{repo_url()}/pullrequests/{pr_id}", {"api-version": "7.1"})["status"]
+    return {"active": "OPEN", "completed": "MERGED", "abandoned": "DECLINED"}.get(st, st.upper())
+
+
+def create_pr(title, source, dest, description, work_item_ids=()):
+    """Abre um PR (branch já enviada ao Azure) vinculado aos itens de trabalho. Exige PAT com Code (Read & write). Devolve (id, link)."""
+    body = {"sourceRefName": f"refs/heads/{source}", "targetRefName": f"refs/heads/{dest}", "title": title, "description": description[:3900],
+            "workItemRefs": [{"id": str(i)} for i in work_item_ids]}
+    req = urllib.request.Request(f"{repo_url()}/pullrequests?api-version=7.1", data=json.dumps(body).encode(), method="POST",
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        pr = json.load(r)
+    return pr["pullRequestId"], pr_link(pr["pullRequestId"])
 
 
 def assigned_open():

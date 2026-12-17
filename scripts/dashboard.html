@@ -82,7 +82,9 @@
     <div><div class="num" id="nErrors">0</div><div class="lbl">precisam de revisão manual</div></div></div></div>
 
   <div class="card" id="flags">
-    <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="fAprovar">
+    <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="fTela">
+      <span><b>Testar na tela</b><br><span class="muted" id="fTelaTxt"></span></span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin-top:10px"><input type="checkbox" id="fAprovar">
       <span><b>Aprovar sozinho</b><br><span class="muted" id="fAprovarTxt">Quando desligado, o painel nunca aprova um PR: só mostra o relatório.</span></span></label>
     <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin-top:10px"><input type="checkbox" id="fSemTeste">
       <span><b>Aprovar mesmo sem teste cobrindo a área alterada</b><br><span class="muted">Ligado: se o único motivo para pedir revisão manual for "Nenhum teste cobre a área alterada", o PR pode ser aprovado sozinho (precisa estar ligado "Aprovar sozinho"). Desligado: esses PRs sempre ficam para você. Vale para os próximos testes; PRs já concluídos só mudam com "Rodar tudo de novo".</span></span></label>
@@ -209,6 +211,9 @@ function pintaFlags(f) {
   $("fAprovar").indeterminate = false;
   $("fAprovarTxt").textContent = f.aprovar_sozinho === null ? "Segue a configuração atual (Azure: ligado por padrão; Bitbucket: só avisa). Clicar aqui passa a valer para todos os PRs."
     : f.aprovar_sozinho ? "Ligado: aprova sozinho os PRs que passarem em tudo (Azure e Bitbucket)." : "Desligado: o painel nunca aprova um PR, só mostra o relatório.";
+  $("fTela").checked = f.teste_tela;
+  $("fTelaTxt").textContent = f.teste_tela ? "Ligado: o Claude também clica na tela do Vulcano local (até 3 cenários). É a etapa que mais gasta do plano de 5 h."
+    : "Desligado: o PR não é testado na tela. O painel só lê o código, confere a tarefa e as regras de negócio e roda os testes (back e front). Mais rápido e bem mais barato.";
   $("fSemTeste").checked = f.sem_teste_ok;
   $("fComentar").checked = f.comentar_sozinho;
 }
@@ -223,6 +228,7 @@ $("fAprovar").addEventListener("change", e => salvaFlag("aprovar_sozinho", e.tar
 $("fComentar").addEventListener("change", e => {
   if (e.target.checked && !confirm("O painel vai postar comentários e votar 'solicitar alterações' nos PRs sozinho, com o seu usuário. Ligar?")) { e.target.checked = false; return; }
   salvaFlag("comentar_sozinho", e.target.checked); });
+$("fTela").addEventListener("change", e => salvaFlag("teste_tela", e.target.checked));
 $("fSemTeste").addEventListener("change", e => salvaFlag("sem_teste_ok", e.target.checked));
 let meusAt = 0;
 async function meus() {

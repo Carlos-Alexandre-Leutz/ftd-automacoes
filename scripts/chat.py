@@ -177,7 +177,7 @@ def enviar(cid, text, imagens=None):
         args = ["claude", "-p", "--model", "sonnet", "--effort", "low", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob",
                 "--settings", json.dumps({"permissions": {"deny": NEGAR}}), "--append-system-prompt", SISTEMA,
                 "--resume" if m["turns"] else "--session-id", m["session"]]
-        p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.path.join(RUNS, "chat.err"), "a"), text=True, cwd=ROOT)
+        p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.path.join(RUNS, "chat.err"), "a"), text=True, cwd=ROOT, env=dict(os.environ, CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1"))  # sem CLAUDE.md/memória a cada turno
         os.makedirs(os.path.dirname(_p(cid, "busy.json")), exist_ok=True)
         json.dump({"pid": p.pid}, open(_p(cid, "busy.json"), "w"))
         threading.Thread(target=_ler_saida, args=(cid, p, text), daemon=True).start()

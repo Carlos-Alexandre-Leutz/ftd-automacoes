@@ -141,7 +141,8 @@ def ask_model(prompt, cwd):
     r = subprocess.run(["claude", "-p", "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
                         "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--no-session-persistence",
                         "--model", REVIEW_MODEL, "--effort", REVIEW_EFFORT, "--exclude-dynamic-system-prompt-sections"],
-                       input=prompt, capture_output=True, text=True, timeout=900, cwd=cwd)
+                       input=prompt, capture_output=True, text=True, timeout=900, cwd=cwd,
+                       env=dict(os.environ, CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1"))
     try:
         out = json.loads(r.stdout)
     except ValueError:

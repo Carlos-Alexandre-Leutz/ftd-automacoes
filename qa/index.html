@@ -129,6 +129,7 @@
     <div class="muted">O login é sempre seu: abre uma janela do navegador, você entra no ambiente e a sessão fica guardada (nenhuma senha passa pelo QA).</div>
     <div class="acts"><button id="testar" class="go">Ler o item e montar casos de teste</button><span id="msg" class="muted"></span></div></div>
 
+  <div class="acts" id="apagar-box" hidden><button class="stop" id="apagar-sel" disabled title="Apaga só os testes marcados na lista">Apagar selecionados</button><button class="stop" id="apagar" title="Apaga todos os testes que já terminaram (com prints e conversa). Os que estão rodando ficam. Não mexe no que já foi comentado ou criado no Azure.">Apagar todos</button><span class="muted" id="apagar-msg"></span></div>
   <div class="card" id="list"><div class="empty muted">Nenhum teste ainda.</div></div>
 </main>
 <script>
@@ -272,7 +273,7 @@ const tipoDe = r => r.tipo || (r.pbi && r.pbi.rotulo) || "PBI";
 function render(r) {
   const p = r.pbi, tag = r.status === "pronto" ? `<span class="tag ${esc(r.final)}">${esc(FINAL[r.final])}</span>` : `<span class="tag ${esc(r.status)}">${esc(STATE[r.status] || r.status)}</span>`;
   return `<details class="run" data-id="${r.id}" ${opened.has(r.id) ? "open" : ""}>
-    <summary>${tag}<span class="ttl"><span class="tipo ${esc(tipoDe(r).toLowerCase())}">${esc(tipoDe(r))}</span> <b>${p ? p.id : ""}</b> · ${esc(p ? p.titulo : r.pbi_url)}</span><span class="muted">${esc(r.criado)}</span></summary>
+    <summary>${r.busy ? "" : `<input type="checkbox" class="sel" data-sel="${r.id}" ${marcados.has(r.id) ? "checked" : ""} title="Selecionar para apagar" onclick="event.stopPropagation()">`}${tag}<span class="ttl"><span class="tipo ${esc(tipoDe(r).toLowerCase())}">${esc(tipoDe(r))}</span> <b>${p ? p.id : ""}</b> · ${esc(p ? p.titulo : r.pbi_url)}</span><span class="muted">${esc(r.criado)}</span></summary>
     <div class="body">
       <div class="acts" style="margin-top:0"><a href="${esc(r.pbi_url)}" target="_blank" rel="noopener">Abrir o item no Azure ↗</a>
         <a href="${esc(r.env_url)}" target="_blank" rel="noopener">Abrir o ambiente ↗</a>${p ? `<span class="muted">${esc(p.tipo)} · ${esc(p.estado)}</span>` : ""}</div>
@@ -307,14 +308,28 @@ function paintChats() {
     el.dataset.sig = sig; el.innerHTML = chatHtml(r); if (bottom || !el.dataset.init) { el.scrollTop = el.scrollHeight; el.dataset.init = 1; }
   });
 }
+const marcados = new Set();
+const contaSel = () => { const n = marcados.size; $("apagar-sel").disabled = !n; $("apagar-sel").textContent = n ? "Apagar selecionados (" + n + ")" : "Apagar selecionados"; };
+async function apagar(ids) {
+  const n = ids ? ids.length : RUNS.filter(r => !r.busy).length;
+  if (!n || !confirm("Apagar " + n + " teste(s) que já terminaram, com prints e conversa? Não dá para desfazer. O que já foi comentado ou criado no Azure continua lá.")) return;
+  try { const r = await api("/api/apagar/" + (ids ? "sel" : "todos"), ids ? {ids} : {}); $("apagar-msg").textContent = r.apagados + " apagado(s)."; marcados.clear(); contaSel(); } catch (e) { alert(e.message); return; }
+  lastSig = ""; refresh();
+}
+$("apagar").onclick = () => apagar(null);
+$("apagar-sel").onclick = () => apagar([...marcados]);
 async function refresh() {
   let rs; try { rs = (await api("/api/runs")).runs; } catch (e) { return; }
   RUNS = rs;
   const sig = JSON.stringify(rs.map(r => [r.id, r.status, r.final, (r.steps || []).length, r.publicado, r.erro, r.busy, (r.prints || []).length, (r.bugs || []).map(b => b.status).join(), r.fase, (r.testplan || {}).status, (r.externos || []).map(e => e.status).join(), (r.sugestoes || {}).modo, ((r.sugestoes || {}).itens || []).length, (r.casos || []).filter(c => c.feito).length,  (r.casos || []).length, r.turno]));
   paintChats();
+  $("apagar-box").hidden = !rs.some(r => !r.busy);
   if (sig === lastSig || ["TEXTAREA", "INPUT"].includes(document.activeElement?.tagName)) return;
   lastSig = sig;
   $("list").innerHTML = rs.length ? rs.map(render).join("") : '<div class="empty muted">Nenhum teste ainda.</div>';
+  for (const id of [...marcados]) if (!rs.some(r => r.id === id && !r.busy)) marcados.delete(id);
+  document.querySelectorAll("input[data-sel]").forEach(c => c.onchange = () => { c.checked ? marcados.add(c.dataset.sel) : marcados.delete(c.dataset.sel); contaSel(); });
+  contaSel();
   document.querySelectorAll("details.run").forEach(d => d.addEventListener("toggle", () => { d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id); paintChats(); }));
   document.querySelectorAll("input[data-ct]").forEach(i => i.oninput = () => { cdraft[i.dataset.ct].list[i.dataset.i].titulo = i.value; });
   document.querySelectorAll("input[data-cp]").forEach(i => i.oninput = () => { cdraft[i.dataset.cp].list[i.dataset.i].passos = i.value; });

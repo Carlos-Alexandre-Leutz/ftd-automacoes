@@ -3,6 +3,7 @@
 
 aprovar_sozinho  None = segue a configuração (AUTO_APPROVE / BB_AUTO_APPROVE); True/False = vale para todos os PRs.
 comentar_sozinho  True = o painel posta sozinho o comentário sugerido (veredito comentar ou alterar) e, no veredito alterar, vota "solicitar alterações".
+teste_tela      True (padrão) = o Claude testa o PR na tela (Vulcano local); False = só lê o código, roda os testes e valida as regras de negócio (gasta bem menos do plano).
 sem_teste_ok     True = PR que só ficaria em revisão manual por falta de teste que cubra a área alterada pode ser aprovado sozinho.
 """
 import json
@@ -10,7 +11,7 @@ import os
 
 FILE = os.path.expanduser("~/.config/ftd-automacoes/flags.json")
 ANTIGO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runs", "flags.json")  # onde ficava antes
-PADRAO = {"aprovar_sozinho": None, "sem_teste_ok": False, "comentar_sozinho": False}
+PADRAO = {"aprovar_sozinho": None, "sem_teste_ok": False, "comentar_sozinho": False, "teste_tela": True}
 
 
 def load():

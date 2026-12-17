@@ -95,6 +95,9 @@ def post(p, data):
         if p.startswith("/api/testplan/"):
             tp = engine.registrar_testplan(p.split("/")[3], data.get("resultados"))
             return 200, {"ok": True, "url": tp.get("url")}, j
+        if p.startswith("/api/apagar/"):
+            ids = None if p.split("/")[3] == "todos" else [str(i) for i in data.get("ids") or []]
+            return 200, {"ok": True, "apagados": engine.apagar(ids)}, j
         if p.startswith("/api/parar/"):
             engine.parar(p.split("/")[3])
             return 200, {"ok": True}, j

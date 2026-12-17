@@ -152,7 +152,7 @@ Esta é a parte **mais importante** da automação e **não pode ser removida ne
 
 1. **Ler a tarefa pela API** (Azure DevOps): PBI/bug vinculado, critérios de aceite, filhas e comentários, e conferir se o que foi pedido foi feito no código (`review.py`).
 2. **Rodar os testes** do bloco alterado (`select-tests.py` + `run-tests.sh`).
-3. **Testar na tela, clicando**: a branch do PR é colocada no Vulcano local e o Claude opera o navegador (playwright) seguindo o que a tarefa pede (`prui.py`, `testar_pr`).
+3. **Testar na tela, clicando** (liga/desliga pela chave **Testar na tela** da tela `/prs`, por pedido explícito do dono: ligada por padrão; desligada, o PR só passa por 1, 2, 4 e 5, sem navegador): a branch do PR é colocada no Vulcano local e o Claude opera o navegador (playwright) seguindo o que a tarefa pede (`prui.py`, `testar_pr`).
    - Bitbucket: clone `~/code/vulcano-bb` em `http://localhost:8080`. Azure: clone `~/code/vulcano` em `http://localhost` (`UI_TEST_CLONE_AZ`, `UI_TEST_URL_AZ`).
    - Falha na tela vira "pedir alteração"; inconclusivo nunca vira "aprovar".
 4. **Deixar o PR rodando** nesse ambiente para o dev também clicar antes de liberar (`prui.preparar`).

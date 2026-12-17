@@ -445,7 +445,7 @@ def claude_turn(wid, prompt, cwd, session, resume):
             "--tools", "Read,Grep,Glob,Edit,Write", "--allowedTools", "Read,Grep,Glob,Edit,Write",
             "--resume" if resume else "--session-id", session]
     err = open(os.path.join(RUNS, "bugs.err"), "a")
-    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, cwd=cwd)
+    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, cwd=cwd, env=dict(os.environ, CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1"))  # sem CLAUDE.md/memória do repositório a cada turno
     timer = threading.Timer(3600, p.kill)
     timer.start()
 
@@ -824,15 +824,21 @@ def testar_tela(st, item):
         fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+MAX_TURNOS = 35  # chamadas do Claude por execução (--max-turns)
+LIMITE_TOKENS = 500_000  # contexto somado de uma execução: passou disso, corta
+
+
 def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=None, stall=None):
     """Uma chamada do Claude com resposta estruturada; as ações dele aparecem no chat do bug (ou em log(texto), se dado)."""
     log = log or (lambda t: chat_add(wid, "tool", t))
-    p = subprocess.Popen(["claude", "-p", "--model", "sonnet", "--effort", "low", "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(schema), "--no-session-persistence", *extra],
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.path.join(RUNS, "bugs.err"), "a"), text=True, cwd=cwd)
+    env = dict(os.environ, CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")  # não carrega o CLAUDE.md/memória do repositório a cada chamada
+    p = subprocess.Popen(["claude", "-p", "--model", "sonnet", "--effort", "low", "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(schema), "--no-session-persistence",
+                          "--disable-slash-commands", "--setting-sources", "", "--max-turns", str(MAX_TURNOS), *extra],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.path.join(RUNS, "bugs.err"), "a"), text=True, cwd=cwd, env=env)
     timer = threading.Timer(timeout, p.kill)
     timer.daemon = True  # sem isso o processo (prui.py) ficava vivo até o fim do prazo e o veredito do PR nunca chegava
     timer.start()
-    last, stalled = [time.time()], []
+    last, stalled, vistos, gasto, estourou = [time.time()], [], set(), [0], []
     if stall:  # vigia: sem nenhuma saída do Claude por 'stall' segundos = travou
         def vigia():
             while p.poll() is None:
@@ -853,13 +859,23 @@ def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=No
         except ValueError:
             continue
         if ev.get("type") == "assistant":
-            for blk in (ev.get("message") or {}).get("content") or []:
+            m = ev.get("message") or {}
+            u = m.get("usage") or {}
+            if m.get("id") and m["id"] not in vistos and u:  # soma o contexto de cada chamada: passou do limite, corta (protege o plano)
+                vistos.add(m["id"])
+                gasto[0] += u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("output_tokens", 0)
+                if gasto[0] > LIMITE_TOKENS and p.poll() is None:
+                    estourou.append(gasto[0])
+                    p.kill()
+            for blk in m.get("content") or []:
                 if blk.get("type") == "tool_use" and blk.get("name") not in ("StructuredOutput", "ToolSearch"):
                     i = blk.get("input") or {}
                     log("🖥 " + blk["name"].replace("mcp__playwright__browser_", "") + ": " + str(i.get("url") or i.get("element") or i.get("text") or i.get("filename") or "")[:100])
         elif ev.get("type") == "result":
             final = ev
     p.wait()
+    if estourou:
+        raise RuntimeError(f"cortado: passou de {LIMITE_TOKENS // 1000} mil tokens ({len(vistos)} chamadas) para não gastar o plano")
     if stalled:
         raise RuntimeError(f"travou: sem atividade por {stall} s")
     if final:

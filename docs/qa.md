@@ -115,3 +115,6 @@ Local sem instalar: `python3 qa/server.py` (Node 20+ e `cd qa && npm install && 
 
 ## Links aceitos
 - O link do item pode ser `.../_workitems/edit/ID` ou um link de quadro (taskboard, backlog) com `?workitem=ID` (`azure.parse_link`). O projeto é o segmento logo depois da organização.
+
+## Parar
+- **Parar** funciona em qualquer etapa (`engine.parar`): na fila (cancela os pedidos que esperam a vez), no login (para a espera e fecha a janela), antes e depois do Claude (as etapas conferem `_parados`) e durante o teste (corta o Claude e o Playwright MCP, que rodam no mesmo grupo de processos). O teste vira "parado". Antes só cortava o Claude, então não adiantava parar na fila nem no login. "Interromper e enviar" cancela os pedidos em fila e segue só o seu comando.

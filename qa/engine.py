@@ -255,13 +255,19 @@ def new_run(data):
     return rid
 
 
+_fila = {}  # id da execução -> pedidos que esperam a vez (o Parar cancela os que ainda não começaram)
+
+
 def _start(rid, data, instrucao):
-    threading.Thread(target=_guard, args=(rid, data, instrucao), daemon=True).start()
+    tok = object()
+    _fila.setdefault(rid, set()).add(tok)
+    threading.Thread(target=_guard, args=(rid, data, instrucao, tok), daemon=True).start()
 
 
 def conversar(rid, texto, interrompe=False):
     """Comando do QA para o Copilot. Roda como novo turno (reabre o teste com a instrução); se já há um turno rodando, entra na fila."""
     st = store.load_run(rid)
+    ocupado = busy(st)
     for c in st.get("casos") or []:  # um comando da pessoa refaz todos os casos, inclusive os que já passaram
         c.pop("feito", None)
         c.pop("ultimo", None)
@@ -269,7 +275,7 @@ def conversar(rid, texto, interrompe=False):
     if not busy(st):
         st["status"] = "na_fila"
     store.save_run(st)
-    if interrompe:
+    if interrompe and ocupado:
         parar(rid)
     _start(rid, _base(st, "testar" if st.get("casos") else "planejar"), texto)
 
@@ -316,17 +322,32 @@ def rodar(rid, casos=None, tudo=False):
 
 
 def parar(rid):
+    """Para o teste em qualquer etapa: cancela os pedidos que esperam a vez, corta o Claude (se já está testando) e interrompe a espera do login."""
+    st = store.load_run(rid)
+    if not busy(st):
+        return
+    _fila[rid] = set()  # quem ainda espera a vez não começa
+    if st["status"] == "na_fila":  # ainda não começou: não há o que cortar
+        st["status"] = "parado"
+        st["erro"] = None
+        step(st, "error", "Parado.")
+        return
+    _parados.add(rid)  # as etapas (login, antes do Claude, depois dele) conferem isto e encerram
     p = _procs.get(rid)
     if p and p.poll() is None:
         try:
             os.killpg(os.getpgid(p.pid), 15) if os.name != "nt" else p.terminate()
         except OSError:
             p.terminate()
-        _parados.add(rid)
 
 
-def _guard(rid, data, instrucao):
+def _guard(rid, data, instrucao, tok=None):
     with _lock:  # um teste por vez
+        if tok is not None:
+            fila = _fila.get(rid, set())
+            if tok not in fila:
+                return  # parado enquanto esperava a vez
+            fila.discard(tok)
         st = store.load_run(rid)
         _parados.discard(rid)
         try:
@@ -350,6 +371,8 @@ def _conversa(st, instrucao):
 def _copilot(st, prompt, mcp_path):
     """Roda o motor de IA escolhido (Copilot CLI ou Claude Code), mostra o que ele faz na conversa e devolve o texto final."""
     cfg, rid = store.load(), st["id"]
+    if rid in _parados:
+        raise RuntimeError("parado")
     d = store.run_dir(rid)
     claude = motor(cfg) == "claude"
     if claude:
@@ -441,6 +464,8 @@ def _planejar(st, data, instrucao):
         try:
             novos = _propor(st, data, p, None, [c["titulo"] for c in casos])
         except RuntimeError:
+            if st["id"] in _parados:
+                raise  # Parar: não segue com os casos do Azure
             novos = None
         if isinstance(novos, list) and novos:
             st["sugestoes"] = {"modo": "novos", "itens": novos[:12]}
@@ -530,7 +555,7 @@ def fechar_navegador():
             mata(9)
 
 
-def _abrir_navegador(url, state, env):
+def _abrir_navegador(url, state, env, rid=None):
     """Abre o Chrome para a pessoa entrar (login manual) e o mantém aberto para o teste. Devolve a porta CDP (None em modo sem janela, QA_HEADLESS).
     A janela aberta do mesmo ambiente é reaproveitada (já logada). O perfil do Chrome fica guardado: logins externos (e-mail) valem nos próximos testes."""
     headless = bool(os.environ.get("QA_HEADLESS"))
@@ -551,8 +576,11 @@ def _abrir_navegador(url, state, env):
     fim = []
     threading.Thread(target=lambda: fim.append(p.stdout.readline()), daemon=True).start()  # LOGIN_OK (com janela aberta) ou fim do processo
     limite = time.time() + 300
-    while not fim and p.poll() is None and time.time() < limite:
+    while not fim and p.poll() is None and time.time() < limite and rid not in _parados:
         time.sleep(0.3)
+    if rid in _parados:  # Parar durante o login
+        fechar_navegador()
+        raise RuntimeError("parado")
     if not fim and p.poll() is None:
         fechar_navegador()
         raise RuntimeError("O login não foi concluído a tempo (3 minutos). Rode de novo e entre na janela que abrir.")
@@ -584,7 +612,7 @@ def _testar(st, data, instrucao):
     host = urllib.parse.urlsplit(data["env_url"]).netloc.replace(":", "_")
     state = os.path.join(store.DIR, "sessoes", host + ".json")  # reaproveitada nos próximos testes
     step(st, "step", "2. Entrando no ambiente: se abrir uma janela, faça o login nela (a sessão fica guardada)")
-    porta = _abrir_navegador(data["env_url"], state, env)
+    porta = _abrir_navegador(data["env_url"], state, env, rid)
     step(st, "ok", "Entrou no ambiente" + ("" if not porta else ": a janela fica aberta para você acompanhar o teste"))
     mcp_bin = os.path.join(UITEST, "node_modules", ".bin", "playwright-mcp")
     if porta:  # o teste usa a MESMA janela do login (já logada), por CDP

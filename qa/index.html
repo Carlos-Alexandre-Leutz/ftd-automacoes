@@ -353,7 +353,7 @@ async function refresh() {
     abrirModal(id); });
   document.querySelectorAll("[data-send]").forEach(b => b.onclick = () => enviar(b.dataset.send, false));
   document.querySelectorAll("[data-sendint]").forEach(b => b.onclick = () => enviar(b.dataset.sendint, true));
-  document.querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => { await api("/api/parar/" + b.dataset.stop, {}); lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => { if (!confirm("Tem certeza que deseja parar este teste?")) return; await api("/api/parar/" + b.dataset.stop, {}); lastSig = ""; refresh(); });
   document.querySelectorAll("input[id^=ci-]").forEach(i => i.onkeydown = e => { if (e.key === "Enter") enviar(i.id.slice(3), false); });
   paintChats();
 }

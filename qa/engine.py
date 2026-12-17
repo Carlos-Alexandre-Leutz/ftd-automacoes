@@ -258,8 +258,21 @@ def new_run(data):
 _fila = {}  # id da execução -> pedidos que esperam a vez (o Parar cancela os que ainda não começaram)
 
 
+_ativos = {}  # id da execução -> quantos pedidos têm thread viva (rodando ou esperando a vez)
+
+
+def recuperar():
+    """Na partida do agente/painel: teste que ficou "rodando" ou "na fila" perdeu a thread no reinício; marca como parado para não ficar preso na tela."""
+    for st in store.list_runs():
+        if busy(st):
+            st.pop("busy", None)
+            st.update(status="parado", erro=None)
+            step(st, "error", "Interrompido: o agente foi reiniciado com o teste em andamento. Clique em Rodar novamente.")
+
+
 def _start(rid, data, instrucao):
     tok = object()
+    _ativos[rid] = _ativos.get(rid, 0) + 1
     _fila.setdefault(rid, set()).add(tok)
     threading.Thread(target=_guard, args=(rid, data, instrucao, tok), daemon=True).start()
 
@@ -327,7 +340,7 @@ def parar(rid):
     if not busy(st):
         return
     _fila[rid] = set()  # quem ainda espera a vez não começa
-    if st["status"] == "na_fila":  # ainda não começou: não há o que cortar
+    if st["status"] == "na_fila" or not _ativos.get(rid):  # ainda não começou, ou ficou preso sem processo (reinício): não há o que cortar
         st["status"] = "parado"
         st["erro"] = None
         step(st, "error", "Parado.")
@@ -342,6 +355,13 @@ def parar(rid):
 
 
 def _guard(rid, data, instrucao, tok=None):
+    try:
+        _guard2(rid, data, instrucao, tok)
+    finally:
+        _ativos[rid] = max(0, _ativos.get(rid, 1) - 1)
+
+
+def _guard2(rid, data, instrucao, tok):
     with _lock:  # um teste por vez
         if tok is not None:
             fila = _fila.get(rid, set())

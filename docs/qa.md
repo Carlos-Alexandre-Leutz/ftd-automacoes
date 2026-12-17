@@ -118,3 +118,5 @@ Local sem instalar: `python3 qa/server.py` (Node 20+ e `cd qa && npm install && 
 
 ## Parar
 - **Parar** funciona em qualquer etapa (`engine.parar`): na fila (cancela os pedidos que esperam a vez), no login (para a espera e fecha a janela), antes e depois do Claude (as etapas conferem `_parados`) e durante o teste (corta o Claude e o Playwright MCP, que rodam no mesmo grupo de processos). O teste vira "parado". Antes só cortava o Claude, então não adiantava parar na fila nem no login. "Interromper e enviar" cancela os pedidos em fila e segue só o seu comando.
+- **Teste preso depois de reinício:** o teste roda numa thread do agente/painel; reiniciar mata a thread e o teste ficava "rodando" para sempre (e o Parar não tinha o que cortar). Agora `engine.recuperar()` roda na partida (`qa/server.py` e `scripts/qa_painel.py`) e marca como "parado" os testes que ficaram rodando ou na fila; e o Parar num teste sem thread viva marca "parado" na hora. A tela pede confirmação ("Tem certeza que deseja parar este teste?") antes de parar.
+- **Ao reiniciar o agente/painel**, confira antes se há teste rodando (a tela mostra "Testando…"): o reinício o interrompe.

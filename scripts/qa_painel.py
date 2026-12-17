@@ -25,6 +25,7 @@ def _fonte():
 
 
 store.usar_painel(os.path.join(HERE, "..", "runs", "qa"), _fonte)
+api.engine.recuperar()  # teste que ficou rodando antes do reinício não fica preso na tela
 
 
 def pagina():

@@ -462,7 +462,7 @@ def claude_turn(wid, prompt, cwd, session, resume):
     seen = len(_inbox(wid))
     _phase(wid, "claude")
     send(prompt)
-    data, last_result, closed = None, None, False
+    data, last_result, closed, contados = None, None, False, set()
     try:
         while True:
             box = _inbox(wid)
@@ -489,6 +489,11 @@ def claude_turn(wid, prompt, cwd, session, resume):
                 continue
             t = ev.get("type")
             if t == "assistant":
+                mu = ev.get("message") or {}
+                if mu.get("id") and mu["id"] not in contados and mu.get("usage"):
+                    contados.add(mu["id"])
+                    uu = mu["usage"]
+                    orcamento.registrar_tokens(uu.get("input_tokens", 0) + uu.get("cache_creation_input_tokens", 0) + uu.get("cache_read_input_tokens", 0) + uu.get("output_tokens", 0))
                 motivo = orcamento.motivo_bloqueio()
                 if motivo and p.poll() is None:  # estourou a cota de 5 h no meio da correção: corta (a sessão fica guardada para retomar)
                     chat_add(wid, "assistant", "Parei por causa do limite do plano: " + motivo)
@@ -880,6 +885,7 @@ def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=No
             if m.get("id") and m["id"] not in vistos and u:  # soma o contexto de cada chamada: passou do limite, corta (protege o plano)
                 vistos.add(m["id"])
                 gasto[0] += u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("output_tokens", 0)
+                orcamento.registrar_tokens(u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("output_tokens", 0))
                 if gasto[0] > LIMITE_TOKENS and p.poll() is None:
                     estourou.append(gasto[0])
                     p.kill()

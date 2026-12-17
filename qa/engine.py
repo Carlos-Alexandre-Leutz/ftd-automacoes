@@ -382,6 +382,10 @@ def parar(rid):
             p.terminate()
 
 
+class LimiteErro(RuntimeError):
+    """O Claude foi cortado por um limite (tokens do caso, passos ou plano de 5 h): o teste inteiro deve parar."""
+
+
 def rid_parado(st):
     return st["id"] in _parados
 
@@ -442,7 +446,7 @@ def _copilot_run(st, prompt, mcp_path, titulos=None, posicao=None):
     claude = motor(cfg) == "claude"
     motivo = orcamento and orcamento.bloqueado()
     if motivo:
-        raise RuntimeError(motivo)
+        raise LimiteErro(motivo)
     if claude:
         cmd = [claude_bin(), "-p", prompt, "--output-format", "stream-json", "--verbose"] + (
             ["--mcp-config", mcp_path, "--strict-mcp-config", "--allowedTools", "mcp__playwright"] if mcp_path else []) + (["--model", cfg["modelo"]] if cfg.get("modelo") else []) + (
@@ -497,14 +501,17 @@ def _copilot_run(st, prompt, mcp_path, titulos=None, posicao=None):
                     _matar(proc)
                 if m.get("id") and m["id"] not in vistos and u:
                     vistos.add(m["id"])
-                    gasto += u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("output_tokens", 0)
+                    novos = u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("output_tokens", 0)
+                    gasto += novos
+                    if orcamento:
+                        orcamento.registrar_tokens(novos)
                     if gasto > LIMITE_TOKENS and proc.poll() is None:
                         saida.append("LIMITE_DE_CONSUMO")
                         step(st, "error", "Teste cortado: passou de %.1f M tokens (%d chamadas). Para proteger o seu plano." % (gasto / 1e6, len(vistos)))
                         _matar(proc)
                     elif gasto > AVISO_TOKENS and not avisou:
                         avisou = True
-                        step(st, "step", "Atenção: este teste já gastou %.1f M tokens (%d chamadas) e passou do normal. Se estiver rodando em círculos, clique em Parar." % (gasto / 1e6, len(vistos)))
+                        step(st, "step", "Atenção: este caso já gastou %.1f M tokens (%d chamadas) e passou do normal. Aos 0,5 M ele é cortado e o teste inteiro para." % (gasto / 1e6, len(vistos)))
                 for c in m.get("content") or []:
                     if c.get("type") == "text":
                         marca(c.get("text"))
@@ -767,18 +774,25 @@ def _testar(st, data, instrucao):
                             + ("\nJÁ APURADO nos casos anteriores (só para você não repetir o que já se viu): " + " | ".join(feitos) if feitos else "")
                             + "\n\nAo terminar, responda", 1)
             try:
-                r = _parse(_copilot(st, pc, mcp_path, [c["titulo"]], (n, len(pend))))
+                saida_c = _copilot(st, pc, mcp_path, [c["titulo"]], (n, len(pend)))
+                r = _parse(saida_c)
                 if not r:
+                    if any(x in saida_c for x in ("LIMITE_DE_CONSUMO", "LIMITE_DE_PASSOS", "LIMITE_DE_PLANO")):
+                        raise LimiteErro(_erro_copilot(saida_c, st["turno"]))
                     raise RuntimeError("sem resposta")
             except RuntimeError as e:
                 if str(e) == "parado" or rid_parado(st):
                     raise
                 plano = orcamento.motivo_bloqueio() if orcamento else None
-                if not plano or n == 1 or "plano_avisado" not in st:  # um aviso só, não um por caso
-                    step(st, "error", "Caso %d não terminou: %s" % (n, (plano or str(e))[:200]))
-                    st["plano_avisado"] = True
-                r = {"requisitos": [{"texto": c["titulo"], "status": "nao_verificavel",
-                                     "evidencia": "Parou pelo limite do plano de 5 h: rode de novo quando liberar." if plano else "O teste deste caso foi interrompido (limite de consumo ou passos)."}]}
+                if isinstance(e, LimiteErro) or plano:  # estourou um limite: o teste INTEIRO para (não segue para os próximos casos gastando mais)
+                    motivo = plano or str(e)
+                    step(st, "error", "Teste parado no caso %d: %s" % (n, motivo[:220]))
+                    chat_add(st, "assistant", "Parei o teste aqui para não gastar mais do seu plano: " + motivo)
+                    for c2 in pend[n - 1:]:
+                        res["requisitos"].append({"texto": c2["titulo"], "status": "nao_verificavel", "evidencia": "Teste parado pelo limite de gasto: rode de novo (só os pendentes) quando liberar."})
+                    break
+                step(st, "error", "Caso %d não terminou: %s" % (n, str(e)[:160]))
+                r = {"requisitos": [{"texto": c["titulo"], "status": "nao_verificavel", "evidencia": "O teste deste caso não terminou."}]}
             q = (_alinhar([c], r.get("requisitos") or []) or [None])[0] or {"texto": c["titulo"], "status": "nao_verificavel", "evidencia": "Sem resultado."}
             res["requisitos"].append(q)
             for k in ("problemas", "explicacao", "passos"):

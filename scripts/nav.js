@@ -121,13 +121,14 @@
     limBox.className = "lim " + (lim.bloqueio ? "bad" : lim.livre_ftd <= 5 ? "warn" : "");
     const w = [lim.auto_gasto, lim.livre_ftd, lim.fora_gasto], rest = Math.max(0, 100 - w[0] - w[1] - w[2]);
     const bar = `<span class="bar"><i class="a" style="width:${w[0]}%" title="FTD automações já gastou"></i><i class="l" style="width:${w[1]}%" title="Ainda livre para o FTD automações"></i><i class="o" style="width:${w[2]}%" title="Seu uso fora do FTD"></i><i class="r" style="width:${rest}%" title="Reservado para você: o FTD não toca"></i></span>`;
-    limBtn.innerHTML = `<span>FTD: <b>${f1(lim.auto_gasto)}%</b> de ${c.cota}% · livre <b>${f1(lim.livre_ftd)}%</b></span>${bar}<span class="muted">plano ${Math.round(lim.pct)}% · ${hm(lim.inicio)}–${hm(lim.fim)} · renova em ${resta(lim.fim)}</span>${c.pausado ? "<b>⏸</b>" : ""}`;
+    limBtn.innerHTML = `<span>FTD: <b>${lim.estimado ? "~" : ""}${f1(lim.auto_gasto)}%</b> de ${c.cota}% · livre <b>${f1(lim.livre_ftd)}%</b></span>${bar}<span class="muted">plano ${Math.round(lim.pct)}% · ${hm(lim.inicio)}–${hm(lim.fim)} · renova em ${resta(lim.fim)}</span>${c.pausado ? "<b>⏸</b>" : ""}`;
     if (limPop.hidden || !limPop.contains(document.activeElement)) limPop.innerHTML = `<b>Limite de 5 horas do plano</b>
       <div class="muted">Janela de ${hm(lim.inicio)} até ${hm(lim.fim)} (renova em ${resta(lim.fim)}). Plano todo: ${f1(lim.pct)}% usado, ${f1(lim.livre)}% livre.${lim.semana != null ? ` Semana: ${Math.round(lim.semana)}%.` : ""}</div>
       <div style="margin-top:8px"><span class="dot a"></span><b>FTD automações gastou ${f1(lim.auto_gasto)}%</b> de uma cota de ${c.cota}%${lim.ativos ? ` · ${lim.ativos} rodando agora` : ""}.</div>
       <div><span class="dot l"></span>Ainda pode gastar: <b>${f1(lim.livre_ftd)}%</b></div>
       <div><span class="dot o"></span>Você gastou por fora: <b>${f1(lim.fora_gasto)}%</b></div>
       <div><span class="dot r"></span>Reservado para você (o FTD não toca): <b>${f1(lim.reservado)}%</b></div>
+      ${lim.erro || lim.leitura_ha > 600 ? `<div class="muted" style="margin-top:6px">Leitura do plano de há ${Math.round((lim.leitura_ha || 0) / 60)} min${lim.erro ? " (" + esc(lim.erro) + ")" : ""}: entre leituras o FTD é contado pelos tokens (~).</div>` : ""}
       ${lim.bloqueio ? `<div style="margin-top:6px;color:var(--bad)">⛔ ${esc(lim.bloqueio)}</div>` : '<div class="muted" style="margin-top:6px">FTD automações liberado.</div>'}
       <label>Cota do FTD automações (% do limite de 5 h)<input type="number" id="lim-cota" min="0" max="100" value="${c.cota}"></label>
       <label>Avisar a cada (%)<input type="number" id="lim-passo" min="1" max="100" value="${c.passo}"></label>

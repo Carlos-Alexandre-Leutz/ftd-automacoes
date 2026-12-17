@@ -26,7 +26,9 @@ ESTADO = os.path.join(RUNS, "orcamento.json")
 ATIVOS = os.path.join(RUNS, "orcamento-ativos")
 CRED = os.path.expanduser("~/.claude/.credentials.json")
 PADRAO = {"cota": 40, "passo": 10, "pausado": False}
-CACHE = 45  # segundos: várias chamadas seguidas usam a mesma leitura
+CACHE = 300  # segundos entre leituras do plano (o endpoint dá 429 se for consultado muito; entre uma leitura e outra vale a estimativa por tokens)
+ESPERA_429 = 900  # depois de um 429, não tenta de novo por este tempo
+K_PADRAO = 3.0  # % do limite de 5 h por 1 milhão de tokens de contexto; recalibra sozinho a cada leitura (k no estado)
 _lock = threading.RLock()
 
 
@@ -141,39 +143,68 @@ def _avisar(titulo, corpo, kind):
         pass
 
 
-def amostrar(forcar=False):
-    """Lê a % do plano (no máximo 1 vez a cada 45 s), atribui às automações o que subiu enquanto havia alguma rodando e avisa a cada passo.
-    Devolve o estado. Se não deu para ler, devolve o último estado com 'erro'."""
+def _avisos(st, cfg, pct=None):
+    """Avisa (som e notificação) a cada 'passo'% que o FTD automações gastou (já contando a estimativa por tokens)."""
+    est = _auto_estimado(st)
+    for k in range(1, int(est // cfg["passo"]) + 1):
+        marca = int(k * cfg["passo"])
+        if marca not in st.setdefault("avisados", []):
+            st["avisados"].append(marca)
+            _avisar("FTD automações: %d%% do limite de 5 h" % est, "O FTD automações (PRs, bugs, QA) já gastou ~%d%% desta janela de 5 h (cota %d%%)%s." % (
+                est, cfg["cota"], "" if pct is None else "; o plano todo está em %d%%" % pct), "aprovado")
+
+
+def _auto_estimado(st):
+    """% do FTD automações: o medido (auto_gasto) + o que os tokens desde a última leitura devem ter custado (tok_pend x k)."""
+    return round(st.get("auto_gasto", 0.0) + st.get("tok_pend", 0) / 1e6 * st.get("k", K_PADRAO), 2)
+
+
+def registrar_tokens(n):
+    """Chamado a cada mensagem do Claude de uma automação: soma os tokens (contexto) desde a última leitura do plano.
+    Entre duas leituras (a cada 5 min) é isto que permite cortar a tempo."""
+    if not n:
+        return
     with _trava():
         st = _estado()
-        if not forcar and st.get("ts") and time.time() - st["ts"] < (20 if st.get("erro") else CACHE):
+        st["tok_pend"] = st.get("tok_pend", 0) + int(n)
+        _avisos(st, config(), st.get("pct"))
+        _gravar(st)
+
+
+def amostrar(forcar=False):
+    """Lê a % do plano (no máximo 1 vez a cada 5 min; 15 min depois de um 429), atribui ao FTD o que subiu enquanto havia automação rodando
+    (ou o que os tokens explicam) e avisa a cada passo. Devolve o estado; se não deu para ler, o último estado com 'erro'."""
+    with _trava():
+        st = _estado()
+        agora = time.time()
+        if st.get("proximo", 0) > agora or (not forcar and st.get("ts") and agora - st["ts"] < CACHE):
             return st
         cfg = config()
         try:
             pct, fim, sem = _ler_uso()
         except RuntimeError as e:
-            st.update(erro=str(e), ts=time.time())
+            st.update(erro=str(e), ts=agora, proximo=agora + (ESPERA_429 if "429" in str(e) else 60))
             _gravar(st)
             return st
         janela = int(fim // 60)
         if st.get("janela") != janela:  # janela nova de 5 h: zera; o que já estava usado antes de medir conta como seu (fora)
-            st.update(janela=janela, auto_gasto=0.0, fora_gasto=round(pct, 2), avisados=[], ultimo_pct=pct, bloqueio_avisado="")
+            st.update(janela=janela, auto_gasto=0.0, fora_gasto=round(pct, 2), avisados=[], ultimo_pct=pct, bloqueio_avisado="", tok_pend=0)
         else:
             delta = max(0.0, pct - st.get("ultimo_pct", pct))
+            tok, k = st.get("tok_pend", 0), st.get("k", K_PADRAO)
             if "fora_gasto" not in st:
                 st["fora_gasto"] = round(max(0.0, pct - st.get("auto_gasto", 0.0)), 2)
             elif n_ativos() > 0:  # subiu enquanto uma automação rodava: é do FTD automações
                 st["auto_gasto"] = round(st.get("auto_gasto", 0.0) + delta, 2)
-            else:  # subiu sem nenhuma automação: é seu (chat, desktop, Horômetro)
-                st["fora_gasto"] = round(st["fora_gasto"] + delta, 2)
-        st.update(pct=pct, fim=fim, semana=sem, ultimo_pct=pct, ts=time.time(), erro=None)
-        passo = cfg["passo"]
-        for k in range(1, int(st["auto_gasto"] // passo) + 1):
-            marca = int(k * passo)
-            if marca not in st.setdefault("avisados", []):
-                st["avisados"].append(marca)
-                _avisar("FTD automações: %d%% do limite de 5 h" % st["auto_gasto"], "O FTD automações (PRs, bugs, QA) já gastou %d%% desta janela de 5 h (cota %d%%); o plano todo está em %d%%." % (
-                    st["auto_gasto"], cfg["cota"], pct), "aprovado")
+            else:  # nenhuma rodando agora: o que os tokens explicam é do FTD, o resto é seu
+                a = min(delta, tok / 1e6 * k)
+                st["auto_gasto"] = round(st.get("auto_gasto", 0.0) + a, 2)
+                st["fora_gasto"] = round(st["fora_gasto"] + delta - a, 2)
+                if tok >= 150_000 and delta >= 1.5:  # calibra: quanto % custa 1 M de tokens (sempre entre 1 e 10)
+                    st["k"] = round(min(10.0, max(1.0, 0.5 * k + 0.5 * delta / (tok / 1e6))), 2)
+            st["tok_pend"] = 0
+        st.update(pct=pct, fim=fim, semana=sem, ultimo_pct=pct, ts=agora, ts_ok=agora, erro=None, proximo=0)
+        _avisos(st, cfg, pct)
         _gravar(st)
         return st
 
@@ -184,12 +215,11 @@ def motivo_bloqueio(st=None):
     cfg = config()
     if cfg["pausado"]:
         return "Automações pausadas por você (chave na barra do painel)."
-    if st.get("erro") or st.get("pct") is None:
-        return None  # sem leitura: não trava tudo (o painel mostra o aviso); o limite por tokens de cada execução continua valendo
-    volta = time.strftime("%H:%M", time.localtime(st["fim"]))
-    if st.get("auto_gasto", 0) >= cfg["cota"]:
-        return "O FTD automações já gastou %d%% do limite desta janela de 5 h (a cota dele é %d%%; o resto é seu). Volta às %s, ou aumente a cota na barra." % (st["auto_gasto"], cfg["cota"], volta)
-    if st["pct"] >= 100:
+    est = _auto_estimado(st)
+    volta = time.strftime("%H:%M", time.localtime(st["fim"])) if st.get("fim") else "a próxima janela"
+    if est >= cfg["cota"]:
+        return "O FTD automações já gastou ~%d%% do limite desta janela de 5 h (a cota dele é %d%%; o resto é seu). Volta às %s, ou aumente a cota na barra." % (est, cfg["cota"], volta)
+    if st.get("pct") is not None and st["pct"] >= 100:
         return "O limite de 5 h do plano acabou. Volta às %s." % volta
     return None
 
@@ -228,13 +258,15 @@ def rodando(nome="automacao"):
 
 
 def vista():
-    """Para a barra do painel. auto = o que o FTD automações gastou; fora = o que você gastou fora dele; livre_ftd = o que ainda pode gastar; reservado = não pode tocar."""
+    """Para a barra do painel. auto = o que o FTD automações gastou (medido + estimado por tokens); fora = o que você gastou fora dele;
+    livre_ftd = o que ainda pode gastar; reservado = não pode tocar."""
     st = amostrar()
     cfg = config()
     fim, pct = st.get("fim"), st.get("pct")
-    auto = st.get("auto_gasto", 0)
+    auto = _auto_estimado(st)
     fora = st.get("fora_gasto", 0 if pct is None else max(0.0, pct - auto))
-    livre_ftd = None if pct is None else max(0.0, min(cfg["cota"] - auto, 100 - pct))
+    livre_ftd = max(0.0, cfg["cota"] - auto) if pct is None else max(0.0, min(cfg["cota"] - auto, 100 - pct))
     return {"pct": pct, "livre": None if pct is None else round(100 - pct, 1), "inicio": fim and fim - 5 * 3600, "fim": fim, "semana": st.get("semana"),
             "auto_gasto": auto, "fora_gasto": fora, "livre_ftd": livre_ftd, "reservado": max(0.0, 100 - cfg["cota"]), "ativos": n_ativos(),
+            "estimado": st.get("tok_pend", 0) > 0, "leitura_ha": None if not st.get("ts_ok") else round(time.time() - st["ts_ok"]),
             "erro": st.get("erro"), "bloqueio": motivo_bloqueio(st), "config": cfg}

@@ -83,8 +83,10 @@ Local sem instalar: `python3 qa/server.py` (Node 20+ e `cd qa && npm install && 
 - No painel e no site do painel a seção **Configuração** fica **escondida** (credenciais vêm de Configurações do painel); a tela só mostra o aviso de onde configurar e o que falta.
 - **Node:** o Playwright exige Node 20+. `engine.node()` ignora o `node` do PATH se for mais antigo e usa o mais novo de `~/.nvm/versions/node/*` (`MIN_NODE`).
 
-## Navegador do teste visível
-- O Chromium do teste (Playwright MCP) abre **com janela** e fica aberto enquanto o Copilot/Claude testa, para a pessoa acompanhar a tela. Fecha sozinho ao fim do teste. Para voltar ao modo sem janela (servidor sem tela), defina `QA_HEADLESS=1` no ambiente do agente. Precisa de `DISPLAY` (o `login.js` já exigia).
+## Navegador do teste visível (a mesma janela do login)
+- O `login.js` abre o Chromium para você entrar e **deixa a janela aberta**: o teste se conecta a ela por CDP (`--remote-debugging-port` + `playwright-mcp --cdp-endpoint`), então você acompanha cada clique na mesma janela já logada. A janela fica aberta depois do teste (para ver o estado final); o próximo teste fecha a anterior e abre outra, e reiniciar o agente/painel também fecha. `engine._abrir_navegador` / `fechar_navegador`.
+- `QA_HEADLESS=1` no ambiente volta ao modo sem janela (navegador próprio, `--isolated`, sessão do arquivo). Precisa de `DISPLAY` no modo com janela.
+- **Erro 401 "OAuth access token has been revoked":** a sessão do Claude Code (plano) foi revogada; `claude auth status` ainda diz "loggedIn". A tela agora explica e manda rodar `claude auth login` num terminal e clicar em Rodar novamente.
 
 ## Test Plan do Azure (resultado e evidências por Test Case)
 - Casos que vieram de Test Cases do Azure (`tc` no caso) têm o resultado gravado no **Test Plan**, como o botão Run do Azure: cria uma **execução** (run) no plano/suíte do Test Case, grava **Passou/Falhou** e anexa os **prints** de cada caso (`azure.pontos_de_teste`, `azure.registrar_execucao`; APIs `_apis/testplan` e `_apis/test`). Caso atendido = Passed, não atendido = Failed; **"não deu para validar" não é gravado** (fica sem resultado). Casos adicionados à mão (sem `tc`) não vão ao Test Plan.

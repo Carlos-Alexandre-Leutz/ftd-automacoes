@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import threading
 import time
@@ -497,6 +498,9 @@ def sugestao(rid, acao, indices=None):
 
 
 def _erro_copilot(saida, turno):
+    if re.search(r"\b401\b|Failed to authenticate|revoked|not logged in|Invalid API key", saida or "", re.I):
+        return ("O %s não está autenticado: a sessão do plano foi revogada ou expirou (%s). Abra um terminal e rode `claude auth login` (a conta do seu plano); "
+                "depois clique em Rodar novamente.") % (nome_motor(), (saida or "").strip()[:120])
     return "O %s não devolveu um resultado legível. Veja copilot-%d.txt na pasta da execução. %s" % (nome_motor(), turno, saida[-200:])
 
 
@@ -504,6 +508,50 @@ def _run(st, data, instrucao):
     if data.get("fase") == "planejar":
         return _planejar(st, data, instrucao)
     _testar(st, data, instrucao)
+
+
+_nav = {"proc": None}  # janela do navegador do teste (login + teste na mesma janela)
+
+
+def fechar_navegador():
+    p = _nav["proc"]
+    _nav["proc"] = None
+    if p and p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+def _abrir_navegador(url, state, env):
+    """Abre a janela para a pessoa entrar (login manual) e a mantém aberta para o teste. Devolve a porta CDP (None em modo sem janela, QA_HEADLESS)."""
+    fechar_navegador()  # o teste anterior deixou a janela aberta
+    headless = bool(os.environ.get("QA_HEADLESS"))
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    porta = s.getsockname()[1]
+    s.close()
+    p = subprocess.Popen([node(), os.path.join(HERE, "login.js"), url, state] + ([] if headless else [str(porta)]), env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    _nav["proc"] = p if not headless else None
+    fim = []
+    threading.Thread(target=lambda: fim.append(p.stdout.readline()), daemon=True).start()  # LOGIN_OK (com janela aberta) ou fim do processo
+    limite = time.time() + 300
+    while not fim and p.poll() is None and time.time() < limite:
+        time.sleep(0.3)
+    if not fim and p.poll() is None:
+        fechar_navegador()
+        raise RuntimeError("O login não foi concluído a tempo (3 minutos). Rode de novo e entre na janela que abrir.")
+    if headless:
+        p.wait(10)
+    if (headless and p.returncode) or (not headless and not any("LOGIN_OK" in x for x in fim)):
+        fechar_navegador()
+        err = (p.stderr.read() if p.poll() is not None else "")[-300:]
+        if p.returncode == 2:
+            raise RuntimeError("O login não foi concluído a tempo (3 minutos). Rode de novo e entre na janela que abrir.")
+        raise RuntimeError("Falha ao abrir o ambiente: " + err)
+    return None if headless else porta
 
 
 def _testar(st, data, instrucao):
@@ -522,16 +570,15 @@ def _testar(st, data, instrucao):
     host = urllib.parse.urlsplit(data["env_url"]).netloc.replace(":", "_")
     state = os.path.join(store.DIR, "sessoes", host + ".json")  # reaproveitada nos próximos testes
     step(st, "step", "2. Entrando no ambiente: se abrir uma janela, faça o login nela (a sessão fica guardada)")
-    r = subprocess.run([node(), os.path.join(HERE, "login.js"), data["env_url"], state], env=env, capture_output=True, text=True, timeout=300)
-    if r.returncode == 2:
-        raise RuntimeError("O login não foi concluído a tempo (3 minutos). Rode de novo e entre na janela que abrir.")
-    if r.returncode:
-        raise RuntimeError("Falha ao abrir o ambiente: " + (r.stderr or r.stdout)[-300:])
-    step(st, "ok", "Entrou no ambiente")
-    mcp = {"mcpServers": {"playwright": {"command": node(), "args": [
-        os.path.join(UITEST, "node_modules", ".bin", "playwright-mcp"), "--isolated",
-        "--storage-state", state, "--allowed-origins", origin, "--viewport-size", "1366x800",
-        "--output-dir", os.path.join(d, "shots")] + (["--headless"] if os.environ.get("QA_HEADLESS") else []) + (["--executable-path", chrome()] if chrome() else ["--browser", "chromium"])}}}
+    porta = _abrir_navegador(data["env_url"], state, env)
+    step(st, "ok", "Entrou no ambiente" + ("" if not porta else ": a janela fica aberta para você acompanhar o teste"))
+    mcp_bin = os.path.join(UITEST, "node_modules", ".bin", "playwright-mcp")
+    if porta:  # o teste usa a MESMA janela do login (já logada), por CDP
+        margs = [mcp_bin, "--cdp-endpoint", "http://127.0.0.1:%d" % porta, "--allowed-origins", origin, "--output-dir", os.path.join(d, "shots")]
+    else:  # QA_HEADLESS: navegador próprio, sem janela
+        margs = [mcp_bin, "--isolated", "--headless", "--storage-state", state, "--allowed-origins", origin, "--viewport-size", "1366x800",
+                 "--output-dir", os.path.join(d, "shots")] + (["--executable-path", chrome()] if chrome() else ["--browser", "chromium"])
+    mcp = {"mcpServers": {"playwright": {"command": node(), "args": margs}}}
     mcp_path = os.path.join(d, "mcp.json")
     store.write_private(mcp_path, json.dumps(mcp))
     todos_casos = st.get("casos") or []

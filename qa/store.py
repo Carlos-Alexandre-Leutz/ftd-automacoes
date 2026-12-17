@@ -54,6 +54,7 @@ def sair():
         cfg.pop(k, None)
     write_private(os.path.join(DIR, "config.json"), json.dumps(cfg))
     shutil.rmtree(os.path.join(DIR, "sessoes"), ignore_errors=True)
+    shutil.rmtree(os.path.join(DIR, "perfil-chrome"), ignore_errors=True)  # logins do navegador do teste (ambiente e e-mail)
 
 
 def public():

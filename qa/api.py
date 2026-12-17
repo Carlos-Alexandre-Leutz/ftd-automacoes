@@ -88,8 +88,12 @@ def post(p, data):
         if p.startswith("/api/sugestao/"):
             engine.sugestao(p.split("/")[3], data.get("acao"), data.get("indices"))
             return 200, {"ok": True}, j
+        if p.startswith("/api/externo/"):
+            _, _, _, rid, i, acao = p.split("/")
+            engine.externo(rid, int(i), acao, data.get("url"))
+            return 200, {"ok": True}, j
         if p.startswith("/api/testplan/"):
-            tp = engine.registrar_testplan(p.split("/")[3])
+            tp = engine.registrar_testplan(p.split("/")[3], data.get("resultados"))
             return 200, {"ok": True, "url": tp.get("url")}, j
         if p.startswith("/api/parar/"):
             engine.parar(p.split("/")[3])

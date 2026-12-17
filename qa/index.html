@@ -198,15 +198,35 @@ function bugsHtml(r) {
   }).join("");
   return `<div class="sec">Bugs encontrados (${r.bugs.length})</div><div class="muted">Cada defeito visto vira um card: abra o bug no Azure ou cancele. Dá para editar o texto e ver a prévia com os prints antes.</div>${cards}`;
 }
+const TP = {Passed: "✅ Passou", Failed: "❌ Falhou", Blocked: "⛔ Bloqueado (não deu para testar)", NotApplicable: "🚫 Não se aplica"};
 function testplanHtml(r) {
   const t = r.testplan; if (!t) return "";
-  const L = {Passed: "✅ Passou", Failed: "❌ Falhou"};
-  const lista = t.itens.map(i => `<div class="li"><span>${i.resultado ? (i.resultado === "Passed" ? "✅" : "❌") : "⚠️"}</span><span><b>${esc(i.titulo)}</b> <span class="muted">(caso ${i.tc}) ${i.gravado ? "já gravado antes, não grava de novo" : i.resultado ? L[i.resultado] + ", " + i.prints.length + " print(s)" : "não deu para validar: não será gravado"}</span></span></div>`).join("");
-  if (t.status === "registrado") return `<div class="todo ok"><b>✔ Gravado no Test Plan</b> (${esc(t.plano || "")} / ${esc(t.suite || "")}) em ${esc(t.registrado)}${(t.sem_ponto || []).length ? `<div class="muted">Sem plano no Azure, não gravados: casos ${t.sem_ponto.join(", ")}</div>` : ""}
+  if (t.status === "registrado") return `<div class="sec">Test Plan do Azure</div><div class="todo ok"><b>✔ Enviado ao Test Plan</b> (${esc(t.plano || "")} / ${esc(t.suite || "")}) em ${esc(t.registrado)}
+    ${t.itens.map(i => `<div class="li"><span>${i.enviado ? "📤" : "•"}</span><span><b>${esc(i.titulo)}</b> <span class="muted">${i.enviado ? "enviado: " + TP[i.enviado] : i.gravado ? "já enviado antes" : "não enviado"}</span></span></div>`).join("")}
+    ${(t.sem_ponto || []).length ? `<div class="muted">Sem plano no Azure, não enviados: casos ${t.sem_ponto.join(", ")}</div>` : ""}
     <a href="${esc(t.url)}" target="_blank" rel="noopener"><button class="go" type="button">Ver execução</button></a></div>`;
-  return `<div class="sec">Test Plan do Azure</div><div class="box">${lista}</div>
-    ${t.erro ? `<div class="todo bad"><b>Não gravou no Test Plan</b><div>${esc(t.erro)}</div></div>` : ""}
-    <div class="acts"><button class="pr" data-tplan="${r.id}">${t.erro ? "Tentar de novo" : "Gravar no Test Plan"}</button><span class="muted" id="tp-${r.id}">cria a execução com o resultado e os prints de cada caso</span></div>`;
+  const lista = t.itens.map(i => i.gravado ? `<div class="li"><span>📤</span><span><b>${esc(i.titulo)}</b> <span class="muted">(caso ${i.tc}) já enviado antes com este resultado</span></span></div>`
+    : `<div class="li"><span>•</span><span><b>${esc(i.titulo)}</b> <span class="muted">(caso ${i.tc}, ${i.prints.length} print(s))</span><br>
+      <select data-tpr="${r.id}" data-tc="${i.tc}">${["Passed", "Failed", "Blocked", "NotApplicable"].map(o => `<option value="${o}" ${i.resultado === o ? "selected" : ""}>${TP[o]}</option>`).join("")}<option value="skip">Não enviar este caso</option></select></span></div>`).join("");
+  return `<div class="sec">Test Plan do Azure</div><div class="todo"><b>Ainda NÃO foi enviado ao Test Plan.</b> <span class="muted">Escolha o resultado de cada caso (a sugestão vem do que o teste viu; caso não validado vem como Bloqueado) e envie, mesmo com o teste inconclusivo.</span>
+    ${lista}
+    ${t.erro ? `<div class="todo bad"><b>Não enviou ao Test Plan</b><div>${esc(t.erro)}</div></div>` : ""}
+    <div class="acts"><button class="pr" data-tplan="${r.id}">${t.erro ? "Tentar de novo" : "Enviar ao Test Plan"}</button><span class="muted" id="tp-${r.id}">cria a execução com o resultado e os prints de cada caso</span></div></div>`;
+}
+function externosHtml(r) {
+  const L = r.externos || []; if (!L.length || r.busy) return "";
+  const cards = L.map((e, i) => {
+    const k = r.id + "|" + i;
+    if (e.status === "pulado") return `<div class="todo"><span class="muted">Pulado: ${esc(e.ferramenta)}</span></div>`;
+    if (e.status === "liberado") return `<div class="todo ok"><b>✔ ${esc(e.ferramenta)} liberado</b> <span class="muted">os casos foram refeitos com acesso a ela</span></div>`;
+    return `<div class="todo"><b>Preciso acessar: ${esc(e.ferramenta)}</b> <span class="muted">(fora do site do ambiente)</span>
+      <div class="muted">${e.motivo ? esc(e.motivo) + ". " : ""}Casos que dependem dela: ${e.casos.map(esc).join("; ")}</div>
+      ${e.status === "aberto" ? `<div>Abri a página na janela do teste. <b>Entre nela</b> (a senha é só sua) e clique em "Já entrei".</div>`
+        : `<input data-exu="${k}" value="${esc(e.url)}" placeholder="Endereço de entrada (ex.: https://mail.google.com)">`}
+      <div class="acts">${e.status === "aberto" ? `<button class="pr" data-ex="${k}|continuar">Já entrei, testar agora</button>` : `<button class="pr" data-ex="${k}|abrir">Abrir na janela do teste</button>`}
+        <button class="stop" data-ex="${k}|pular">Pular</button><span class="muted" id="ex-${k}"></span></div></div>`;
+  }).join("");
+  return `<div class="sec">Ferramenta externa</div>${cards}`;
 }
 function sugestaoHtml(r) {
   const g = r.sugestoes; if (!g) return "";
@@ -240,6 +260,7 @@ function result(r) {
     ${(res.passos || []).length ? `<div class="sec">Passo a passo</div><div class="box">${res.passos.map((x, i) => `<div style="margin:8px 0"><b>${i + 1}.</b> ${esc(x.descricao)}${x.print && (r.prints || []).includes(x.print) ? `<br><a href="${shot(r, x.print)}" target="_blank" rel="noopener"><img class="shot" src="${shot(r, x.print)}"></a>` : ""}</div>`).join("")}</div>` : ""}
     <div class="sec">Pontos de atenção</div><div class="box">${(res.problemas || []).length ? res.problemas.map(p => `<div class="li"><span>${p.severidade === "baixa" ? "⚠️" : "❌"}</span><span>(${esc(p.severidade)}) <code>${esc(p.onde)}</code> ${esc(p.descricao)}</span></div>`).join("") : '<div class="li"><span>✅</span><span>Nenhum problema encontrado na tela.</span></div>'}</div>
     ${(r.prints || []).length ? `<div class="sec">Todos os prints (${r.prints.length})</div><div class="box">${r.prints.map(f => `<a href="${shot(r, f)}" target="_blank" rel="noopener"><img class="shot" style="max-width:32%" src="${shot(r, f)}"></a>`).join(" ")}</div>` : ""}
+    ${externosHtml(r)}
     ${bugsHtml(r)}
     ${testplanHtml(r)}
     ${r.publicado ? `<div class="todo ok"><b>✔ Comentado no item</b> em ${esc(r.publicado)} <a href="${esc(r.comentario_url || r.pbi_url)}" target="_blank" rel="noopener"><button class="go" type="button">Ver comentário</button></a></div>` : ""}`;
@@ -289,7 +310,7 @@ function paintChats() {
 async function refresh() {
   let rs; try { rs = (await api("/api/runs")).runs; } catch (e) { return; }
   RUNS = rs;
-  const sig = JSON.stringify(rs.map(r => [r.id, r.status, r.final, (r.steps || []).length, r.publicado, r.erro, r.busy, (r.prints || []).length, (r.bugs || []).map(b => b.status).join(), r.fase, (r.testplan || {}).status, (r.sugestoes || {}).modo, ((r.sugestoes || {}).itens || []).length, (r.casos || []).filter(c => c.feito).length,  (r.casos || []).length, r.turno]));
+  const sig = JSON.stringify(rs.map(r => [r.id, r.status, r.final, (r.steps || []).length, r.publicado, r.erro, r.busy, (r.prints || []).length, (r.bugs || []).map(b => b.status).join(), r.fase, (r.testplan || {}).status, (r.externos || []).map(e => e.status).join(), (r.sugestoes || {}).modo, ((r.sugestoes || {}).itens || []).length, (r.casos || []).filter(c => c.feito).length,  (r.casos || []).length, r.turno]));
   paintChats();
   if (sig === lastSig || ["TEXTAREA", "INPUT"].includes(document.activeElement?.tagName)) return;
   lastSig = sig;
@@ -318,10 +339,15 @@ async function refresh() {
     if (acao === "criar" && !confirm("Criar estes casos como Test Cases no Azure DevOps, ligados ao item?")) return;
     b.disabled = true; $("sg-" + id).textContent = "...";
     try { await api("/api/sugestao/" + id, {acao, indices: marcados}); delete cdraft[id]; } catch (e) { $("sg-" + id).textContent = e.message; b.disabled = false; return; } rer(); });
+  document.querySelectorAll("[data-ex]").forEach(b => b.onclick = async () => { const [id, i, acao] = b.dataset.ex.split("|"), k = id + "|" + i, u = document.querySelector(`input[data-exu="${k}"]`);
+    if (acao === "abrir" && !confirm("Abrir esta página na janela do teste? Você entra nela (a senha é só sua) e o QA passa a poder acessar este site neste teste.")) return;
+    b.disabled = true; $("ex-" + k).textContent = "...";
+    try { await api(`/api/externo/${id}/${i}/${acao}`, {url: u ? u.value.trim() : ""}); } catch (e) { $("ex-" + k).textContent = e.message; b.disabled = false; return; } rer(); });
   document.querySelectorAll("[data-tplan]").forEach(b => b.onclick = async () => { const id = b.dataset.tplan;
-    if (!confirm("Gravar o resultado e os prints no Test Plan do Azure DevOps?")) return;
-    b.disabled = true; $("tp-" + id).textContent = "gravando…";
-    try { await api("/api/testplan/" + id, {}); } catch (e) { $("tp-" + id).textContent = "Não gravou: " + e.message; b.disabled = false; return; } rer(); });
+    if (!confirm("Enviar o resultado e os prints ao Test Plan do Azure DevOps?")) return;
+    const resultados = {}; document.querySelectorAll(`select[data-tpr="${id}"]`).forEach(x => { resultados[x.dataset.tc] = x.value; });
+    b.disabled = true; $("tp-" + id).textContent = "enviando…";
+    try { await api("/api/testplan/" + id, {resultados}); } catch (e) { $("tp-" + id).textContent = "Não gravou: " + e.message; b.disabled = false; return; } rer(); });
   document.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { const id = b.dataset.rev;
     if (!(id in drafts)) { try { drafts[id] = (await api("/api/rascunho/" + id)).texto; } catch (e) { $("msg-" + id).textContent = e.message; return; } }
     abrirModal(id); });

@@ -428,6 +428,12 @@ def _conversa(st, instrucao):
 
 
 def _copilot(st, prompt, mcp_path, titulos=None, posicao=None):
+    """Roda o motor de IA dentro da conta do FTD automações: a % do plano que subir enquanto ele roda conta como dele (orcamento.rodando)."""
+    with (orcamento.rodando("qa-" + st["id"]) if orcamento else contextlib.nullcontext()):
+        return _copilot_run(st, prompt, mcp_path, titulos, posicao)
+
+
+def _copilot_run(st, prompt, mcp_path, titulos=None, posicao=None):
     """Roda o motor de IA escolhido (Copilot CLI ou Claude Code), mostra o que ele faz na conversa e devolve o texto final."""
     cfg, rid = store.load(), st["id"]
     if rid in _parados:
@@ -449,8 +455,6 @@ def _copilot(st, prompt, mcp_path, titulos=None, posicao=None):
         cmd = copilot_cmd(cfg) + ["-p", prompt] + (["--additional-mcp-config", "@" + mcp_path, "--allow-tool", "playwright"] if mcp_path else []) + [
             "--no-color"] + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
         env = dict(os.environ, COPILOT_GITHUB_TOKEN=cfg["copilot_token"], GH_TOKEN=cfg["copilot_token"])
-    marca = orcamento.rodando("qa-" + rid) if orcamento else contextlib.nullcontext()
-    marca.__enter__()  # a % do plano que subir enquanto o Claude roda conta como das automações
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=d, start_new_session=(os.name != "nt"))
     _procs[rid] = proc
     threading.Timer(1800, lambda: proc.poll() is None and proc.kill()).start()
@@ -519,7 +523,6 @@ def _copilot(st, prompt, mcp_path, titulos=None, posicao=None):
         if em_json and t == "```":
             em_json = False
     proc.wait()
-    marca.__exit__(None, None, None)
     if claude and gasto:
         chat_add(st, "assistant", "Consumo deste turno: %.2f M tokens em %d chamadas." % (gasto / 1e6, len(vistos)))
     saida = "".join(saida)

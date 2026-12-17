@@ -699,10 +699,10 @@ class Handler(BaseHTTPRequestHandler):
 # O site usa as MESMAS telas do painel local (scripts/*.html + web/shim.js). Cada rota GET abaixo é publicada com a resposta
 # idêntica à da tela local; se mudar esta lista, mude PUBLICADOS em web/shim.js.
 PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams", "/api/meeting/list", "/api/badges", "/api/resumo",
-            "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado", "/api/myprs")
+            "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado", "/api/myprs", "/api/orcamento")
 # Rotas que o site pode acionar. Fora daqui (configurações, extensão, IA do Teams) nada passa.
 PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/\d+",
-              r"/api/horometro/(send|mark)", r"/api/flags", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))",
+              r"/api/horometro/(send|mark)", r"/api/flags", r"/api/orcamento", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))",
               r"/api/qa/(testar|(casos|chat|parar|publicar)/[\d-]+|bug/[\d-]+/\d+/(criar|cancelar))")
 # Pedem o código do app autenticador (totp.py) quando vêm do site SÓ as ações que alteram código: corrigir o bug (o Claude edita o código),
 # mandar comando a essa correção e abrir o PR dela. Todo o resto (aprovar, comentar, QA, horas, chaves...) passa sem código.

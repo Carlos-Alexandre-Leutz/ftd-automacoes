@@ -109,7 +109,7 @@
   document.addEventListener("click", e => { if (!box.hidden && !tm.contains(e.target)) box.hidden = true; });
   badges(); teams(); setInterval(badges, 8000); setInterval(teams, 5000);
 
-  // ---- limite de 5 h do plano do Claude (só no painel local): % usada, janela, e ajustes das automações
+  // ---- limite de 5 h do plano do Claude (painel local e site): % usada, janela, e ajustes das automações
   const hm = t => new Date(t * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const resta = t => { const m = Math.max(0, Math.round((t * 1000 - Date.now()) / 60000)); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`; };
   let lim = null;
@@ -145,5 +145,5 @@
       if (r.ok) { lim = r.orcamento; limPaint(); }
     } catch (err) { document.getElementById("lim-msg").textContent = "Falha de conexão."; }
   });
-  if (!window.FTD_WEB) { limLer(); setInterval(limLer, 60000); }
+  limLer(); setInterval(limLer, 60000);
 })();

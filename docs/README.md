@@ -20,6 +20,7 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 | [avisos.md](avisos.md) | Notificações, sons, lembretes e bolinhas |
 | [configuracoes.md](configuracoes.md) | Aba Configurações e todas as chaves do `.env` |
 | [infra.md](infra.md) | Serviços systemd, job de 1 minuto, pasta `runs/`, clones espelho, Docker |
+| [orcamento.md](orcamento.md) | Limite de 5 h do plano do Claude: % real, reserva, cota, avisos e bloqueio das automações; barra do painel |
 | [seguranca.md](seguranca.md) | Token, Host/Origin, segredos, o que nunca é enviado |
 
 ## Convenções do projeto (valem para tudo)

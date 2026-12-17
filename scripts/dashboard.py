@@ -22,6 +22,7 @@ import horometro  # noqa: E402
 import teams  # noqa: E402
 import config  # noqa: E402
 import flags  # noqa: E402
+import orcamento  # noqa: E402
 import prsource  # noqa: E402
 import resumo  # noqa: E402
 import agenda  # noqa: E402
@@ -355,7 +356,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours|rerun)/((?:bb-)?\d+)", self.path)
         bm = re.fullmatch(r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/(\d+)", self.path)
         cm = re.fullmatch(r"/api/chat/(new|\d+/(?:send|stop))", self.path)
-        hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/flags", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
+        hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/flags", "/api/orcamento", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
@@ -449,6 +450,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.path == "/api/horometro/send":
             return self.horometro_send()
+        if self.path == "/api/orcamento":  # reserva, cota, passo e pausa do limite de 5 h (só pela tela local)
+            try:
+                data = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 500)) or b"{}")
+                orcamento.salvar(data)
+                body = {"ok": True, "orcamento": orcamento.vista()}
+            except Exception as e:  # noqa: BLE001
+                body = {"ok": False, "error": str(e)}
+            return self.send(200, json.dumps(body).encode(), "application/json")
         if self.path == "/api/flags":  # chaves da tela /prs (só pela tela local)
             try:
                 data = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 500)) or b"{}")
@@ -589,7 +598,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, qa_painel.pagina(), "text/html; charset=utf-8")
         if self.path.startswith("/api/qa/"):
             return self.qa_resposta(*qa_painel.get(self.path))
-        if self.path == "/api/status":
+        if self.path == "/api/orcamento":
+            self.send(200, json.dumps(orcamento.vista(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path == "/api/status":
             self.send(200, json.dumps(status(), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif self.path == "/api/tasks":
             t = my_tasks()

@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import events  # noqa: E402
+import orcamento  # noqa: E402
 import flags  # noqa: E402
 import notify  # noqa: E402
 import prsource  # noqa: E402
@@ -192,7 +193,8 @@ def main():
         try:  # bug novo atribuído a você: cria a branch e tenta corrigir sozinho (BUG_AUTO=0 desliga)
             bugs.watch()
             bugs.lembretes()
-            bugs.auto_start()
+            if not orcamento.bloqueado():  # limite de 5 h: bug novo espera
+                bugs.auto_start()
         except Exception:  # noqa: BLE001
             pass
     scan = os.path.join(RUNS, "last-scan.json")
@@ -227,7 +229,12 @@ def main():
         commit = prsource.detail(str(pr["id"]))["source"]
         if not only and seen.get(str(pr["id"])) == commit:
             continue
-        if process(pr, commit, dry_run) and not only:
+        if not dry_run and orcamento.bloqueado():  # limite de 5 h (reserva/cota): o PR fica pendente e entra sozinho quando liberar
+            events.heartbeat()
+            return
+        with orcamento.rodando("pr-" + str(pr["id"])):
+            ok = process(pr, commit, dry_run)
+        if ok and not only:
             seen[str(pr["id"])] = commit  # só marca como visto se o veredito saiu
             json.dump(seen, open(SEEN, "w", encoding="utf-8"))
 

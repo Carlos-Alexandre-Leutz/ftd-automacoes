@@ -1,4 +1,5 @@
 """Motor do FTD automações QA: lê o item (PBI ou Bug), entra no ambiente, o LLM do Copilot do usuário testa na tela, gera o relatório."""
+import contextlib
 import glob
 import json
 import os
@@ -23,6 +24,11 @@ _procs = {}  # id da execução -> processo do Copilot
 
 AVISO_TOKENS = 300_000  # contexto somado das chamadas de UMA execução do Claude (um caso): avisa na tela quando passa disso
 LIMITE_TOKENS = 500_000  # e corta aqui, para não consumir o plano (cada caso roda num contexto novo; um caso normal fica em ~0,25 M)
+try:  # só no painel (scripts/ no caminho): limite de 5 h do plano; o agente avulso não tem
+    import orcamento
+except ImportError:
+    orcamento = None
+
 MAX_PASSOS = 25  # chamadas do Claude por teste (--max-turns): evita teste que se perde e gasta o plano
 
 PROMPT = """Você é um QA de software. Teste NA TELA, no ambiente {env}, se o item abaixo (PBI ou Bug) foi atendido.
@@ -428,6 +434,9 @@ def _copilot(st, prompt, mcp_path, titulos=None, posicao=None):
         raise RuntimeError("parado")
     d = store.run_dir(rid)
     claude = motor(cfg) == "claude"
+    motivo = orcamento and orcamento.bloqueado()
+    if motivo:
+        raise RuntimeError(motivo)
     if claude:
         cmd = [claude_bin(), "-p", prompt, "--output-format", "stream-json", "--verbose"] + (
             ["--mcp-config", mcp_path, "--strict-mcp-config", "--allowedTools", "mcp__playwright"] if mcp_path else []) + (["--model", cfg["modelo"]] if cfg.get("modelo") else []) + (
@@ -440,6 +449,8 @@ def _copilot(st, prompt, mcp_path, titulos=None, posicao=None):
         cmd = copilot_cmd(cfg) + ["-p", prompt] + (["--additional-mcp-config", "@" + mcp_path, "--allow-tool", "playwright"] if mcp_path else []) + [
             "--no-color"] + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
         env = dict(os.environ, COPILOT_GITHUB_TOKEN=cfg["copilot_token"], GH_TOKEN=cfg["copilot_token"])
+    marca = orcamento.rodando("qa-" + rid) if orcamento else contextlib.nullcontext()
+    marca.__enter__()  # a % do plano que subir enquanto o Claude roda conta como das automações
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=d, start_new_session=(os.name != "nt"))
     _procs[rid] = proc
     threading.Timer(1800, lambda: proc.poll() is None and proc.kill()).start()
@@ -476,6 +487,10 @@ def _copilot(st, prompt, mcp_path, titulos=None, posicao=None):
             if j.get("type") == "assistant":
                 m = j.get("message") or {}
                 u = m.get("usage") or {}
+                if orcamento and m.get("id") and m["id"] not in vistos and u and proc.poll() is None and orcamento.motivo_bloqueio():  # passou da reserva/cota de 5 h do plano
+                    saida.append("LIMITE_DE_PLANO")
+                    step(st, "error", "Teste cortado: " + orcamento.motivo_bloqueio())
+                    _matar(proc)
                 if m.get("id") and m["id"] not in vistos and u:
                     vistos.add(m["id"])
                     gasto += u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("output_tokens", 0)
@@ -504,6 +519,7 @@ def _copilot(st, prompt, mcp_path, titulos=None, posicao=None):
         if em_json and t == "```":
             em_json = False
     proc.wait()
+    marca.__exit__(None, None, None)
     if claude and gasto:
         chat_add(st, "assistant", "Consumo deste turno: %.2f M tokens em %d chamadas." % (gasto / 1e6, len(vistos)))
     saida = "".join(saida)
@@ -611,6 +627,8 @@ def sugestao(rid, acao, indices=None):
 
 
 def _erro_copilot(saida, turno):
+    if "LIMITE_DE_PLANO" in (saida or ""):
+        return (orcamento.motivo_bloqueio() if orcamento else None) or "O teste foi cortado pelo limite do plano (5 h)."
     if "LIMITE_DE_CONSUMO" in (saida or ""):
         return ("O teste foi cortado por gastar mais de %.0f M tokens (limite para não esgotar o seu plano). Dê um comando mais direto no chat "
                 "(ex.: testar só o caso 2) e clique em Enviar.") % (LIMITE_TOKENS / 1e6)
@@ -731,6 +749,7 @@ def _testar(st, data, instrucao):
          + (" (%d que já passaram não são refeitos)" % (len(todos_casos) - len(pend)) if len(pend) < len(todos_casos) else ""))
     chat_add(st, "assistant", "Começando o teste na tela." if not instrucao else "Entendi, refazendo o teste com o seu comando.")
     store.save_run(st)
+    st.pop("plano_avisado", None)
     if len(pend) > 1:  # um contexto novo por caso: o contexto não cresce de um caso para o outro (o custo sobe com o tamanho dele)
         res = {"requisitos": [], "problemas": [], "explicacao": [], "passos": []}
         resumos, feitos = [], []
@@ -751,8 +770,12 @@ def _testar(st, data, instrucao):
             except RuntimeError as e:
                 if str(e) == "parado" or rid_parado(st):
                     raise
-                step(st, "error", "Caso %d não terminou: %s" % (n, str(e)[:160]))
-                r = {"requisitos": [{"texto": c["titulo"], "status": "nao_verificavel", "evidencia": "O teste deste caso foi interrompido (limite de consumo ou passos)."}]}
+                plano = orcamento.motivo_bloqueio() if orcamento else None
+                if not plano or n == 1 or "plano_avisado" not in st:  # um aviso só, não um por caso
+                    step(st, "error", "Caso %d não terminou: %s" % (n, (plano or str(e))[:200]))
+                    st["plano_avisado"] = True
+                r = {"requisitos": [{"texto": c["titulo"], "status": "nao_verificavel",
+                                     "evidencia": "Parou pelo limite do plano de 5 h: rode de novo quando liberar." if plano else "O teste deste caso foi interrompido (limite de consumo ou passos)."}]}
             q = (_alinhar([c], r.get("requisitos") or []) or [None])[0] or {"texto": c["titulo"], "status": "nao_verificavel", "evidencia": "Sem resultado."}
             res["requisitos"].append(q)
             for k in ("problemas", "explicacao", "passos"):

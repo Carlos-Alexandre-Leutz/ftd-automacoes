@@ -20,6 +20,13 @@
   #top .lks { border-top:1px solid var(--line); background:var(--bg) }
   #top .lks .in { padding:5px 16px; font-size:13px; gap:14px } #top .lks span { color:var(--muted) }
   #top .lks a { color:var(--text); text-decoration:none; opacity:.85 } #top .lks a:hover { opacity:1; text-decoration:underline }
+  #top .lim { margin-left:auto; position:relative }
+  #top .lim > button { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:5px 10px; cursor:pointer; font:inherit; font-size:13px; display:flex; align-items:center; gap:8px }
+  #top .lim .bar { width:70px; height:8px; border-radius:99px; background:var(--line); overflow:hidden } #top .lim .bar i { display:block; height:100%; background:#3fb950 }
+  #top .lim.warn .bar i { background:#d29922 } #top .lim.bad .bar i { background:var(--bad) }
+  #top .lim .pop { position:absolute; right:0; top:42px; width:min(340px,calc(100vw - 32px)); background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 28px rgba(0,0,0,.45); padding:12px; font-size:13px; z-index:40 }
+  #top .lim .pop label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px } #top .lim .pop input[type=number] { width:70px }
+  #top .lim .pop .muted { color:var(--muted) }
   #tm { position:fixed; right:18px; bottom:18px; z-index:30; font:14px/1.4 system-ui,sans-serif }
   #tm .fab { width:54px; height:54px; border-radius:50%; border:0; background:#5b5fc7; color:#fff; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,.4); position:relative; display:flex; align-items:center; justify-content:center }
   #tm .fab .bd { position:absolute; top:-4px; right:-4px; background:var(--bad); color:#fff; font-size:12px; font-weight:700; min-width:20px; height:20px; line-height:20px; border-radius:99px; text-align:center; padding:0 5px }
@@ -38,7 +45,8 @@
   const top = document.createElement("header");
   top.id = "top";
   top.innerHTML = `<div class="in"><span class="brand">FTD automações</span>
-    ${TABS.map(([k, href, nome, bd]) => `<a class="tab ${here === k ? "on" : ""}" href="${href}">${nome} ${bd ? `<span class="bd" id="${bd}" hidden></span>` : ""}</a>`).join("")}</div>
+    ${TABS.map(([k, href, nome, bd]) => `<a class="tab ${here === k ? "on" : ""}" href="${href}">${nome} ${bd ? `<span class="bd" id="${bd}" hidden></span>` : ""}</a>`).join("")}
+    <div class="lim" id="lim" hidden><button id="lim-b" title="Limite de 5 h do plano do Claude (clique para ajustar)"></button><div class="pop" id="lim-p" hidden></div></div></div>
     <div class="lks"><div class="in" id="lks"><span>Atalhos:</span></div></div>`;
   document.body.prepend(top);
   fetch("/api/links").then(r => r.json()).then(ls => {
@@ -98,4 +106,38 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape") box.hidden = true; });
   document.addEventListener("click", e => { if (!box.hidden && !tm.contains(e.target)) box.hidden = true; });
   badges(); teams(); setInterval(badges, 8000); setInterval(teams, 5000);
+
+  // ---- limite de 5 h do plano do Claude (só no painel local): % usada, janela, e ajustes das automações
+  const hm = t => new Date(t * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const resta = t => { const m = Math.max(0, Math.round((t * 1000 - Date.now()) / 60000)); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`; };
+  let lim = null;
+  const limBox = document.getElementById("lim"), limBtn = document.getElementById("lim-b"), limPop = document.getElementById("lim-p");
+  function limPaint() {
+    if (!lim || lim.pct == null) { limBtn.textContent = "Limite 5 h: sem leitura"; limBox.hidden = false; limBox.className = "lim warn"; limPop.innerHTML = `<b>Sem leitura do plano</b><p class="muted">${esc(lim && lim.erro || "")}</p>`; return; }
+    const c = lim.config;
+    limBox.hidden = false;
+    limBox.className = "lim " + (lim.bloqueio || lim.pct >= 100 - c.reserva ? "bad" : lim.pct >= 100 - c.reserva - 15 ? "warn" : "");
+    limBtn.innerHTML = `<span>5 h: <b>${Math.round(lim.pct)}%</b> usado · <b>${Math.round(lim.livre)}%</b> livre</span><span class="bar"><i style="width:${Math.min(100, lim.pct)}%"></i></span><span class="muted">${hm(lim.inicio)}–${hm(lim.fim)} · renova em ${resta(lim.fim)}</span>${c.pausado ? "<b>⏸</b>" : ""}`;
+    if (limPop.hidden || !limPop.contains(document.activeElement)) limPop.innerHTML = `<b>Limite de 5 horas do plano</b>
+      <div class="muted">Janela de ${hm(lim.inicio)} até ${hm(lim.fim)} (renova em ${resta(lim.fim)}). Usado ${lim.pct.toFixed(1)}%, livre ${lim.livre.toFixed(1)}%.${lim.semana != null ? ` Semana: ${Math.round(lim.semana)}%.` : ""}</div>
+      <div style="margin-top:6px">Automações (PRs, bugs, QA) gastaram <b>${lim.auto_gasto.toFixed(1)}%</b> desta janela${lim.ativos ? ` · ${lim.ativos} rodando agora` : ""}.</div>
+      ${lim.bloqueio ? `<div style="margin-top:6px;color:var(--bad)">⛔ ${esc(lim.bloqueio)}</div>` : '<div class="muted" style="margin-top:6px">Automações liberadas.</div>'}
+      <label>Reserva (as automações não tocam, % do limite)<input type="number" id="lim-reserva" min="0" max="100" value="${c.reserva}"></label>
+      <label>Cota das automações por janela (%)<input type="number" id="lim-cota" min="0" max="100" value="${c.cota}"></label>
+      <label>Avisar a cada (%)<input type="number" id="lim-passo" min="1" max="100" value="${c.passo}"></label>
+      <label>Pausar todas as automações<input type="checkbox" id="lim-pausa" ${c.pausado ? "checked" : ""}></label>
+      <div style="margin-top:8px"><button id="lim-salvar">Salvar</button> <span class="muted" id="lim-msg"></span></div>`;
+  }
+  async function limLer() { try { const r = await fetch("/api/orcamento"); if (!r.ok) return; lim = await r.json(); limPaint(); } catch (e) { /* site ou painel reiniciando: some */ } }
+  limBtn.onclick = () => { limPop.hidden = !limPop.hidden; };
+  limPop.addEventListener("click", async e => {
+    if (e.target.id !== "lim-salvar") return;
+    const n = id => Number(document.getElementById(id).value);
+    try {
+      const r = await (await post("/api/orcamento", { reserva: n("lim-reserva"), cota: n("lim-cota"), passo: n("lim-passo"), pausado: document.getElementById("lim-pausa").checked })).json();
+      document.getElementById("lim-msg").textContent = r.ok ? "Salvo." : "Não salvou: " + r.error;
+      if (r.ok) { lim = r.orcamento; limPaint(); }
+    } catch (err) { document.getElementById("lim-msg").textContent = "Falha de conexão."; }
+  });
+  if (!window.FTD_WEB) { limLer(); setInterval(limLer, 60000); }
 })();

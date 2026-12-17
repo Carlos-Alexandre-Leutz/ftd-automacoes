@@ -33,6 +33,7 @@ sys.path.insert(0, HERE)
 import azdo  # noqa: E402
 import bitbucket  # noqa: E402
 import notify  # noqa: E402
+import orcamento  # noqa: E402
 import outbox  # noqa: E402
 import prsource  # noqa: E402
 
@@ -444,6 +445,9 @@ def claude_turn(wid, prompt, cwd, session, resume):
     args = ["claude", "-p", "--model", "sonnet", "--effort", "low", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(FIX_SCHEMA),
             "--tools", "Read,Grep,Glob,Edit,Write", "--allowedTools", "Read,Grep,Glob,Edit,Write",
             "--resume" if resume else "--session-id", session]
+    motivo = orcamento.bloqueado()
+    if motivo:
+        raise RuntimeError(motivo)
     err = open(os.path.join(RUNS, "bugs.err"), "a")
     p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, cwd=cwd, env=dict(os.environ, CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1"))  # sem CLAUDE.md/memória do repositório a cada turno
     timer = threading.Timer(3600, p.kill)
@@ -485,6 +489,12 @@ def claude_turn(wid, prompt, cwd, session, resume):
                 continue
             t = ev.get("type")
             if t == "assistant":
+                motivo = orcamento.motivo_bloqueio()
+                if motivo and p.poll() is None:  # estourou a reserva/cota de 5 h no meio da correção: corta (a sessão fica guardada para retomar)
+                    chat_add(wid, "assistant", "Parei por causa do limite do plano: " + motivo)
+                    p.kill()
+                    data = {"_erro": motivo}
+                    break
                 for blk in (ev.get("message") or {}).get("content") or []:
                     if blk.get("type") == "text" and blk.get("text", "").strip():
                         chat_add(wid, "assistant", blk["text"].strip())
@@ -831,6 +841,9 @@ LIMITE_TOKENS = 500_000  # contexto somado de uma execução: passou disso, cort
 def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=None, stall=None):
     """Uma chamada do Claude com resposta estruturada; as ações dele aparecem no chat do bug (ou em log(texto), se dado)."""
     log = log or (lambda t: chat_add(wid, "tool", t))
+    motivo = orcamento.bloqueado()
+    if motivo:
+        raise RuntimeError(motivo)
     env = dict(os.environ, CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")  # não carrega o CLAUDE.md/memória do repositório a cada chamada
     p = subprocess.Popen(["claude", "-p", "--model", "sonnet", "--effort", "low", "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(schema), "--no-session-persistence",
                           "--disable-slash-commands", "--setting-sources", "", "--max-turns", str(MAX_TURNOS), *extra],
@@ -861,6 +874,9 @@ def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=No
         if ev.get("type") == "assistant":
             m = ev.get("message") or {}
             u = m.get("usage") or {}
+            if m.get("id") and m["id"] not in vistos and u and orcamento.motivo_bloqueio() and p.poll() is None:  # passou da reserva/cota de 5 h: corta
+                estourou.append(-1)
+                p.kill()
             if m.get("id") and m["id"] not in vistos and u:  # soma o contexto de cada chamada: passou do limite, corta (protege o plano)
                 vistos.add(m["id"])
                 gasto[0] += u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("output_tokens", 0)
@@ -875,7 +891,7 @@ def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=No
             final = ev
     p.wait()
     if estourou:
-        raise RuntimeError(f"cortado: passou de {LIMITE_TOKENS // 1000} mil tokens ({len(vistos)} chamadas) para não gastar o plano")
+        raise RuntimeError(orcamento.motivo_bloqueio() or f"cortado: passou de {LIMITE_TOKENS // 1000} mil tokens ({len(vistos)} chamadas) para não gastar o plano")
     if stalled:
         raise RuntimeError(f"travou: sem atividade por {stall} s")
     if final:

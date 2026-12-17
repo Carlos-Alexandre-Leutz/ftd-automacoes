@@ -138,6 +138,10 @@ def registrar_uso(origem, res, cwd=""):
 
 
 def ask_model(prompt, cwd):
+    import orcamento
+    motivo = orcamento.bloqueado()
+    if motivo:
+        raise RuntimeError(motivo)
     r = subprocess.run(["claude", "-p", "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
                         "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--no-session-persistence",
                         "--model", REVIEW_MODEL, "--effort", REVIEW_EFFORT, "--exclude-dynamic-system-prompt-sections"],

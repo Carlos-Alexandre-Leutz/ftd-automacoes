@@ -490,7 +490,7 @@ def claude_turn(wid, prompt, cwd, session, resume):
             t = ev.get("type")
             if t == "assistant":
                 motivo = orcamento.motivo_bloqueio()
-                if motivo and p.poll() is None:  # estourou a reserva/cota de 5 h no meio da correção: corta (a sessão fica guardada para retomar)
+                if motivo and p.poll() is None:  # estourou a cota de 5 h no meio da correção: corta (a sessão fica guardada para retomar)
                     chat_add(wid, "assistant", "Parei por causa do limite do plano: " + motivo)
                     p.kill()
                     data = {"_erro": motivo}
@@ -874,7 +874,7 @@ def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=No
         if ev.get("type") == "assistant":
             m = ev.get("message") or {}
             u = m.get("usage") or {}
-            if m.get("id") and m["id"] not in vistos and u and orcamento.motivo_bloqueio() and p.poll() is None:  # passou da reserva/cota de 5 h: corta
+            if m.get("id") and m["id"] not in vistos and u and orcamento.motivo_bloqueio() and p.poll() is None:  # passou da cota de 5 h: corta
                 estourou.append(-1)
                 p.kill()
             if m.get("id") and m["id"] not in vistos and u:  # soma o contexto de cada chamada: passou do limite, corta (protege o plano)

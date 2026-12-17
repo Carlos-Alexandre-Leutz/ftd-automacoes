@@ -6,11 +6,11 @@ As automações (PRs, correção/teste de bugs, QA) não podem comer o limite to
 `GET https://api.anthropic.com/api/oauth/usage` (a mesma fonte do `/usage` do Claude Code; rota interna, **não documentada**: pode mudar) com o login do Claude Code em `~/.claude/.credentials.json`. O token só é lido em memória e vai só para a API da Anthropic. Leitura em cache de 45 s. Login expirado: abra o `claude` uma vez (ele renova). Sem leitura, o guarda **não trava** as automações (a barra mostra "sem leitura"); o corte por tokens de cada execução continua valendo.
 
 ## Regras (configuráveis na barra do painel, canto direito do menu; `~/.config/ftd-automacoes/orcamento.json`)
-- **Reserva** (padrão 30): % do limite que as automações nunca tocam (Horômetro, chat, uso manual). Plano em ≥ 100 − reserva = automações bloqueadas.
-- **Cota** (padrão 40): % do limite de cada janela de 5 h que as automações podem gastar. A % que sobe **enquanto há alguma automação rodando** conta como delas (`rodando()`; aproximado: se você usar o chat ao mesmo tempo, entra na conta).
-- **Passo** (padrão 10): aviso (notificação e som) a cada N% gastos pelas automações.
-- **Pausar**: nenhuma automação começa nem continua.
-- Janela nova de 5 h (o plano informa a hora): a conta das automações zera.
+- **Cota do FTD automações** (padrão 40): % do limite de cada janela de 5 h que o FTD automações pode gastar. O resto (100 − cota) é **seu** (Horômetro, chat, desktop) e o FTD não toca. Chegou na cota = bloqueado até a janela renovar (ou você subir a cota). Plano em 100% também bloqueia.
+- **Contas separadas:** a % que sobe **enquanto há alguma automação rodando** conta no FTD (`auto_gasto`, via `rodando()`); a que sobe sem nenhuma rodando conta como sua (`fora_gasto`), e o que já estava usado quando o painel começou a medir a janela também conta como seu. Aproximado: se você usar o chat enquanto uma automação roda, aquele trecho entra na conta do FTD.
+- **Passo** (padrão 10): aviso (notificação e som) a cada N% que o FTD gastou.
+- **Pausar**: o FTD automações não começa nem continua nada.
+- Janela nova de 5 h (o plano informa a hora): as contas zeram.
 
 ## Onde o guarda atua
 - Antes de começar: `tick.py` (PRs: o PR fica pendente e entra sozinho quando liberar; bugs novos esperam), `bugs.claude_turn` e `bugs._claude_json` (correção e teste na tela), `review.ask_model`, `qa/engine._copilot` (QA, também o botão manual; o escape é subir a cota/baixar a reserva na barra).
@@ -19,4 +19,4 @@ As automações (PRs, correção/teste de bugs, QA) não podem comer o limite to
 - O agente avulso do QA (sem painel) não tem este guarda (só o corte por tokens).
 
 ## Barra do painel
-Canto direito do menu: `5 h: 20% usado · 80% livre`, barra, janela `11:40–16:40 · renova em 2h36`. Clique: ajustes, quanto as automações gastaram e se estão bloqueadas. Só no painel local (não aparece no site).
+Canto direito do menu: `FTD: 12% de 40% · livre 28%` e uma barra de 100% do limite em 4 cores: verde escuro = o que o FTD já gastou, verde claro = ainda livre para o FTD, amarelo forte = seu uso por fora, amarelo claro = reservado para você (o FTD não toca); depois o plano todo e a janela `11:40–16:40 · renova em 2h36`. Clique: ajustes (cota, passo, pausar) e o detalhe das contas. Só no painel local (não aparece no site).

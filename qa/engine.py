@@ -487,7 +487,7 @@ def _copilot(st, prompt, mcp_path, titulos=None, posicao=None):
             if j.get("type") == "assistant":
                 m = j.get("message") or {}
                 u = m.get("usage") or {}
-                if orcamento and m.get("id") and m["id"] not in vistos and u and proc.poll() is None and orcamento.motivo_bloqueio():  # passou da reserva/cota de 5 h do plano
+                if orcamento and m.get("id") and m["id"] not in vistos and u and proc.poll() is None and orcamento.motivo_bloqueio():  # passou da cota de 5 h do plano
                     saida.append("LIMITE_DE_PLANO")
                     step(st, "error", "Teste cortado: " + orcamento.motivo_bloqueio())
                     _matar(proc)

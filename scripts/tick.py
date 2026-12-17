@@ -229,7 +229,7 @@ def main():
         commit = prsource.detail(str(pr["id"]))["source"]
         if not only and seen.get(str(pr["id"])) == commit:
             continue
-        if not dry_run and orcamento.bloqueado():  # limite de 5 h (reserva/cota): o PR fica pendente e entra sozinho quando liberar
+        if not dry_run and orcamento.bloqueado():  # limite de 5 h (cota): o PR fica pendente e entra sozinho quando liberar
             events.heartbeat()
             return
         with orcamento.rodando("pr-" + str(pr["id"])):

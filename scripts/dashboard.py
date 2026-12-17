@@ -450,7 +450,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.path == "/api/horometro/send":
             return self.horometro_send()
-        if self.path == "/api/orcamento":  # reserva, cota, passo e pausa do limite de 5 h (só pela tela local)
+        if self.path == "/api/orcamento":  # cota, passo e pausa do limite de 5 h (só pela tela local)
             try:
                 data = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 500)) or b"{}")
                 orcamento.salvar(data)

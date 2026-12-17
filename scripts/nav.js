@@ -22,8 +22,10 @@
   #top .lks a { color:var(--text); text-decoration:none; opacity:.85 } #top .lks a:hover { opacity:1; text-decoration:underline }
   #top .lim { margin-left:auto; position:relative }
   #top .lim > button { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:5px 10px; cursor:pointer; font:inherit; font-size:13px; display:flex; align-items:center; gap:8px }
-  #top .lim .bar { width:70px; height:8px; border-radius:99px; background:var(--line); overflow:hidden } #top .lim .bar i { display:block; height:100%; background:#3fb950 }
-  #top .lim.warn .bar i { background:#d29922 } #top .lim.bad .bar i { background:var(--bad) }
+  #top .lim .bar { width:110px; height:10px; border-radius:99px; background:var(--line); overflow:hidden; display:flex } #top .lim .bar i { display:block; height:100%; flex:none }
+  #top .lim .a, #top .lim .dot.a { background:#238636 } #top .lim .l, #top .lim .dot.l { background:#56d364 } #top .lim .o, #top .lim .dot.o { background:#d29922 } #top .lim .r, #top .lim .dot.r { background:#d2992266 }
+  #top .lim .dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px }
+  #top .lim.bad > button { border-color:var(--bad) }
   #top .lim .pop { position:absolute; right:0; top:42px; width:min(340px,calc(100vw - 32px)); background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 28px rgba(0,0,0,.45); padding:12px; font-size:13px; z-index:40 }
   #top .lim .pop label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px } #top .lim .pop input[type=number] { width:70px }
   #top .lim .pop .muted { color:var(--muted) }
@@ -114,18 +116,22 @@
   const limBox = document.getElementById("lim"), limBtn = document.getElementById("lim-b"), limPop = document.getElementById("lim-p");
   function limPaint() {
     if (!lim || lim.pct == null) { limBtn.textContent = "Limite 5 h: sem leitura"; limBox.hidden = false; limBox.className = "lim warn"; limPop.innerHTML = `<b>Sem leitura do plano</b><p class="muted">${esc(lim && lim.erro || "")}</p>`; return; }
-    const c = lim.config;
+    const c = lim.config, f1 = v => (Math.round(v * 10) / 10).toString().replace(".", ",");
     limBox.hidden = false;
-    limBox.className = "lim " + (lim.bloqueio || lim.pct >= 100 - c.reserva ? "bad" : lim.pct >= 100 - c.reserva - 15 ? "warn" : "");
-    limBtn.innerHTML = `<span>5 h: <b>${Math.round(lim.pct)}%</b> usado · <b>${Math.round(lim.livre)}%</b> livre</span><span class="bar"><i style="width:${Math.min(100, lim.pct)}%"></i></span><span class="muted">${hm(lim.inicio)}–${hm(lim.fim)} · renova em ${resta(lim.fim)}</span>${c.pausado ? "<b>⏸</b>" : ""}`;
+    limBox.className = "lim " + (lim.bloqueio ? "bad" : lim.livre_ftd <= 5 ? "warn" : "");
+    const w = [lim.auto_gasto, lim.livre_ftd, lim.fora_gasto], rest = Math.max(0, 100 - w[0] - w[1] - w[2]);
+    const bar = `<span class="bar"><i class="a" style="width:${w[0]}%" title="FTD automações já gastou"></i><i class="l" style="width:${w[1]}%" title="Ainda livre para o FTD automações"></i><i class="o" style="width:${w[2]}%" title="Seu uso fora do FTD"></i><i class="r" style="width:${rest}%" title="Reservado para você: o FTD não toca"></i></span>`;
+    limBtn.innerHTML = `<span>FTD: <b>${f1(lim.auto_gasto)}%</b> de ${c.cota}% · livre <b>${f1(lim.livre_ftd)}%</b></span>${bar}<span class="muted">plano ${Math.round(lim.pct)}% · ${hm(lim.inicio)}–${hm(lim.fim)} · renova em ${resta(lim.fim)}</span>${c.pausado ? "<b>⏸</b>" : ""}`;
     if (limPop.hidden || !limPop.contains(document.activeElement)) limPop.innerHTML = `<b>Limite de 5 horas do plano</b>
-      <div class="muted">Janela de ${hm(lim.inicio)} até ${hm(lim.fim)} (renova em ${resta(lim.fim)}). Usado ${lim.pct.toFixed(1)}%, livre ${lim.livre.toFixed(1)}%.${lim.semana != null ? ` Semana: ${Math.round(lim.semana)}%.` : ""}</div>
-      <div style="margin-top:6px">Automações (PRs, bugs, QA) gastaram <b>${lim.auto_gasto.toFixed(1)}%</b> desta janela${lim.ativos ? ` · ${lim.ativos} rodando agora` : ""}.</div>
-      ${lim.bloqueio ? `<div style="margin-top:6px;color:var(--bad)">⛔ ${esc(lim.bloqueio)}</div>` : '<div class="muted" style="margin-top:6px">Automações liberadas.</div>'}
-      <label>Reserva (as automações não tocam, % do limite)<input type="number" id="lim-reserva" min="0" max="100" value="${c.reserva}"></label>
-      <label>Cota das automações por janela (%)<input type="number" id="lim-cota" min="0" max="100" value="${c.cota}"></label>
+      <div class="muted">Janela de ${hm(lim.inicio)} até ${hm(lim.fim)} (renova em ${resta(lim.fim)}). Plano todo: ${f1(lim.pct)}% usado, ${f1(lim.livre)}% livre.${lim.semana != null ? ` Semana: ${Math.round(lim.semana)}%.` : ""}</div>
+      <div style="margin-top:8px"><span class="dot a"></span><b>FTD automações gastou ${f1(lim.auto_gasto)}%</b> de uma cota de ${c.cota}%${lim.ativos ? ` · ${lim.ativos} rodando agora` : ""}.</div>
+      <div><span class="dot l"></span>Ainda pode gastar: <b>${f1(lim.livre_ftd)}%</b></div>
+      <div><span class="dot o"></span>Você gastou por fora: <b>${f1(lim.fora_gasto)}%</b></div>
+      <div><span class="dot r"></span>Reservado para você (o FTD não toca): <b>${f1(lim.reservado)}%</b></div>
+      ${lim.bloqueio ? `<div style="margin-top:6px;color:var(--bad)">⛔ ${esc(lim.bloqueio)}</div>` : '<div class="muted" style="margin-top:6px">FTD automações liberado.</div>'}
+      <label>Cota do FTD automações (% do limite de 5 h)<input type="number" id="lim-cota" min="0" max="100" value="${c.cota}"></label>
       <label>Avisar a cada (%)<input type="number" id="lim-passo" min="1" max="100" value="${c.passo}"></label>
-      <label>Pausar todas as automações<input type="checkbox" id="lim-pausa" ${c.pausado ? "checked" : ""}></label>
+      <label>Pausar o FTD automações<input type="checkbox" id="lim-pausa" ${c.pausado ? "checked" : ""}></label>
       <div style="margin-top:8px"><button id="lim-salvar">Salvar</button> <span class="muted" id="lim-msg"></span></div>`;
   }
   async function limLer() { try { const r = await fetch("/api/orcamento"); if (!r.ok) return; lim = await r.json(); limPaint(); } catch (e) { /* site ou painel reiniciando: some */ } }
@@ -134,7 +140,7 @@
     if (e.target.id !== "lim-salvar") return;
     const n = id => Number(document.getElementById(id).value);
     try {
-      const r = await (await post("/api/orcamento", { reserva: n("lim-reserva"), cota: n("lim-cota"), passo: n("lim-passo"), pausado: document.getElementById("lim-pausa").checked })).json();
+      const r = await (await post("/api/orcamento", { cota: n("lim-cota"), passo: n("lim-passo"), pausado: document.getElementById("lim-pausa").checked })).json();
       document.getElementById("lim-msg").textContent = r.ok ? "Salvo." : "Não salvou: " + r.error;
       if (r.ok) { lim = r.orcamento; limPaint(); }
     } catch (err) { document.getElementById("lim-msg").textContent = "Falha de conexão."; }

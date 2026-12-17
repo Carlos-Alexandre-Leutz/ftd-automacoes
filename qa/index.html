@@ -103,11 +103,11 @@
         <li>Volte aqui. O aviso "Falta configurar" some quando o login é encontrado.</li></ol>
       <span class="muted">Os testes usam o limite do seu plano. Se houver chave de API no computador (<code>ANTHROPIC_API_KEY</code>), o QA a ignora para não gerar cobrança por uso.</span></div>
     <div class="muted sem-prints" style="display:none">Pelo site os prints não aparecem (ficam no computador); o resto funciona igual.</div>
-    <div class="grid so-avulso"><div><label>Token do Azure DevOps (PAT, Work Items: Read &amp; write)</label><input id="azure_pat" type="password" autocomplete="off">
+    <div class="grid so-avulso"><div><label>Token do Azure DevOps (PAT, Work Items: Read &amp; write; para gravar no Test Plan, também Test Management: Read &amp; write)</label><input id="azure_pat" type="password" autocomplete="off">
       <details class="ajuda"><summary>Como pegar este token</summary><ol>
         <li>No Azure DevOps (dev.azure.com), clique no ícone de <b>User settings</b> (boneco com engrenagem, canto superior direito) e em <b>Personal access tokens</b>.</li>
         <li>Clique em <b>New Token</b>, dê um nome (ex.: FTD QA) e escolha a organização e a validade.</li>
-        <li>Em <b>Scopes</b>, marque <b>Custom defined</b> e, em <b>Work Items</b>, marque <b>Read &amp; write</b>.</li>
+        <li>Em <b>Scopes</b>, marque <b>Custom defined</b> e, em <b>Work Items</b>, marque <b>Read &amp; write</b>. Para gravar o resultado no Test Plan, marque também <b>Test Management</b> → <b>Read &amp; write</b>.</li>
         <li>Clique em <b>Create</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol></details></div>
     <div id="campo-copilot"><label>Token do GitHub (conta com Copilot, inclusive o plano gratuito com limites; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off">
       <details class="ajuda"><summary>Como pegar este token</summary><ol>
@@ -123,6 +123,9 @@
   <div class="card pad"><b>Testar um item</b> <span class="muted">(PBI ou Bug: o QA identifica o tipo)</span>
     <label>Link do item (PBI ou Bug) no Azure DevOps</label><input id="pbi_url" placeholder="https://dev.azure.com/org/projeto/_workitems/edit/123">
     <label>Link do ambiente a testar</label><input id="env_url" placeholder="https://qa-vulcano.ftd.com.br/usuario/pendencia">
+    <label>Resultado no Test Plan do Azure (casos de teste ligados ao item)</label>
+    <select id="testplan_modo"><option value="confirmar">Gravar depois que eu confirmar</option><option value="auto">Gravar sozinho ao fim do teste</option><option value="nao">Não gravar</option></select>
+    <div class="muted">Se o item tem Test Cases (Tested By), eles são os casos do teste. Ao terminar, o QA cria a execução no Test Plan com Passou/Falhou e os prints de cada caso. Precisa de token com <b>Test Management (Read &amp; write)</b>.</div>
     <div class="muted">O login é sempre seu: abre uma janela do navegador, você entra no ambiente e a sessão fica guardada (nenhuma senha passa pelo QA).</div>
     <div class="acts"><button id="testar" class="go">Ler o item e montar casos de teste</button><span id="msg" class="muted"></span></div></div>
 
@@ -195,14 +198,33 @@ function bugsHtml(r) {
   }).join("");
   return `<div class="sec">Bugs encontrados (${r.bugs.length})</div><div class="muted">Cada defeito visto vira um card: abra o bug no Azure ou cancele. Dá para editar o texto e ver a prévia com os prints antes.</div>${cards}`;
 }
+function testplanHtml(r) {
+  const t = r.testplan; if (!t) return "";
+  const L = {Passed: "✅ Passou", Failed: "❌ Falhou"};
+  const lista = t.itens.map(i => `<div class="li"><span>${i.resultado ? (i.resultado === "Passed" ? "✅" : "❌") : "⚠️"}</span><span><b>${esc(i.titulo)}</b> <span class="muted">(caso ${i.tc}) ${i.gravado ? "já gravado antes, não grava de novo" : i.resultado ? L[i.resultado] + ", " + i.prints.length + " print(s)" : "não deu para validar: não será gravado"}</span></span></div>`).join("");
+  if (t.status === "registrado") return `<div class="todo ok"><b>✔ Gravado no Test Plan</b> (${esc(t.plano || "")} / ${esc(t.suite || "")}) em ${esc(t.registrado)}${(t.sem_ponto || []).length ? `<div class="muted">Sem plano no Azure, não gravados: casos ${t.sem_ponto.join(", ")}</div>` : ""}
+    <a href="${esc(t.url)}" target="_blank" rel="noopener"><button class="go" type="button">Ver execução</button></a></div>`;
+  return `<div class="sec">Test Plan do Azure</div><div class="box">${lista}</div>
+    ${t.erro ? `<div class="todo bad"><b>Não gravou no Test Plan</b><div>${esc(t.erro)}</div></div>` : ""}
+    <div class="acts"><button class="pr" data-tplan="${r.id}">${t.erro ? "Tentar de novo" : "Gravar no Test Plan"}</button><span class="muted" id="tp-${r.id}">cria a execução com o resultado e os prints de cada caso</span></div>`;
+}
+function sugestaoHtml(r) {
+  const g = r.sugestoes; if (!g) return "";
+  if (g.modo === "criar") return `<div class="todo"><b>Este item não tem Test Cases no Azure.</b> Criar os ${(r.casos || []).length} casos abaixo como Test Cases ligados ao item?
+    <div class="muted">Eles ficam em "Tested By" da PBI. Para o resultado ir ao Test Plan, depois coloque-os numa suíte do plano.</div>
+    <div class="acts"><button class="pr" data-sg="${r.id}|criar">Criar no Azure</button><button class="go" data-sg="${r.id}|ignorar">Só testar, não criar</button><span class="muted" id="sg-${r.id}"></span></div></div>`;
+  return `<div class="todo"><b>A IA sugere ${g.itens.length} caso(s) que não estão no Azure.</b> Marque os que quer adicionar ao teste.
+    ${g.itens.map((c, i) => `<label class="li" style="cursor:pointer"><input type="checkbox" data-sgi="${r.id}" value="${i}" checked><span><b>${esc(c.titulo)}</b> <span class="muted">${esc(c.passos)}</span></span></label>`).join("")}
+    <div class="acts"><button class="pr" data-sg="${r.id}|adicionar">Adicionar ao teste</button><button class="go" data-sg="${r.id}|criar">Adicionar e criar no Azure</button><button class="stop" data-sg="${r.id}|ignorar">Não adicionar</button><span class="muted" id="sg-${r.id}"></span></div></div>`;
+}
 function casosPanel(r) {
   if (r.busy) return "";
-  const novo = r.status === "casos", lista = cd(r);
+  const novo = r.status === "casos", lista = cd(r), feitos = lista.filter(c => c.feito).length;
   if (!novo && !(r.casos || []).length) return r.status === "erro" || r.status === "parado" ? `<div class="acts"><button class="go" data-crun="${r.id}">Rodar novamente</button></div>` : "";
-  return `<div class="sec">Casos de teste</div>
+  return `<div class="sec">Casos de teste</div>${sugestaoHtml(r)}
     <div class="muted">${novo ? motorNome() + " leu o item e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
-    ${lista.map((c, i) => `<div class="caso"><input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
-    <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : "Rodar novamente"}</button></div>`;
+    ${lista.map((c, i) => `<div class="caso">${c.feito ? '<span class="tag aprovar" title="Passou na última rodada: não é testado de novo">✔ já passou</span>' : ""}${c.tc ? `<span class="muted">Test Case ${c.tc}</span>` : ""}<input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
+    <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : feitos ? "Rodar novamente (só os pendentes)" : "Rodar novamente"}</button>${feitos ? `<button class="go" data-crun="${r.id}" data-tudo="1" title="Testa também os que já passaram">Refazer todos</button>` : ""}</div>`;
 }
 const shot = (r, f) => `${PAINEL ? "/api/qa" : BASE}/shot/${r.id}/${encodeURIComponent(f)}`;
 
@@ -219,6 +241,7 @@ function result(r) {
     <div class="sec">Pontos de atenção</div><div class="box">${(res.problemas || []).length ? res.problemas.map(p => `<div class="li"><span>${p.severidade === "baixa" ? "⚠️" : "❌"}</span><span>(${esc(p.severidade)}) <code>${esc(p.onde)}</code> ${esc(p.descricao)}</span></div>`).join("") : '<div class="li"><span>✅</span><span>Nenhum problema encontrado na tela.</span></div>'}</div>
     ${(r.prints || []).length ? `<div class="sec">Todos os prints (${r.prints.length})</div><div class="box">${r.prints.map(f => `<a href="${shot(r, f)}" target="_blank" rel="noopener"><img class="shot" style="max-width:32%" src="${shot(r, f)}"></a>`).join(" ")}</div>` : ""}
     ${bugsHtml(r)}
+    ${testplanHtml(r)}
     ${r.publicado ? `<div class="todo ok"><b>✔ Comentado no item</b> em ${esc(r.publicado)} <a href="${esc(r.comentario_url || r.pbi_url)}" target="_blank" rel="noopener"><button class="go" type="button">Ver comentário</button></a></div>` : ""}`;
 }
 function steps(r) {
@@ -266,7 +289,7 @@ function paintChats() {
 async function refresh() {
   let rs; try { rs = (await api("/api/runs")).runs; } catch (e) { return; }
   RUNS = rs;
-  const sig = JSON.stringify(rs.map(r => [r.id, r.status, r.final, (r.steps || []).length, r.publicado, r.erro, r.busy, (r.prints || []).length, (r.bugs || []).map(b => b.status).join(), r.fase, (r.casos || []).length, r.turno]));
+  const sig = JSON.stringify(rs.map(r => [r.id, r.status, r.final, (r.steps || []).length, r.publicado, r.erro, r.busy, (r.prints || []).length, (r.bugs || []).map(b => b.status).join(), r.fase, (r.testplan || {}).status, (r.sugestoes || {}).modo, ((r.sugestoes || {}).itens || []).length, (r.casos || []).filter(c => c.feito).length,  (r.casos || []).length, r.turno]));
   paintChats();
   if (sig === lastSig || ["TEXTAREA", "INPUT"].includes(document.activeElement?.tagName)) return;
   lastSig = sig;
@@ -277,7 +300,7 @@ async function refresh() {
   document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { cdraft[b.dataset.cdel].list.splice(b.dataset.i, 1); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-cadd]").forEach(b => b.onclick = () => { cdraft[b.dataset.cadd].list.push({titulo: "", passos: "", origem: "manual"}); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-crun]").forEach(b => b.onclick = async () => { const id = b.dataset.crun; b.disabled = true;
-    try { await api("/api/casos/" + id, cdraft[id] ? {casos: cdraft[id].list} : {}); delete cdraft[id]; delete drafts[id]; opened.add(id); } catch (e) { b.disabled = false; alert(e.message); return; } lastSig = ""; refresh(); });
+    try { await api("/api/casos/" + id, Object.assign(cdraft[id] ? {casos: cdraft[id].list} : {}, b.dataset.tudo ? {tudo: true} : {})); delete cdraft[id]; delete drafts[id]; opened.add(id); } catch (e) { b.disabled = false; alert(e.message); return; } lastSig = ""; refresh(); });
   const bk = k => { const [id, i] = k.split("|"); return [RUNS.find(r => r.id === id), +i]; };
   const rer = () => { lastSig = ""; refresh(); };
   document.querySelectorAll("input[data-bt]").forEach(x => x.oninput = () => { const [r, i] = bk(x.dataset.bt); bugState(r, i).titulo = x.value; });
@@ -289,6 +312,16 @@ async function refresh() {
     if (!confirm("Criar este bug no Azure DevOps (ligado ao item testado, com os prints)?")) return;
     x.disabled = true; $("bm-" + x.dataset.bcriar).textContent = "criando…";
     try { await api(`/api/bug/${r.id}/${i}/criar`, {titulo: s.titulo, texto: s.texto}); } catch (e) { $("bm-" + x.dataset.bcriar).textContent = "Não criou: " + e.message; x.disabled = false; return; } rer(); });
+  document.querySelectorAll("[data-sg]").forEach(b => b.onclick = async () => { const [id, acao] = b.dataset.sg.split("|"), r = RUNS.find(x => x.id === id);
+    const marcados = [...document.querySelectorAll(`input[data-sgi="${id}"]:checked`)].map(x => +x.value);
+    if (r.sugestoes.modo === "novos" && acao !== "ignorar" && !marcados.length) { $("sg-" + id).textContent = "Marque pelo menos um caso."; return; }
+    if (acao === "criar" && !confirm("Criar estes casos como Test Cases no Azure DevOps, ligados ao item?")) return;
+    b.disabled = true; $("sg-" + id).textContent = "...";
+    try { await api("/api/sugestao/" + id, {acao, indices: marcados}); delete cdraft[id]; } catch (e) { $("sg-" + id).textContent = e.message; b.disabled = false; return; } rer(); });
+  document.querySelectorAll("[data-tplan]").forEach(b => b.onclick = async () => { const id = b.dataset.tplan;
+    if (!confirm("Gravar o resultado e os prints no Test Plan do Azure DevOps?")) return;
+    b.disabled = true; $("tp-" + id).textContent = "gravando…";
+    try { await api("/api/testplan/" + id, {}); } catch (e) { $("tp-" + id).textContent = "Não gravou: " + e.message; b.disabled = false; return; } rer(); });
   document.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { const id = b.dataset.rev;
     if (!(id in drafts)) { try { drafts[id] = (await api("/api/rascunho/" + id)).texto; } catch (e) { $("msg-" + id).textContent = e.message; return; } }
     abrirModal(id); });
@@ -312,9 +345,11 @@ async function estado() {
   if (document.activeElement !== $("motor")) $("motor").value = motorAtual;
   $("ajuda-claude").hidden = motorAtual !== "claude"; $("campo-copilot").hidden = motorAtual === "claude";
   for (const k of ["modelo"]) if (document.activeElement !== $(k)) $(k).value = e.config[k] || "";
+  if (document.activeElement !== $("testplan_modo")) $("testplan_modo").value = e.config.testplan_modo || "confirmar";
   for (const k of ["azure_pat", "copilot_token"]) $(k).placeholder = e.config[k] ? "configurado (deixe em branco para manter)" : "";
 }
 $("salvar").onclick = async () => { try { await api("/api/config", Object.fromEntries(["azure_pat", "copilot_token", "modelo", "motor"].map(k => [k, $(k).value]))); $("azure_pat").value = $("copilot_token").value = ""; $("cfgmsg").textContent = "Salvo."; estado(); } catch (e) { $("cfgmsg").textContent = e.message; } };
+$("testplan_modo").onchange = async () => { try { await api("/api/config", {testplan_modo: $("testplan_modo").value}); } catch (e) { $("msg").textContent = e.message; } };
 $("motor").onchange = async () => { try { await api("/api/config", {motor: $("motor").value}); } catch (e) { $("cfgmsg").textContent = e.message; } estado(); };
 $("sair").onclick = async () => {
   if (!confirm("Apagar os tokens (Azure e GitHub) e a sessão do ambiente guardados neste computador? O histórico de testes é mantido.")) return;

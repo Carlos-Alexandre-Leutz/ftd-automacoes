@@ -49,7 +49,7 @@ CASOS DE TESTE:
 {casos}
 {conversa}
 Ao terminar, responda SÓ com um bloco ```json com:
-{{"requisitos": [{{"texto": "...", "status": "atendido|nao_atendido|nao_verificavel", "evidencia": "o que viu na tela", "print": "arquivo.png ou vazio"}}],
+{{"requisitos": [{{"texto": "...", "status": "atendido|nao_atendido|nao_verificavel", "evidencia": "o que viu na tela", "print": "arquivo.png ou vazio", "prints": ["todos os prints deste caso, na ordem"]}}],
  "problemas": [{{"onde": "tela ou área", "titulo": "título curto do bug, até 12 palavras", "descricao": "...", "severidade": "alta|media|baixa",
    "passos": ["passo 1 para reproduzir", "passo 2"], "esperado": "o que deveria acontecer", "obtido": "o que aconteceu", "prints": ["arquivo.png"]}}],
  "explicacao": ["o que você testou, uma frase por item"],
@@ -73,7 +73,7 @@ Passos para reproduzir (se for bug):
 Comentários recentes:
 {comentarios}
 </dados>
-{conversa}
+{existentes}{conversa}
 Responda SÓ com um bloco ```json com: {{"casos": [{{"titulo": "...", "passos": "..."}}]}}"""
 
 RANK = {"aprovar": 2, "comentar": 1, "alterar": 0}
@@ -260,6 +260,9 @@ def _start(rid, data, instrucao):
 def conversar(rid, texto, interrompe=False):
     """Comando do QA para o Copilot. Roda como novo turno (reabre o teste com a instrução); se já há um turno rodando, entra na fila."""
     st = store.load_run(rid)
+    for c in st.get("casos") or []:  # um comando da pessoa refaz todos os casos, inclusive os que já passaram
+        c.pop("feito", None)
+        c.pop("ultimo", None)
     chat_add(st, "user", texto)
     if not busy(st):
         st["status"] = "na_fila"
@@ -275,17 +278,35 @@ def _base(st, fase):
     return d
 
 
-def rodar(rid, casos=None):
-    """Aceita os casos (editados pela pessoa) e testa na tela; também é o 'rodar novamente'. Sem casos guardados, volta a planejá-los."""
+def rodar(rid, casos=None, tudo=False):
+    """Aceita os casos (editados pela pessoa) e testa na tela; também é o 'rodar novamente'.
+    Casos que já passaram (feito) não são testados de novo, a menos que tudo=True. Sem casos guardados, volta a planejá-los."""
     st = store.load_run(rid)
     if busy(st):
         raise RuntimeError("Este teste já está rodando.")
+    if st.get("sugestoes"):
+        raise RuntimeError("Responda primeiro à pergunta sobre os casos de teste (acima da lista).")
     if casos is not None:
-        limpos = [{"titulo": str(c.get("titulo", "")).strip()[:200], "passos": str(c.get("passos", "")).strip()[:600], "origem": c.get("origem") or "manual"}
-                  for c in casos if str(c.get("titulo", "")).strip()]
+        antes = {c["titulo"]: c for c in st.get("casos") or []}
+        limpos = []
+        for c in casos:
+            t = str(c.get("titulo", "")).strip()[:200]
+            if not t:
+                continue
+            n = {"titulo": t, "passos": str(c.get("passos", "")).strip()[:600], "origem": c.get("origem") or "manual", "tc": c.get("tc") if isinstance(c.get("tc"), int) else None}
+            a = antes.get(t)
+            if a and a.get("feito") and a.get("passos") == n["passos"] and not tudo:  # caso igual ao que já passou: não refaz
+                n.update(feito=True, ultimo=a.get("ultimo"))
+            limpos.append(n)
         if not limpos:
             raise RuntimeError("Deixe pelo menos um caso de teste.")
         st["casos"] = limpos
+    if tudo:
+        for c in st.get("casos") or []:
+            c.pop("feito", None)
+            c.pop("ultimo", None)
+    if st.get("casos") and all(c.get("feito") for c in st["casos"]):
+        raise RuntimeError("Todos os casos já passaram. Use Refazer todos para testar de novo.")
     st["status"] = "na_fila"
     st["erro"] = None
     store.save_run(st)
@@ -379,6 +400,26 @@ def _copilot(st, prompt, mcp_path):
     return saida
 
 
+def _propor(st, data, p, instrucao, existentes=None):
+    """O motor de IA propõe casos de teste a partir do item. existentes: títulos já cadastrados no Azure (a IA só lista os que faltam)."""
+    ex = ""
+    if existentes:
+        ex = ("CASOS JÁ CADASTRADOS NO AZURE (não repita nem reescreva; liste SÓ casos que faltam para cobrir o item; se nada falta, devolva casos vazio):\n"
+              + "\n".join("- " + t for t in existentes) + "\n")
+    prompt = PROMPT_PLANO.format(env=data["env_url"], id=st["wid"], tipo=p["tipo"], titulo=p["titulo"], descricao=p["descricao"] or "(vazia)",
+                                 criterios=p["criterios"] or "(sem critérios: use a descrição)", repro=p["repro"] or "(n/a)", existentes=ex,
+                                 comentarios="\n".join("- " + c for c in p["comentarios"]) or "(nenhum)", conversa=_conversa(st, instrucao))
+    saida = _copilot(st, prompt, None)
+    for b in reversed(re.findall(r"```json\s*(\{.*?\})\s*```", saida, re.S)):
+        try:
+            j = json.loads(b)
+            if isinstance(j.get("casos"), list):
+                return [{"titulo": str(c.get("titulo", "")).strip(), "passos": str(c.get("passos", "")).strip(), "origem": "ia"} for c in j["casos"] if str(c.get("titulo", "")).strip()]
+        except (ValueError, AttributeError):
+            pass
+    return None, saida
+
+
 def _planejar(st, data, instrucao):
     cfg = store.load()
     org, proj, wid = azure.parse_link(data["pbi_url"])
@@ -387,27 +428,71 @@ def _planejar(st, data, instrucao):
     p = azure.pbi(cfg["azure_pat"], org, proj, wid)
     st["pbi"] = p
     st["tipo"] = p["rotulo"]
-    step(st, "step", nome_motor() + " pensando nos casos de teste (leva um ou dois minutos)")
+    ligados = [] if instrucao else azure.casos_ligados(cfg["azure_pat"], org, proj, p.get("testados_por") or [])
     chat_add(st, "assistant", "Lendo o item e montando os casos de teste." if not instrucao else "Entendi, refazendo os casos de teste com o seu comando.")
-    store.save_run(st)
-    prompt = PROMPT_PLANO.format(env=data["env_url"], id=wid, tipo=p["tipo"], titulo=p["titulo"], descricao=p["descricao"] or "(vazia)",
-                                 criterios=p["criterios"] or "(sem critérios: use a descrição)", repro=p["repro"] or "(n/a)",
-                                 comentarios="\n".join("- " + c for c in p["comentarios"]) or "(nenhum)", conversa=_conversa(st, instrucao))
-    saida = _copilot(st, prompt, None)
-    casos = None
-    for b in reversed(re.findall(r"```json\s*(\{.*?\})\s*```", saida, re.S)):
+    if ligados:  # o item já tem Test Cases (Tested By): são eles que rodam, e o resultado volta para o Test Plan
+        casos = [dict(c, passos=c["passos"][:600], origem="azure") for c in ligados][:30]
+        step(st, "step", "Achei %d Test Cases ligados ao item. %s conferindo se falta algum caso (um ou dois minutos)" % (len(casos), nome_motor()))
+        st.update(casos=casos, resultado=None, curto=None, final=None, publicado=None, testplan=None, sugestoes=None)
+        store.save_run(st)
         try:
-            j = json.loads(b)
-            if isinstance(j.get("casos"), list):
-                casos = [{"titulo": str(c.get("titulo", "")).strip(), "passos": str(c.get("passos", "")).strip(), "origem": "ia"} for c in j["casos"] if str(c.get("titulo", "")).strip()]
-                break
-        except (ValueError, AttributeError):
-            pass
-    if not casos:
-        raise RuntimeError(_erro_copilot(saida, st["turno"]))
-    st.update(casos=casos, status="casos", fase=None, resultado=None, curto=None, final=None, publicado=None)
-    chat_add(st, "assistant", "Montei %d casos de teste. Revise, adicione ou remova e clique em Aceitar e testar." % len(casos))
+            novos = _propor(st, data, p, None, [c["titulo"] for c in casos])
+        except RuntimeError:
+            novos = None
+        if isinstance(novos, list) and novos:
+            st["sugestoes"] = {"modo": "novos", "itens": novos[:12]}
+            chat_add(st, "assistant", "Achei %d casos de teste no Azure e %d casos novos que a IA sugere. Decida se quer adicionar." % (len(casos), len(novos)))
+        else:
+            chat_add(st, "assistant", "Achei %d casos de teste ligados ao item no Azure. Revise e clique em Aceitar e testar." % len(casos))
+        st.update(status="casos", fase=None)
+        step(st, "verdict", "%d casos de teste do Azure prontos para você revisar" % len(casos))
+        return
+    step(st, "step", nome_motor() + " pensando nos casos de teste (leva um ou dois minutos)")
+    store.save_run(st)
+    casos = _propor(st, data, p, instrucao)
+    if not isinstance(casos, list) or not casos:
+        raise RuntimeError(_erro_copilot(casos[1] if isinstance(casos, tuple) else "", st["turno"]))
+    st.update(casos=casos, status="casos", fase=None, resultado=None, curto=None, final=None, publicado=None, testplan=None,
+              sugestoes=None if instrucao else {"modo": "criar", "itens": []})
+    chat_add(st, "assistant", "Montei %d casos de teste. O item não tem Test Cases no Azure: decida se quer criá-los lá. Revise e clique em Aceitar e testar." % len(casos) if not instrucao
+             else "Montei %d casos de teste. Revise, adicione ou remova e clique em Aceitar e testar." % len(casos))
     step(st, "verdict", "%d casos de teste prontos para você revisar" % len(casos))
+
+
+def _criar_no_azure(st, casos):
+    """Cria no Azure os Test Cases que ainda não existem (sem número `tc`) e guarda o número no caso."""
+    cfg, p = store.load(), st.get("pbi") or {}
+    for c in casos:
+        if c.get("tc"):
+            continue
+        novo = azure.create_test_case(cfg["azure_pat"], st["org"], st["projeto"], c["titulo"][:250], c.get("passos"), c["titulo"], p.get("area"), p.get("iteracao"), p.get("url") or "")
+        c["tc"] = novo["id"]
+        store.save_run(st)
+        step(st, "ok", "Test Case %d criado no Azure: %s" % (novo["id"], c["titulo"][:80]))
+
+
+def sugestao(rid, acao, indices=None):
+    """Resposta da pessoa à pergunta dos casos: adicionar | criar | ignorar. Nada é criado no Azure sem o clique."""
+    st = store.load_run(rid)
+    sg = st.get("sugestoes")
+    if not sg or acao not in ("adicionar", "criar", "ignorar"):
+        raise RuntimeError("Não há pergunta pendente neste teste.")
+    if busy(st):
+        raise RuntimeError("Este teste está rodando.")
+    if sg["modo"] == "criar":  # os casos propostos já estão na lista; "criar" cria os que ainda não existem no Azure
+        if acao == "criar":
+            _criar_no_azure(st, st["casos"])
+    else:
+        itens = sg["itens"]
+        sel = [itens[i] for i in (indices if indices is not None else range(len(itens))) if isinstance(i, int) and 0 <= i < len(itens)]
+        if acao != "ignorar" and sel:
+            novos = [dict(c) for c in sel]
+            st["casos"] = (st.get("casos") or []) + novos
+            if acao == "criar":
+                _criar_no_azure(st, novos)
+    st["sugestoes"] = None
+    step(st, "ok", {"ignorar": "Seguindo sem mudar os casos do Azure", "adicionar": "Casos adicionados ao teste", "criar": "Casos adicionados e criados no Azure"}[acao])
+    return st
 
 
 def _erro_copilot(saida, turno):
@@ -448,24 +533,126 @@ def _testar(st, data, instrucao):
         "--output-dir", os.path.join(d, "shots")] + (["--headless"] if os.environ.get("QA_HEADLESS") else []) + (["--executable-path", chrome()] if chrome() else ["--browser", "chromium"])}}}
     mcp_path = os.path.join(d, "mcp.json")
     store.write_private(mcp_path, json.dumps(mcp))
-    casos = "\n".join("%d. %s%s" % (i + 1, c["titulo"], (" — " + c["passos"]) if c.get("passos") else "") for i, c in enumerate(st.get("casos") or [])) or "(nenhum: extraia os requisitos da PBI)"
+    todos_casos = st.get("casos") or []
+    pend = [c for c in todos_casos if not c.get("feito")]  # os que já passaram numa rodada anterior não são testados de novo
+    casos = "\n".join("%d. %s%s" % (i + 1, c["titulo"], (" — " + c["passos"]) if c.get("passos") else "") for i, c in enumerate(pend)) or "(nenhum: extraia os requisitos da PBI)"
     prompt = PROMPT.format(env=data["env_url"], id=wid, tipo=p["tipo"], titulo=p["titulo"], descricao=p["descricao"] or "(vazia)",
                            criterios=p["criterios"] or "(sem critérios: use a descrição)", repro=p["repro"] or "(n/a)", pre="t%d-" % st["turno"],
                            comentarios="\n".join("- " + c for c in p["comentarios"]) or "(nenhum)", casos=casos, conversa=_conversa(st, instrucao))
-    step(st, "step", "3. " + nome_motor() + " testando %d casos na tela (pode levar alguns minutos)" % len(st.get("casos") or []))
+    step(st, "step", "3. " + nome_motor() + " testando %d casos na tela (pode levar alguns minutos)" % len(pend)
+         + (" (%d que já passaram não são refeitos)" % (len(todos_casos) - len(pend)) if len(pend) < len(todos_casos) else ""))
     chat_add(st, "assistant", "Começando o teste na tela." if not instrucao else "Entendi, refazendo o teste com o seu comando.")
     store.save_run(st)
     saida = _copilot(st, prompt, mcp_path)
     res = _parse(saida)
     if not res:
         raise RuntimeError(_erro_copilot(saida, st["turno"]))
-    final, motivos = decide(res)
     todos = coletar_prints(d)
+    prints = [n for n in todos if n.startswith("t%d-" % st["turno"])] or todos
+    if todos_casos:
+        alinh = _alinhar(pend, res.get("requisitos") or [])
+        novos = iter(alinh)
+        if len(pend) < len(todos_casos):  # junta o resultado dos que já tinham passado
+            res["requisitos"] = [dict(c["ultimo"]) if c.get("feito") and c.get("ultimo") else next(novos) or
+                                 {"texto": c["titulo"], "status": "nao_verificavel", "evidencia": "Sem resultado deste caso nesta rodada."} for c in todos_casos]
+            antigos = [n for c in todos_casos if c.get("feito") and c.get("ultimo") for n in list(c["ultimo"].get("prints") or []) + [c["ultimo"].get("print")] if n in todos]
+            prints = list(dict.fromkeys(antigos + prints))
+        for c, q in zip(todos_casos, _alinhar(todos_casos, res.get("requisitos") or [])):  # marca quem passou: na próxima rodada não precisa refazer
+            if q and q.get("status") == "atendido":
+                c["feito"], c["ultimo"] = True, q
+            else:
+                c.pop("feito", None)
+                c.pop("ultimo", None)
+        st["casos"] = todos_casos
+    final, motivos = decide(res)
     st.update(resultado=res, final=final, motivos=motivos, curto=curto(res, final, motivos), publicado=None, comentario_url=None, fase=None,
-              prints=[n for n in todos if n.startswith("t%d-" % st["turno"])] or todos, status="pronto")
+              prints=prints, status="pronto")
     st["bugs"] = [b for b in st.get("bugs") or [] if b.get("status") == "criado"] + bugs_propostos(st)
+    testplan_preparar(st)
     chat_add(st, "assistant", "%s. %s" % (st["curto"]["titulo"], res.get("resumo", "")))
     step(st, "verdict", "Veredito: " + st["curto"]["titulo"])
+    testplan_auto(st["id"])
+
+
+def _alinhar(casos, reqs):
+    """Resultado de cada caso: por posição se a IA devolveu um por caso, senão pelo título (None onde não há)."""
+    if len(reqs) == len(casos):
+        return list(reqs)
+    por = {q.get("texto"): q for q in reqs}
+    return [por.get(c["titulo"]) for c in casos]
+
+
+OUTCOME = {"atendido": "Passed", "nao_atendido": "Failed"}  # "não deu para validar" não é gravado: o caso continua sem resultado no Test Plan
+
+
+def testplan_preparar(st):
+    """Casos que vieram de Test Cases do Azure -> o que seria gravado no Test Plan. Modo (configuração): nao, confirmar (padrão) ou auto."""
+    modo = store.load().get("testplan_modo") or "confirmar"
+    casos = st.get("casos") or []
+    reqs = (st.get("resultado") or {}).get("requisitos") or []
+    gravados = st.get("tp_gravados") or {}
+    itens = []
+    for c, q in zip(casos, _alinhar(casos, reqs)):
+        if not c.get("tc") or not q:
+            continue
+        ps = [n for n in dict.fromkeys(list(q.get("prints") or []) + [q.get("print")]) if n in st.get("prints", [])]
+        itens.append({"tc": c["tc"], "titulo": c["titulo"], "status": q.get("status"), "resultado": OUTCOME.get(q.get("status")), "evidencia": str(q.get("evidencia") or ""), "prints": ps})
+        itens[-1]["gravado"] = gravados.get(str(c["tc"])) == itens[-1]["resultado"]  # já gravado com este mesmo resultado: não grava de novo
+    if modo == "nao" or not [i for i in itens if i.get("resultado") and not i["gravado"]]:
+        st["testplan"] = None
+        return
+    st["testplan"] = {"status": "pendente", "itens": itens, "modo": modo}
+
+
+def testplan_auto(rid):
+    """Modo "auto": grava no Test Plan assim que o teste termina. O teste já terminou: o erro aparece no cartão e dá para tentar de novo."""
+    st = store.load_run(rid)
+    if (st.get("testplan") or {}).get("modo") != "auto":
+        return
+    try:
+        registrar_testplan(rid)
+    except Exception as e:  # noqa: BLE001
+        st = store.load_run(rid)
+        st["testplan"].update(status="erro", erro=str(e)[:400])
+        step(st, "error", "Test Plan: " + str(e)[:200])
+
+
+def registrar_testplan(rid):
+    """Grava no Test Plan do Azure: execução com resultado (Passou/Falhou) e prints de cada Test Case. Só quando a pessoa confirma (ou no modo auto)."""
+    st = store.load_run(rid)
+    tp = st.get("testplan")
+    if not tp or tp.get("status") not in ("pendente", "erro"):
+        raise RuntimeError("Não há nada a registrar no Test Plan neste teste.")
+    itens = [i for i in tp["itens"] if i.get("resultado") and not i.get("gravado")]
+    if not itens:
+        raise RuntimeError("Nenhum caso novo foi confirmado na tela (passou ou falhou), então não há resultado a gravar.")
+    cfg, d = store.load(), store.run_dir(rid)
+    try:
+        pontos = azure.pontos_de_teste(cfg["azure_pat"], st["org"], st["projeto"], [i["tc"] for i in itens])
+    except RuntimeError as e:
+        if " 401" in str(e) or " 403" in str(e):
+            raise RuntimeError("O token do Azure não tem a permissão Test Management (Read & write). Crie um token com ela e atualize em Configurações.")
+        raise
+    sem = [i["tc"] for i in itens if i["tc"] not in pontos]
+    itens = [i for i in itens if i["tc"] in pontos]
+    if not itens:
+        raise RuntimeError("Os casos não estão em nenhum plano de teste (suíte) do Azure, então não há onde gravar.")
+    res = {}
+    for i in itens:
+        ps = []
+        for n in i["prints"]:
+            with open(os.path.join(d, "shots", n), "rb") as f:
+                ps.append((n, f.read()))
+        res[i["tc"]] = {"resultado": i["resultado"], "comentario": i["evidencia"] or "Testado pelo FTD automações QA.", "prints": ps}
+    nome = "FTD QA - %s %s - %s" % (st.get("tipo", "Item"), st["wid"], time.strftime("%d/%m/%Y %H:%M"))
+    run = azure.registrar_execucao(cfg["azure_pat"], st["org"], st["projeto"], nome, {i["tc"]: pontos[i["tc"]] for i in itens}, res)
+    x = pontos[itens[0]["tc"]]
+    tp.update(status="registrado", erro=None, run=run, plano=x["plano_nome"], suite=x["suite_nome"], sem_ponto=sem, registrado=time.strftime("%Y-%m-%d %H:%M:%S"),
+              url="https://dev.azure.com/%s/%s/_testManagement/runs?runId=%d" % (urllib.parse.quote(st["org"]), urllib.parse.quote(st["projeto"]), run))
+    st["testplan"] = tp
+    st["tp_gravados"] = dict(st.get("tp_gravados") or {}, **{str(i["tc"]): i["resultado"] for i in itens})
+    step(st, "ok", "Test Plan: execução %d gravada (%d casos, plano %s)" % (run, len(itens), x["plano_nome"]))
+    return tp
 
 
 def bugs_propostos(st):

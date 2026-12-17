@@ -11,7 +11,7 @@ try:
         VERSAO = int(_f.read().strip())  # sobe a cada mudança do agente; o site compara e avisa para atualizar
 except (OSError, ValueError):
     VERSAO = 1
-CAMPOS = ("azure_pat", "copilot_token", "copilot_cmd", "modelo", "motor")
+CAMPOS = ("azure_pat", "copilot_token", "copilot_cmd", "modelo", "motor", "testplan_modo")
 
 
 def get(p):
@@ -55,7 +55,7 @@ def post(p, data):
     j = "application/json"
     try:
         if p == "/api/config":
-            campos = ("modelo",) if store.PAINEL else CAMPOS  # no painel as credenciais ficam só em Configurações
+            campos = ("modelo", "testplan_modo") if store.PAINEL else CAMPOS  # no painel as credenciais ficam só em Configurações
             store.save({k: data[k] for k in campos if k in data})
             return 200, {"ok": True}, j
         if p == "/api/testar":
@@ -83,8 +83,14 @@ def post(p, data):
             engine.cancelar_bug(rid, int(i))
             return 200, {"ok": True}, j
         if p.startswith("/api/casos/"):
-            engine.rodar(p.split("/")[3], data.get("casos"))
+            engine.rodar(p.split("/")[3], data.get("casos"), bool(data.get("tudo")))
             return 200, {"ok": True}, j
+        if p.startswith("/api/sugestao/"):
+            engine.sugestao(p.split("/")[3], data.get("acao"), data.get("indices"))
+            return 200, {"ok": True}, j
+        if p.startswith("/api/testplan/"):
+            tp = engine.registrar_testplan(p.split("/")[3])
+            return 200, {"ok": True, "url": tp.get("url")}, j
         if p.startswith("/api/parar/"):
             engine.parar(p.split("/")[3])
             return 200, {"ok": True}, j

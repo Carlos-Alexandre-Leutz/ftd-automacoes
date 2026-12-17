@@ -41,6 +41,8 @@ FIELDS = {
     "BUG_BASE_BRANCH": ("revisao", "Branch de homologação dos bugs (padrão: homolog)", False),
     "BUG_MAX_TENTATIVAS": ("revisao", "Bugs: máximo de tentativas de correção automática (1 a 10, padrão 3)", False),
     "QA_ENV_URL": ("qa", "Link do ambiente de QA (ex.: https://qa-vulcano.ftd.com.br/usuario/pendencia)", False),
+    "QA_MODEL": ("qa", "Modelo do Claude na aba QA (padrão sonnet)", False),
+    "QA_EFFORT": ("qa", "Esforço do Claude na aba QA: low, medium, high (padrão low)", False),
     "UI_TEST_LOGIN": ("revisao", "Teste na tela: usuário Master do Vulcano local", False),
     "UI_TEST_PASSWORD": ("revisao", "Teste na tela: senha (no local qualquer uma vale; padrão 123456)", False),
     "UI_TEST_URL": ("revisao", "Teste na tela: endereço do Vulcano local (padrão http://localhost:8080)", False),

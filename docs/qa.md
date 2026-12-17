@@ -100,3 +100,7 @@ Local sem instalar: `python3 qa/server.py` (Node 20+ e `cd qa && npm install && 
 - Test Plan: caso já gravado com o mesmo resultado (`tp_gravados`) não é gravado de novo; só entra quando o resultado muda (ex.: Falhou, depois Passou).
 - O "Passo a passo" mostra só a rodada atual (os que passaram antes aparecem em "Resultado por caso" com a evidência e os prints da rodada em que passaram).
 - Testado só com Azure e IA simulados (planejamento com/sem Test Cases, perguntas, rodadas parciais); não rodou ainda com o Azure real.
+
+## Modelo e esforço
+- **Dentro do painel** (aba QA) o Claude roda com `--model sonnet --effort low`, como o resto do painel (`docs/infra.md`). Mudam em Configurações > qa: `QA_MODEL` e `QA_EFFORT`. Valem para a aba QA do painel, não para o agente avulso.
+- **Agente avulso:** não fixa esforço; o modelo só vai se o campo "Modelo" da Configuração estiver preenchido (senão, o padrão da conta da pessoa).

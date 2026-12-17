@@ -19,7 +19,9 @@ import store  # noqa: E402
 
 def _fonte():
     e = azdo.ENV
-    return {"azure_pat": e.get("AZDO_PAT", ""), "motor": "claude", "env_url": e.get("QA_ENV_URL", "")}
+    # dentro do painel o QA usa sonnet com esforço baixo (como o resto do painel), configurável em Configurações; o agente avulso não fixa nada
+    return {"azure_pat": e.get("AZDO_PAT", ""), "motor": "claude", "env_url": e.get("QA_ENV_URL", ""),
+            "modelo": e.get("QA_MODEL") or "sonnet", "esforco": e.get("QA_EFFORT") or "low"}
 
 
 store.usar_painel(os.path.join(HERE, "..", "runs", "qa"), _fonte)

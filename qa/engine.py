@@ -352,7 +352,8 @@ def _copilot(st, prompt, mcp_path):
     claude = motor(cfg) == "claude"
     if claude:
         cmd = [claude_bin(), "-p", prompt, "--output-format", "stream-json", "--verbose"] + (
-            ["--mcp-config", mcp_path, "--strict-mcp-config", "--allowedTools", "mcp__playwright"] if mcp_path else []) + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
+            ["--mcp-config", mcp_path, "--strict-mcp-config", "--allowedTools", "mcp__playwright"] if mcp_path else []) + (["--model", cfg["modelo"]] if cfg.get("modelo") else []) + (
+            ["--effort", cfg["esforco"]] if cfg.get("esforco") else [])
         env = _env_claude()
     else:
         cmd = copilot_cmd(cfg) + ["-p", prompt] + (["--additional-mcp-config", "@" + mcp_path, "--allow-tool", "playwright"] if mcp_path else []) + [

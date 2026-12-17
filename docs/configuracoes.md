@@ -20,7 +20,7 @@ Preenche e testa tudo, sem editar arquivos. Cada cartão tem **Salvar** e **Test
 | azure | `AZDO_ORG`, `AZDO_PROJECT`, `AZDO_REPO`, `AZDO_WORK_PROJECT`, `AZDO_TEAM`, `AZDO_PAT` (segredo). PAT: Code, Pull Request Threads e Work Items, Read & write |
 | bitbucket | `BB_WORKSPACE` (padrão ftd-desenvolvimento), `BB_REPO` (vulcano), `BB_EMAIL`, `BB_TOKEN` (segredo), `BB_AUTO_APPROVE` |
 | avisos | `PR_CHECK_MINUTES` 1, `MEETING_ALERT_MINUTES` 5, `BUG_REMIND_MINUTES` 5, `TEAMS_REMIND_MINUTES` 5, `PR_REMIND_MINUTES` 5 |
-| qa | `QA_ENV_URL`: link do ambiente do QA, cadastrado uma vez (login e senha não existem mais: o login é sempre manual) para a aba QA ([qa.md](qa.md)) |
+| qa | `QA_MODEL` (padrão sonnet) e `QA_EFFORT` (padrão low): modelo e esforço do Claude na aba QA do painel; `QA_ENV_URL`: link do ambiente do QA, cadastrado uma vez (login e senha não existem mais: o login é sempre manual) para a aba QA ([qa.md](qa.md)) |
 | revisao | `REVIEW_PRS` (padrão desligado), `AUTO_APPROVE` (padrão 1), `BUG_AUTO` (1), `BUG_BASE_BRANCH` (homolog), `BUG_MAX_TENTATIVAS` (3), `BUG_QA_NAME`, `UI_TEST` (1), `UI_TEST_PRS` (1), `UI_TEST_LOGIN`, `UI_TEST_PASSWORD` (123456), `UI_TEST_URL` (http://localhost:8080), `UI_TEST_CLONE` (~/code/vulcano-bb), `UI_TEST_CLONE_AZ` (~/code/vulcano), `UI_TEST_URL_AZ` (http://localhost) |
 | outlook | `AGENDA_ICS_URL` (segredo) |
 | horometro | `HOROMETRO_URL` + conexão colada (não é chave do `.env`) |

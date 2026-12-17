@@ -10,11 +10,14 @@ import urllib.parse
 import urllib.request
 
 LINK = re.compile(r"https?://(?:dev\.azure\.com/([^/]+)|([^./]+)\.visualstudio\.com)/([^/]+)/(?:[^/]+/)*?_workitems/edit/(\d+)", re.I)
+# Taskboard, backlog e quadros abrem o item por ?workitem=ID (ou &workitem=ID)
+LINK_QUADRO = re.compile(r"https?://(?:dev\.azure\.com/([^/]+)|([^./]+)\.visualstudio\.com)/([^/?#]+)/[^?#]*\?(?:[^#]*&)?(?:workitem|workItemId)=(\d+)", re.I)
 
 
 def parse_link(url):
-    """Link do item (PBI, Bug...) -> (org, projeto, id)."""
-    m = LINK.search(urllib.parse.unquote(url or ""))
+    """Link do item (PBI, Bug...) -> (org, projeto, id). Aceita _workitems/edit/ID e links de quadro com ?workitem=ID."""
+    u = urllib.parse.unquote(url or "")
+    m = LINK.search(u) or LINK_QUADRO.search(u)
     if not m:
         raise ValueError("Link do item não reconhecido. Use algo como https://dev.azure.com/org/projeto/_workitems/edit/123")
     return m.group(1) or m.group(2), m.group(3), int(m.group(4))

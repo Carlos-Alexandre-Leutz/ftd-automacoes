@@ -104,3 +104,6 @@ Local sem instalar: `python3 qa/server.py` (Node 20+ e `cd qa && npm install && 
 ## Modelo e esforço
 - **Dentro do painel** (aba QA) o Claude roda com `--model sonnet --effort low`, como o resto do painel (`docs/infra.md`). Mudam em Configurações > qa: `QA_MODEL` e `QA_EFFORT`. Valem para a aba QA do painel, não para o agente avulso.
 - **Agente avulso:** não fixa esforço; o modelo só vai se o campo "Modelo" da Configuração estiver preenchido (senão, o padrão da conta da pessoa).
+
+## Links aceitos
+- O link do item pode ser `.../_workitems/edit/ID` ou um link de quadro (taskboard, backlog) com `?workitem=ID` (`azure.parse_link`). O projeto é o segmento logo depois da organização.

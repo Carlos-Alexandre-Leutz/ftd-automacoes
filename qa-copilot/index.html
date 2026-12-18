@@ -46,13 +46,13 @@
   .chat .m { padding:6px 10px; border-radius:10px; max-width:88%; overflow-wrap:anywhere; white-space:pre-wrap }
   .chat .assistant { background:var(--card); border:1px solid var(--line); align-self:flex-start }
   .chat .user { background:var(--ok); color:#fff; align-self:flex-end }
-  .chat .tool { color:var(--muted); font-size:12px; align-self:flex-start; font-family:ui-monospace,monospace; padding:0 }
+  .chat .tool { color:var(--muted); font-size:13px; align-self:flex-start; padding:0 }
   .chat .m small { opacity:.6; margin-left:6px }
   .beta { font-size:11px; font-weight:600; text-transform:uppercase; color:var(--warn); border:1px solid var(--warn); border-radius:6px; padding:1px 6px; vertical-align:middle; margin-left:6px }
   ol.tuto > li, ul.tuto > li { margin:6px 0 } code { background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:13px }
   .tipo { font-size:12px; font-weight:600; border-radius:6px; padding:1px 7px; border:1px solid var(--line); flex:none } .tipo.bug { color:var(--bad); border-color:var(--bad) } .tipo.pbi { color:var(--ok); border-color:var(--ok) }
   .etapas { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0; font-size:13px; color:var(--muted) } .etapas .at { color:var(--text); font-weight:600 } .etapas .ok { color:var(--ok) }
-  .caso { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 } .caso input { flex:1 1 220px; width:auto }
+  .caso { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 } .caso input[type=text], .caso input:not([type]) { flex:1 1 220px; width:auto } .caso input[type=checkbox] { flex:0 0 auto; width:auto; margin:auto 2px } .caso.off input:not([type=checkbox]) { opacity:.45 }
   textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px }
   input[type=text], input[type=password], input:not([type]) { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit; width:100% }
   label { display:block; font-size:13px; color:var(--muted); margin:8px 0 2px }
@@ -182,10 +182,19 @@ function casosPanel(r) {
   if (!novo && !(r.casos || []).length) return r.status === "erro" || r.status === "parado" ? `<div class="acts"><button class="go" data-crun="${r.id}">Rodar novamente</button></div>` : "";
   return `<div class="sec">Casos de teste</div>
     <div class="muted">${novo ? "O Copilot leu o item e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
-    ${lista.map((c, i) => `<div class="caso"><input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
-    <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : "Rodar novamente"}</button></div>`;
+    ${lista.map((c, i) => `<div class="caso${c.rodar === false ? " off" : ""}"><input type="checkbox" data-cx="${r.id}" data-i="${i}" ${c.rodar === false ? "" : "checked"} title="Marcado: roda este caso. Desmarcado: fica na lista mas não roda"><input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
+    <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="go" data-call="${r.id}">Marcar/desmarcar todos</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : "Rodar novamente"} (${lista.filter(c => c.rodar !== false).length})</button></div>`;
 }
 const shot = (r, f) => `${BASE}/shot/${r.id}/${encodeURIComponent(f)}`;
+
+function refazBox(r) {
+  const nv = ((r.resultado || {}).requisitos || []).filter(q => q.status === "nao_verificavel" && typeof q.caso === "number");
+  if (!nv.length) return "";
+  const pesado = nv.some(q => q.motivo === "tokens" || q.motivo === "passos");
+  return `<div class="todo"><b>⚠️ ${nv.length} caso(s) a IA não conseguiu verificar. Teste manualmente ou refaça só eles.</b>
+    ${nv.map(q => `<div class="li"><span>👉</span><span>${esc(q.texto)}: ${esc(q.evidencia)}</span></div>`).join("")}
+    <div class="acts"><button class="pr" data-refaz="${r.id}">Refazer só os não verificados</button>${pesado ? `<button class="go" data-refaz="${r.id}" data-amp="1" title="Dobra o limite de tokens de cada caso nesta tentativa (gasta mais do plano do Claude)">Refazer com limite maior (2×)</button>` : ""}</div></div>`;
+}
 
 function result(r) {
   const c = r.curto, res = r.resultado, cls = r.final === "aprovar" ? "ok" : r.final === "alterar" ? "bad" : "";
@@ -194,6 +203,7 @@ function result(r) {
       <div class="li"><span>🎯</span><span>${esc(c.acao)}</span></div></div>
     <div class="sec">Resumo</div><div class="box">${esc(res.resumo || "")}</div>
     ${(res.explicacao || []).length ? `<div class="sec">O que foi testado</div><div class="box">${res.explicacao.map(x => `<div class="li"><span>•</span><span>${esc(x)}</span></div>`).join("")}</div>` : ""}
+    ${refazBox(r)}
     <div class="sec">Resultado por caso de teste</div><div class="box">${(res.requisitos || []).map(q => `<div class="li"><span>${REQ[q.status] || "⚠️"}</span><span><b>${esc(q.texto)}</b> — ${esc(q.evidencia)}
         ${q.print && (r.prints || []).includes(q.print) ? `<br><a href="${shot(r, q.print)}" target="_blank" rel="noopener"><img class="shot" src="${shot(r, q.print)}"></a>` : ""}</span></div>`).join("") || '<span class="muted">Nenhum requisito.</span>'}</div>
     ${(res.passos || []).length ? `<div class="sec">Passo a passo</div><div class="box">${res.passos.map((x, i) => `<div style="margin:8px 0"><b>${i + 1}.</b> ${esc(x.descricao)}${x.print && (r.prints || []).includes(x.print) ? `<br><a href="${shot(r, x.print)}" target="_blank" rel="noopener"><img class="shot" src="${shot(r, x.print)}"></a>` : ""}</div>`).join("")}</div>` : ""}
@@ -258,10 +268,14 @@ async function refresh() {
   document.querySelectorAll("details.run").forEach(d => d.addEventListener("toggle", () => { d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id); paintChats(); }));
   document.querySelectorAll("input[data-ct]").forEach(i => i.oninput = () => { cdraft[i.dataset.ct].list[i.dataset.i].titulo = i.value; });
   document.querySelectorAll("input[data-cp]").forEach(i => i.oninput = () => { cdraft[i.dataset.cp].list[i.dataset.i].passos = i.value; });
+  document.querySelectorAll("input[data-cx]").forEach(i => i.onchange = () => { cdraft[i.dataset.cx].list[i.dataset.i].rodar = i.checked; lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-call]").forEach(b => b.onclick = () => { const l = cdraft[b.dataset.call].list, v = l.some(c => c.rodar === false); l.forEach(c => c.rodar = v); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { cdraft[b.dataset.cdel].list.splice(b.dataset.i, 1); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-cadd]").forEach(b => b.onclick = () => { cdraft[b.dataset.cadd].list.push({titulo: "", passos: "", origem: "manual"}); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-crun]").forEach(b => b.onclick = async () => { const id = b.dataset.crun; b.disabled = true;
     try { await api("/api/casos/" + id, cdraft[id] ? {casos: cdraft[id].list} : {}); delete cdraft[id]; delete drafts[id]; opened.add(id); } catch (e) { b.disabled = false; alert(e.message); return; } lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-refaz]").forEach(b => b.onclick = async () => { b.disabled = true;
+    try { await api("/api/refazer/" + b.dataset.refaz, {ampliar: !!b.dataset.amp}); } catch (e) { b.disabled = false; alert(e.message); return; } lastSig = ""; refresh(); });
   const bk = k => { const [id, i] = k.split("|"); return [RUNS.find(r => r.id === id), +i]; };
   const rer = () => { lastSig = ""; refresh(); };
   document.querySelectorAll("input[data-bt]").forEach(x => x.oninput = () => { const [r, i] = bk(x.dataset.bt); bugState(r, i).titulo = x.value; });

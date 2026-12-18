@@ -128,6 +128,9 @@ class H(BaseHTTPRequestHandler):
             if p.startswith("/api/casos/"):
                 engine.rodar(p.split("/")[3], data.get("casos"))
                 return self._send(200, {"ok": True})
+            if p.startswith("/api/refazer/"):
+                engine.refazer(p.split("/")[3], bool(data.get("ampliar")))
+                return self._send(200, {"ok": True})
             if p.startswith("/api/parar/"):
                 engine.parar(p.split("/")[3])
                 return self._send(200, {"ok": True})

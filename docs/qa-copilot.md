@@ -1,0 +1,37 @@
+# QA Copilot (pasta `qa-copilot/`)
+
+Cópia **congelada** do FTD automações QA como estava na quarta, 16/12, às 16:24 (commit `007f9ce`), **antes** de o Claude Code virar motor. Funciona **só com o GitHub Copilot** (o plano gratuito serve), não usa o plano do Claude e não depende do painel nem do `.env`. É independente de `qa/` (a aba QA do painel, que usa Claude): não edite uma esperando mudar a outra.
+
+## O que tem
+- Tutorial "Primeira vez por aqui?" e, em cada campo, "Como pegar este token" (Azure DevOps e GitHub com "Copilot Requests").
+- Instaladores para baixar: `instalar-ftd-qa-copilot.sh` (Linux) e `instalar-ftd-qa-copilot.cmd` (Windows), gerados por `qa-copilot/empacotar.sh`.
+- Gera os casos de teste **pela PBI/Bug** (não lê Test Cases ligados no Azure); a execução para na revisão: dá para **editar, remover e adicionar casos** antes de "Aceitar e testar".
+- Chat com o Copilot em cada teste.
+- Comentário **editável com prévia e prints**: nada vai ao Azure sozinho, só pelo botão "Comentar na PBI", depois de revisar.
+- Item PBI ou Bug, cards de bug com editar/prévia/abrir no Azure.
+
+## Onde abrir
+**Fora do painel**, por decisão do dono (não tem aba nem rota no painel do FTD automações; não repassar pelo `dashboard.py`).
+- **Local:** `python3 qa-copilot/server.py` (ou o serviço `ftd-qa-copilot` do instalador) e `http://127.0.0.1:8791`.
+- **No site:** `https://carlos-alexandre-leutz.github.io/ftd-automacoes/qa-copilot/` (tela com o instalador para baixar; fala direto com o agente local na 8791). Só existe depois de um push na master (workflow `pages.yml`).
+
+## Isolamento (para rodar junto do `qa/`)
+| | `qa/` | `qa-copilot/` |
+|---|---|---|
+| Porta | 8790 | **8791** (`QA_PORT`) |
+| Serviço Linux | `ftd-qa` | `ftd-qa-copilot` |
+| Tarefa Windows | `FTD automacoes QA` | `FTD automacoes QA Copilot` |
+| Dados | `~/.local/share/ftd-qa` | `~/.local/share/ftd-qa-copilot` |
+| Config e tokens | `~/.config/ftd-qa` | `~/.config/ftd-qa-copilot` (cadastre os tokens de novo) |
+| Site | `.../ftd-automacoes/qa/` | `.../ftd-automacoes/qa-copilot/` |
+
+## Regras
+- **Login só manual:** não há campos de login/senha nem a caixa "Entrar eu mesmo"; `server.py` força `manual=True`. A cada teste abre uma janela, a pessoa entra e a sessão fica guardada em `~/.config/ftd-qa-copilot/sessoes/`.
+- **Copilot CLI:** o `/usr/bin/copilot` do VS Code (`copilot-shim`) não serve e é ignorado (aparece "Copilot CLI instalado" em "Falta configurar"). Sem o CLI instalado pelo instalador, aponte `copilot_cmd` em `~/.config/ftd-qa-copilot/config.json` para `node .../@github/copilot/npm-loader.js`.
+- Mesmas regras de `qa.md` sobre login manual, nada de senha no QA, só `127.0.0.1` e um teste por vez.
+- Não adicionar motor Claude aqui: o objetivo é ser barato (conta gratuita do Copilot).
+- Suba o número de `versao.txt` ao mudar `server.py`, `engine.py`, `azure.py`, `store.py` ou `login.js`.
+- O workflow `.github/workflows/pages.yml` publica esta pasta em `/qa-copilot/` (só vale depois de um push na master).
+
+## Não verificado
+- O agente sobe e responde (`/api/versao`, tela). **Não rodei um teste de ponta a ponta** (instalação, token do Copilot, teste na tela, comentário na PBI).

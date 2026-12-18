@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA Copilot · FTD automações</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec;
+          --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d; --idle:#6a7385; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140;
+            --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66; --idle:#98a1b3; } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 48px }
+  h1 { font-size:20px; margin:0 0 4px }
+  .sub { color:var(--muted); margin-bottom:16px } .muted { color:var(--muted) } a { color:inherit }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px 16px; margin-bottom:16px }
+  .card.pad { padding:12px 16px }
+  details.run { border-top:1px solid var(--line) } details.run:first-child { border-top:0 }
+  summary { cursor:pointer; padding:12px 0; display:flex; gap:10px; align-items:baseline; list-style:none }
+  details.ajuda { margin-top:6px; font-size:13px } details.ajuda summary { padding:2px 0; color:var(--muted) } details.ajuda ol { margin:4px 0 4px 18px; padding:0 }
+  summary::-webkit-details-marker { display:none }
+  summary::before { content:"▸"; color:var(--muted); flex:none } details[open] > summary::before { content:"▾" }
+  .ttl { overflow-wrap:anywhere; flex:1 }
+  .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); flex:none; white-space:nowrap }
+  .tag.aprovar { color:var(--ok); border-color:var(--ok) }
+  .tag.comentar, .tag.rodando, .tag.na_fila { color:var(--warn); border-color:var(--warn) }
+  .tag.alterar, .tag.erro { color:var(--bad); border-color:var(--bad) }
+  .body { padding:0 0 14px 18px }
+  .sec { font-size:13px; color:var(--muted); margin:14px 0 4px }
+  .box { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 12px; overflow-wrap:anywhere }
+  .box.scroll { max-height:260px; overflow:auto; white-space:pre-wrap }
+  .todo { border:1px solid var(--line); border-left:4px solid var(--warn); border-radius:8px; padding:10px 12px; margin:10px 0 }
+  .todo.ok { border-left-color:var(--ok) } .todo.bad { border-left-color:var(--bad) }
+  code { font:13px ui-monospace,monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:1px 6px; overflow-wrap:anywhere }
+  .li { display:flex; gap:8px; padding:2px 0 } .li > span:last-child { overflow-wrap:anywhere }
+  .acts { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:10px }
+  button { border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; color:#fff; background:var(--idle) }
+  button.go { background:var(--warn) } button.pr { background:var(--ok) } button.stop { background:var(--bad) } button:disabled { opacity:.5; cursor:default }
+  .row { display:flex; gap:10px; padding:3px 0; align-items:baseline } .row .t { color:var(--muted); font-variant-numeric:tabular-nums; width:48px; flex:none }
+  .row .ic { width:16px; flex:none; text-align:center } .row.ok .ic, .row.verdict .ic { color:var(--ok) } .row.error .ic { color:var(--bad) }
+  .row .m { overflow-wrap:anywhere }
+  .empty { padding:16px 0 }
+  .chat { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; max-height:340px; overflow:auto; display:flex; flex-direction:column; gap:6px }
+  .chat .m { padding:6px 10px; border-radius:10px; max-width:88%; overflow-wrap:anywhere; white-space:pre-wrap }
+  .chat .assistant { background:var(--card); border:1px solid var(--line); align-self:flex-start }
+  .chat .user { background:var(--ok); color:#fff; align-self:flex-end }
+  .chat .tool { color:var(--muted); font-size:12px; align-self:flex-start; font-family:ui-monospace,monospace; padding:0 }
+  .chat .m small { opacity:.6; margin-left:6px }
+  .beta { font-size:11px; font-weight:600; text-transform:uppercase; color:var(--warn); border:1px solid var(--warn); border-radius:6px; padding:1px 6px; vertical-align:middle; margin-left:6px }
+  ol.tuto > li, ul.tuto > li { margin:6px 0 } code { background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:13px }
+  .tipo { font-size:12px; font-weight:600; border-radius:6px; padding:1px 7px; border:1px solid var(--line); flex:none } .tipo.bug { color:var(--bad); border-color:var(--bad) } .tipo.pbi { color:var(--ok); border-color:var(--ok) }
+  .etapas { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0; font-size:13px; color:var(--muted) } .etapas .at { color:var(--text); font-weight:600 } .etapas .ok { color:var(--ok) }
+  .caso { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 } .caso input { flex:1 1 220px; width:auto }
+  textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px }
+  input[type=text], input[type=password], input:not([type]) { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit; width:100% }
+  label { display:block; font-size:13px; color:var(--muted); margin:8px 0 2px }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px } @media (max-width:600px) { .grid { grid-template-columns:1fr } }
+  img.shot { max-width:100%; border:1px solid var(--line); border-radius:6px; margin-top:6px }
+</style>
+</head>
+<body>
+<main>
+  <h1>QA · testar item no ambiente <span class="beta">beta<span id="ver"></span></span></h1>
+  <div class="sub" id="sub">Os testes rodam no seu computador. <b>Funciona somente com o GitHub Copilot</b> (com a sua conta; o plano gratuito também funciona, mas com limitações de uso); outros modelos ainda não são suportados. Versão beta: pode ter falhas. Dúvidas ou melhorias: <a href="mailto:carlos.leutz@ftd.com.br">carlos.leutz@ftd.com.br</a>.</div>
+
+  <details id="baixar" class="card pad"><summary style="padding:0"><b>Primeira vez por aqui?</b>&nbsp;<span class="muted">(baixar e instalar, passo a passo)</span></summary>
+    <p>Os testes rodam no <b>seu</b> computador (seu Copilot, seus acessos). Você instala um pequeno agente uma vez; depois ele inicia sozinho com o computador.</p>
+    <ol class="tuto">
+      <li><b>Baixe o instalador do seu sistema:</b> <span id="dl"></span></li>
+      <li><b>Rode o instalador</b> (sem precisar de administrador; leva alguns minutos, ele baixa o que faltar: Python, Node, o navegador de teste e o Copilot CLI):
+        <ul><li><b>Windows:</b> dê dois cliques em <code>instalar-ftd-qa-copilot.cmd</code>. Se aparecer "O Windows protegeu seu computador", clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b> (o arquivo não tem assinatura digital). Quando a janela mostrar "Pronto!", pode fechá-la.</li>
+        <li><b>Linux:</b> abra o terminal e rode <code>bash ~/Downloads/instalar-ftd-qa-copilot.sh</code> (precisa de <code>python3</code> e <code>curl</code>). Termina com "Pronto! Agente rodando".</li>
+        <li><b>Mac:</b> ainda não há instalador.</li></ul></li>
+      <li><b>Volte a esta página e atualize (F5).</b> Se o Chrome perguntar sobre acessar dispositivos na rede local, clique em <b>Permitir</b>: é assim que o site fala com o agente no seu computador. Este quadro some quando o agente é encontrado.</li>
+      <li><b>Configure os dois tokens</b> em <b>Configuração</b>, acima. Cada campo tem o "Como pegar este token": Azure DevOps (ler e comentar nos itens) e GitHub (para usar o seu Copilot).</li>
+      <li><b>Teste um item (PBI ou Bug):</b> cole o link do item no Azure e o do ambiente, informe login e senha e clique em <b>Ler o item e montar casos de teste</b>. Revise os casos, clique em <b>Aceitar e testar</b>, depois em <b>Revisar comentário</b> e, se estiver bom, <b>Comentar no item</b>.</li>
+    </ol>
+    <p><b>Depois de instalado</b></p>
+    <ul class="tuto"><li><b>Atualizar:</b> quando aparecer "Há uma atualização do agente", baixe o instalador de novo e rode (um teste em andamento é interrompido; seus tokens e histórico ficam).</li>
+      <li><b>Não achou o agente?</b> Linux: <code>systemctl --user status ftd-qa-copilot</code>. Windows: reinicie o computador ou abra o Agendador de Tarefas e rode "FTD automacoes QA Copilot".</li>
+      <li><b>Remover:</b> Linux: <code>bash ~/.local/share/ftd-qa-copilot/app/desinstalar.sh</code>. Windows: <code>powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\ftd-qa-copilot\app\desinstalar.ps1"</code>. Os tokens ficam guardados; o botão <b>Sair</b> da Configuração apaga eles.</li></ul>
+  </details>
+  <div id="atualizar" class="card pad" hidden><b>Há uma atualização do agente</b>
+    <p>Baixe e rode o instalador de novo. Ele reinicia o agente (um teste em andamento é interrompido); sua configuração e o histórico são mantidos.</p><p class="dl"></p></div>
+  <div id="aviso" class="card pad" hidden></div>
+
+  <details class="card pad" id="cfgbox"><summary style="padding:0"><b>Configuração</b>&nbsp;<span class="muted">(fica só neste computador)</span></summary>
+    <div class="grid"><div><label>Token do Azure DevOps (PAT, Work Items: Read &amp; write)</label><input id="azure_pat" type="password" autocomplete="off">
+      <details class="ajuda"><summary>Como pegar este token</summary><ol>
+        <li>No Azure DevOps (dev.azure.com), clique no ícone de <b>User settings</b> (boneco com engrenagem, canto superior direito) e em <b>Personal access tokens</b>.</li>
+        <li>Clique em <b>New Token</b>, dê um nome (ex.: FTD QA) e escolha a organização e a validade.</li>
+        <li>Em <b>Scopes</b>, marque <b>Custom defined</b> e, em <b>Work Items</b>, marque <b>Read &amp; write</b>.</li>
+        <li>Clique em <b>Create</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol></details></div>
+    <div><label>Token do GitHub (conta com Copilot, inclusive o plano gratuito com limites; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off">
+      <details class="ajuda"><summary>Como pegar este token</summary><ol>
+        <li>Acesse <b>github.com/settings/personal-access-tokens</b> (<b>Fine-grained tokens</b>, não o classic) e clique em <b>Generate new token</b>.</li>
+        <li>Dê um nome, deixe como <b>Resource owner</b> a sua conta pessoal e defina uma validade.</li>
+        <li>Em <b>Repository access</b>, deixe <b>Public repositories</b>.</li>
+        <li>Em <b>Permissions</b>, clique em <b>Add permissions</b> e marque <b>Copilot Requests</b>.</li>
+        <li>Clique em <b>Generate token</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol>
+        <span class="muted">A conta precisa ter o GitHub Copilot ativo (o plano gratuito funciona, com limitações de uso).</span></details></div></div>
+    <div class="grid"><div><label>Modelo (opcional)</label><input id="modelo"></div></div>
+    <div class="acts"><button id="salvar" class="go">Salvar</button><button id="sair" class="stop" title="Apaga os tokens e a sessão do ambiente guardados neste computador">Sair (apagar tokens e sessão)</button><span id="cfgmsg" class="muted"></span></div></details>
+
+  <div class="card pad"><b>Testar um item</b> <span class="muted">(PBI ou Bug: o QA identifica o tipo)</span>
+    <label>Link do item (PBI ou Bug) no Azure DevOps</label><input id="pbi_url" placeholder="https://dev.azure.com/org/projeto/_workitems/edit/123">
+    <label>Link do ambiente a testar</label><input id="env_url" placeholder="https://qa-vulcano.ftd.com.br/usuario/pendencia">
+    <div class="muted" style="margin:6px 0">O login é sempre feito por você: ao testar, abre uma janela do navegador, você entra (captcha ou segundo fator, se houver) e a sessão fica guardada para os próximos testes. Nenhuma senha passa por aqui.</div>
+    <div class="acts"><button id="testar" class="go">Ler o item e montar casos de teste</button><span id="msg" class="muted"></span></div></div>
+
+  <div class="card" id="list"><div class="empty muted">Nenhum teste ainda.</div></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const BASE = ["127.0.0.1", "localhost"].includes(location.hostname) ? "" : "http://127.0.0.1:8791";
+const api = (p, b) => fetch(BASE + p, b ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(b)} : {}).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.erro || r.status); return j; });
+const tipoDe = r => r.tipo || (r.pbi && r.pbi.rotulo) || "PBI";
+const STATE = {na_fila:"na fila", rodando:"trabalhando…", casos:"revisar casos", erro:"erro", parado:"parado"};
+const FINAL = {aprovar:"aprovado", alterar:"reprovado", comentar:"inconclusivo"};
+const ICON = {ok:"✓", error:"✗", step:"…", verdict:"➜"};
+const REQ = {atendido:"✅", nao_atendido:"❌", nao_verificavel:"⚠️"};
+let opened = new Set(), lastSig = "", RUNS = [];
+try { for (const k of ["pbi_url", "env_url"]) $(k).value = localStorage.getItem("qa_" + k) || ""; } catch (e) {}
+const drafts = {}, cdraft = {}, bst = {};
+const pend = r => (r.bugs || []).filter(b => b.status === "proposto").length;
+const temBugs = r => (r.bugs || []).length > 0;
+const etapasDe = r => ["Ler o item e propor casos", "Revisar os casos", "Testar na tela"].concat(temBugs(r) ? ["Revisar os bugs"] : [], ["Revisar o comentário", "Comentado"]);
+function etapa(r) {
+  const n = etapasDe(r).length;
+  if (r.status === "pronto") return r.publicado ? n - 1 : pend(r) ? 3 : n - 2;
+  if (r.status === "casos") return 1;
+  if (r.busy) return r.fase === "testar" ? 2 : 0;
+  return (r.casos || []).length ? 1 : 0;
+}
+const etapas = r => { const at = etapa(r); return `<div class="etapas">${etapasDe(r).map((t, i) => `<span class="${i < at ? "ok" : i === at ? "at" : ""}">${i < at ? "✓" : i + 1 + "."} ${t}</span>`).join("")}</div>`; };
+function cd(r) {
+  if (!cdraft[r.id] || cdraft[r.id].turno !== r.turno) cdraft[r.id] = {turno: r.turno, list: (r.casos || []).map(c => ({...c}))};
+  return cdraft[r.id].list;
+}
+const SECS = ["Resumo", "Como reproduzir", "Resultado esperado", "Resultado obtido", "Passo a passo"];
+function previa(r, titulo, texto) {
+  let h = "", lista = false;
+  for (const ln of texto.split("\n")) {
+    const item = ln.startsWith("- "), m = ln.match(/^\s*\[imagem: (.+?)\]\s*$/);
+    if (lista && !item) { h += "</ul>"; lista = false; }
+    if (m) { if ((r.prints || []).includes(m[1])) h += `<p><img class="shot" src="${shot(r, m[1])}"></p>`; }
+    else if (item) { if (!lista) { h += "<ul>"; lista = true; } h += `<li>${esc(ln.slice(2))}</li>`; }
+    else if (SECS.includes(ln.trim())) h += `<p><b>${esc(ln.trim())}</b></p>`;
+    else if (ln.trim()) h += `<p>${esc(ln)}</p>`;
+  }
+  return `<h4 style="margin:4px 0">🐞 ${esc(titulo)}</h4>${h}${lista ? "</ul>" : ""}`;
+}
+function bugState(r, i) {
+  const k = r.id + "|" + i, b = r.bugs[i];
+  if (!bst[k] || bst[k].turno !== r.turno) bst[k] = {turno: r.turno, titulo: b.titulo, texto: b.texto, editar: false, previa: false};
+  return bst[k];
+}
+function bugsHtml(r) {
+  if (!(r.bugs || []).length) return "";
+  const cards = r.bugs.map((b, i) => {
+    const k = r.id + "|" + i;
+    if (b.status === "criado") return `<div class="todo ok"><b>✔ Bug ${b.wid} criado:</b> ${esc(b.titulo)} <a href="${esc(b.url)}" target="_blank" rel="noopener"><button class="go" type="button">Ver bug</button></a></div>`;
+    if (b.status === "cancelado") return `<div class="todo"><span class="muted">Cancelado: ${esc(b.titulo)}</span></div>`;
+    const s = bugState(r, i);
+    return `<div class="todo bad"><div><span class="tipo bug">Bug</span> <span class="tag">${esc(b.severidade)}</span> ${s.editar ? "" : `<b>${esc(s.titulo)}</b>`}</div>
+      ${s.editar ? `<input data-bt="${k}" value="${esc(s.titulo)}" placeholder="Título do bug"><textarea data-bx="${k}" rows="12" style="width:100%;font:inherit;margin-top:6px">${esc(s.texto)}</textarea>
+        <div class="muted">Cada print entra no lugar da linha <code>[imagem: arquivo.png]</code> (apague a linha para tirar o print).</div>` : ""}
+      ${s.previa ? `<div class="box" style="margin-top:6px">${previa(r, s.titulo, s.texto)}</div>` : (s.editar ? "" : `<div class="muted">${esc(s.texto.split("\n").find(l => l && !l.startsWith("Onde:") && !l.startsWith("Item testado:") && !l.startsWith("Ambiente:") && !SECS.includes(l) && !l.startsWith("[imagem")) || "")}</div>`)}
+      ${!s.editar && !s.previa && (b.prints || []).length ? `<div>${b.prints.map(f => `<img class="shot" style="max-width:24%" src="${shot(r, f)}">`).join(" ")}</div>` : ""}
+      <div class="acts"><button class="pr" data-bcriar="${k}">Abrir bug</button><button class="go" data-bedit="${k}">${s.editar ? "Fechar edição" : "Editar"}</button><button class="go" data-bprev="${k}">${s.previa ? "Esconder prévia" : "Prévia"}</button><button class="stop" data-bcanc="${k}">Cancelar</button><span class="muted" id="bm-${k}"></span></div></div>`;
+  }).join("");
+  return `<div class="sec">Bugs encontrados (${r.bugs.length})</div><div class="muted">Cada defeito visto vira um card: abra o bug no Azure ou cancele. Dá para editar o texto e ver a prévia com os prints antes.</div>${cards}`;
+}
+function casosPanel(r) {
+  if (r.busy) return "";
+  const novo = r.status === "casos", lista = cd(r);
+  if (!novo && !(r.casos || []).length) return r.status === "erro" || r.status === "parado" ? `<div class="acts"><button class="go" data-crun="${r.id}">Rodar novamente</button></div>` : "";
+  return `<div class="sec">Casos de teste</div>
+    <div class="muted">${novo ? "O Copilot leu o item e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
+    ${lista.map((c, i) => `<div class="caso"><input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
+    <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : "Rodar novamente"}</button></div>`;
+}
+const shot = (r, f) => `${BASE}/shot/${r.id}/${encodeURIComponent(f)}`;
+
+function result(r) {
+  const c = r.curto, res = r.resultado, cls = r.final === "aprovar" ? "ok" : r.final === "alterar" ? "bad" : "";
+  return `<div class="todo ${cls}"><b>${esc(c.titulo)}</b>
+      <div class="li"><span>➜</span><span>${esc(c.porque)}</span></div>
+      <div class="li"><span>🎯</span><span>${esc(c.acao)}</span></div></div>
+    <div class="sec">Resumo</div><div class="box">${esc(res.resumo || "")}</div>
+    ${(res.explicacao || []).length ? `<div class="sec">O que foi testado</div><div class="box">${res.explicacao.map(x => `<div class="li"><span>•</span><span>${esc(x)}</span></div>`).join("")}</div>` : ""}
+    <div class="sec">Resultado por caso de teste</div><div class="box">${(res.requisitos || []).map(q => `<div class="li"><span>${REQ[q.status] || "⚠️"}</span><span><b>${esc(q.texto)}</b> — ${esc(q.evidencia)}
+        ${q.print && (r.prints || []).includes(q.print) ? `<br><a href="${shot(r, q.print)}" target="_blank" rel="noopener"><img class="shot" src="${shot(r, q.print)}"></a>` : ""}</span></div>`).join("") || '<span class="muted">Nenhum requisito.</span>'}</div>
+    ${(res.passos || []).length ? `<div class="sec">Passo a passo</div><div class="box">${res.passos.map((x, i) => `<div style="margin:8px 0"><b>${i + 1}.</b> ${esc(x.descricao)}${x.print && (r.prints || []).includes(x.print) ? `<br><a href="${shot(r, x.print)}" target="_blank" rel="noopener"><img class="shot" src="${shot(r, x.print)}"></a>` : ""}</div>`).join("")}</div>` : ""}
+    <div class="sec">Pontos de atenção</div><div class="box">${(res.problemas || []).length ? res.problemas.map(p => `<div class="li"><span>${p.severidade === "baixa" ? "⚠️" : "❌"}</span><span>(${esc(p.severidade)}) <code>${esc(p.onde)}</code> ${esc(p.descricao)}</span></div>`).join("") : '<div class="li"><span>✅</span><span>Nenhum problema encontrado na tela.</span></div>'}</div>
+    ${(r.prints || []).length ? `<div class="sec">Todos os prints (${r.prints.length})</div><div class="box">${r.prints.map(f => `<a href="${shot(r, f)}" target="_blank" rel="noopener"><img class="shot" style="max-width:32%" src="${shot(r, f)}"></a>`).join(" ")}</div>` : ""}
+    ${bugsHtml(r)}
+    ${r.publicado ? `<div class="todo ok"><b>✔ Comentado no item</b> em ${esc(r.publicado)} <a href="${esc(r.comentario_url || r.pbi_url)}" target="_blank" rel="noopener"><button class="go" type="button">Ver comentário</button></a></div>` : ""}`;
+}
+function steps(r) {
+  return (r.steps || []).map(s => `<div class="row ${esc(s.kind)}"><span class="t">${esc(s.ts)}</span><span class="ic">${ICON[s.kind] || "•"}</span><span class="m">${esc(s.msg)}</span></div>`).join("");
+}
+function render(r) {
+  const p = r.pbi, tag = r.status === "pronto" ? `<span class="tag ${esc(r.final)}">${esc(FINAL[r.final])}</span>` : `<span class="tag ${esc(r.status)}">${esc(STATE[r.status] || r.status)}</span>`;
+  return `<details class="run" data-id="${r.id}" ${opened.has(r.id) ? "open" : ""}>
+    <summary>${tag}<span class="ttl"><span class="tipo ${esc(tipoDe(r).toLowerCase())}">${esc(tipoDe(r))}</span> <b>${p ? p.id : ""}</b> · ${esc(p ? p.titulo : r.pbi_url)}</span><span class="muted">${esc(r.criado)}</span></summary>
+    <div class="body">
+      <div class="acts" style="margin-top:0"><a href="${esc(r.pbi_url)}" target="_blank" rel="noopener">Abrir o item no Azure ↗</a>
+        <a href="${esc(r.env_url)}" target="_blank" rel="noopener">Abrir o ambiente ↗</a>${p ? `<span class="muted">${esc(p.tipo)} · ${esc(p.estado)}</span>` : ""}</div>
+      ${etapas(r)}
+      <div class="sec">O que foi escrito no item</div>
+      ${p ? `<div class="box scroll">${esc([p.descricao, p.criterios && "Critérios de aceite:\n" + p.criterios, p.repro && "Passos:\n" + p.repro].filter(Boolean).join("\n\n")) || "(sem descrição)"}</div>` : '<div class="muted">lendo…</div>'}
+      <div class="acts">
+        ${r.busy ? '<span class="muted">Testando… acompanhe na conversa abaixo (esta tela atualiza sozinha).</span>'
+          : r.status === "pronto" && !r.publicado && pend(r) ? `<span class="muted">Resolva os cards de bug acima (abrir ou cancelar) para seguir ao comentário do item.</span>`
+          : r.status === "pronto" && !r.publicado && !(r.id in drafts) ? `<button class="pr" data-rev="${r.id}">Revisar comentário</button><span class="muted">${temBugs(r) ? "bugs resolvidos; " : "nenhum bug encontrado; "}nada vai ao Azure até você comentar</span>`
+          : ""}
+        <span class="muted" id="msg-${r.id}"></span></div>
+      ${casosPanel(r)}
+      ${r.status === "pronto" && !r.publicado && r.id in drafts ? `<div class="sec">Comentário que vai para o item (edite o texto se precisar)</div>
+        <textarea id="dr-${r.id}" rows="14" style="width:100%;font:inherit">${esc(drafts[r.id])}</textarea>
+        ${(r.prints || []).length ? `<div class="muted">Cada print entra no comentário no lugar da linha <code>[imagem: arquivo.png]</code> (apague a linha para tirar o print; a imagem em si não é editável).</div><div>${r.prints.map(f => `<img class="shot" style="max-width:24%" src="${shot(r, f)}">`).join(" ")}</div>` : '<div class="muted">Este teste não gerou prints.</div>'}
+        <div class="acts"><button class="pr" data-pub="${r.id}">Comentar no item</button><button class="stop" data-cancel="${r.id}">Cancelar</button></div>` : ""}
+      <div class="sec">Conversa com o Copilot neste teste</div><div class="chat" id="chat-${r.id}"></div>
+      <div class="acts"><input id="ci-${r.id}" style="flex:1;min-width:200px" placeholder="Dê um comando (ex.: teste também o filtro por data, olhe a tela X)…">
+        <button class="go" data-send="${r.id}" title="${r.busy ? "Entra na fila e roda quando o teste atual terminar" : "Refaz o teste seguindo o seu comando"}">Enviar</button>
+        ${r.busy ? `<button class="go" data-sendint="${r.id}" title="Corta o que ele está fazendo e segue só o seu comando">Interromper e enviar</button><button class="stop" data-stop="${r.id}">Parar</button>` : ""}</div>
+      ${r.erro ? `<div class="todo bad"><b>Não concluiu</b><div>${esc(r.erro)}</div></div>` : ""}
+      ${r.status === "pronto" && r.curto ? result(r) : ""}
+      <div class="sec">O que foi feito passo a passo</div>${steps(r)}
+    </div></details>`;
+}
+function chatHtml(r) {
+  return (r.chat || []).map(m => `<div class="m ${esc(m.role)}">${esc(m.text)}${m.role === "tool" ? "" : `<small>${esc(m.ts)}</small>`}</div>`).join("")
+    + (r.busy ? '<div class="m tool">… Copilot trabalhando</div>' : "") || '<span class="muted">Nada ainda.</span>';
+}
+function paintChats() {
+  RUNS.filter(r => opened.has(r.id)).forEach(r => {
+    const el = $("chat-" + r.id); if (!el) return;
+    const sig = (r.chat || []).length + "|" + r.busy; if (el.dataset.sig === sig) return;
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    el.dataset.sig = sig; el.innerHTML = chatHtml(r); if (bottom || !el.dataset.init) { el.scrollTop = el.scrollHeight; el.dataset.init = 1; }
+  });
+}
+async function refresh() {
+  let rs; try { rs = (await api("/api/runs")).runs; } catch (e) { return; }
+  RUNS = rs;
+  const sig = JSON.stringify(rs.map(r => [r.id, r.status, r.final, (r.steps || []).length, r.publicado, r.erro, r.busy, (r.prints || []).length, (r.bugs || []).map(b => b.status).join(), r.fase, (r.casos || []).length, r.turno]));
+  paintChats();
+  if (sig === lastSig || ["TEXTAREA", "INPUT"].includes(document.activeElement?.tagName)) return;
+  lastSig = sig;
+  $("list").innerHTML = rs.length ? rs.map(render).join("") : '<div class="empty muted">Nenhum teste ainda.</div>';
+  document.querySelectorAll("details.run").forEach(d => d.addEventListener("toggle", () => { d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id); paintChats(); }));
+  document.querySelectorAll("input[data-ct]").forEach(i => i.oninput = () => { cdraft[i.dataset.ct].list[i.dataset.i].titulo = i.value; });
+  document.querySelectorAll("input[data-cp]").forEach(i => i.oninput = () => { cdraft[i.dataset.cp].list[i.dataset.i].passos = i.value; });
+  document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { cdraft[b.dataset.cdel].list.splice(b.dataset.i, 1); lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-cadd]").forEach(b => b.onclick = () => { cdraft[b.dataset.cadd].list.push({titulo: "", passos: "", origem: "manual"}); lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-crun]").forEach(b => b.onclick = async () => { const id = b.dataset.crun; b.disabled = true;
+    try { await api("/api/casos/" + id, cdraft[id] ? {casos: cdraft[id].list} : {}); delete cdraft[id]; delete drafts[id]; opened.add(id); } catch (e) { b.disabled = false; alert(e.message); return; } lastSig = ""; refresh(); });
+  const bk = k => { const [id, i] = k.split("|"); return [RUNS.find(r => r.id === id), +i]; };
+  const rer = () => { lastSig = ""; refresh(); };
+  document.querySelectorAll("input[data-bt]").forEach(x => x.oninput = () => { const [r, i] = bk(x.dataset.bt); bugState(r, i).titulo = x.value; });
+  document.querySelectorAll("textarea[data-bx]").forEach(x => x.oninput = () => { const [r, i] = bk(x.dataset.bx); bugState(r, i).texto = x.value; });
+  document.querySelectorAll("[data-bedit]").forEach(x => x.onclick = () => { const [r, i] = bk(x.dataset.bedit), s = bugState(r, i); s.editar = !s.editar; rer(); });
+  document.querySelectorAll("[data-bprev]").forEach(x => x.onclick = () => { const [r, i] = bk(x.dataset.bprev), s = bugState(r, i); s.previa = !s.previa; rer(); });
+  document.querySelectorAll("[data-bcanc]").forEach(x => x.onclick = async () => { const [r, i] = bk(x.dataset.bcanc); await api(`/api/bug/${r.id}/${i}/cancelar`, {}); rer(); });
+  document.querySelectorAll("[data-bcriar]").forEach(x => x.onclick = async () => { const [r, i] = bk(x.dataset.bcriar), s = bugState(r, i);
+    if (!confirm("Criar este bug no Azure DevOps (ligado ao item testado, com os prints)?")) return;
+    x.disabled = true; $("bm-" + x.dataset.bcriar).textContent = "criando…";
+    try { await api(`/api/bug/${r.id}/${i}/criar`, {titulo: s.titulo, texto: s.texto}); } catch (e) { $("bm-" + x.dataset.bcriar).textContent = "Não criou: " + e.message; x.disabled = false; return; } rer(); });
+  document.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { try { drafts[b.dataset.rev] = (await api("/api/rascunho/" + b.dataset.rev)).texto; } catch (e) { $("msg-" + b.dataset.rev).textContent = e.message; return; } lastSig = ""; refresh(); });
+  document.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { delete drafts[b.dataset.cancel]; lastSig = ""; refresh(); });
+  document.querySelectorAll("textarea[id^=dr-]").forEach(t => t.oninput = () => { drafts[t.id.slice(3)] = t.value; });
+  document.querySelectorAll("[data-pub]").forEach(b => b.onclick = () => publicar(b));
+  document.querySelectorAll("[data-send]").forEach(b => b.onclick = () => enviar(b.dataset.send, false));
+  document.querySelectorAll("[data-sendint]").forEach(b => b.onclick = () => enviar(b.dataset.sendint, true));
+  document.querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => { await api("/api/parar/" + b.dataset.stop, {}); lastSig = ""; refresh(); });
+  document.querySelectorAll("input[id^=ci-]").forEach(i => i.onkeydown = e => { if (e.key === "Enter") enviar(i.id.slice(3), false); });
+  paintChats();
+}
+let baixarAuto = false;
+async function estado() {
+  let e; try { e = await api("/api/estado"); } catch (x) { if (!baixarAuto) { baixarAuto = true; $("baixar").open = true; } $("aviso").hidden = true; return; }
+  try { const v = await api("/api/versao"); $("ver").textContent = " v" + (v.versao || 1); const r = await fetch("versao.txt", {cache: "no-store"}); const q = r.ok ? parseInt(await r.text(), 10) : 0; $("atualizar").hidden = !(q > (v.versao || 1)); } catch (x) { $("atualizar").hidden = true; }
+  $("aviso").hidden = !e.faltas.length; $("aviso").innerHTML = "<b>Falta configurar:</b> " + e.faltas.map(esc).join(", ");
+  if (e.faltas.length) $("cfgbox").open = true;
+  for (const k of ["modelo"]) if (document.activeElement !== $(k)) $(k).value = e.config[k] || "";
+  for (const k of ["azure_pat", "copilot_token"]) $(k).placeholder = e.config[k] ? "configurado (deixe em branco para manter)" : "";
+}
+$("salvar").onclick = async () => { try { await api("/api/config", Object.fromEntries(["azure_pat", "copilot_token", "modelo"].map(k => [k, $(k).value]))); $("azure_pat").value = $("copilot_token").value = ""; $("cfgmsg").textContent = "Salvo."; estado(); } catch (e) { $("cfgmsg").textContent = e.message; } };
+$("sair").onclick = async () => {
+  if (!confirm("Apagar os tokens (Azure e GitHub) e a sessão do ambiente guardados neste computador? O histórico de testes é mantido.")) return;
+  try { await api("/api/sair", {}); $("cfgmsg").textContent = "Saiu: tokens e sessão apagados."; estado(); } catch (e) { $("cfgmsg").textContent = e.message; }
+};
+$("testar").onclick = async () => {
+  try { for (const k of ["pbi_url", "env_url"]) localStorage.setItem("qa_" + k, $(k).value); } catch (e) {}
+  $("testar").disabled = true;
+  try { const r = await api("/api/testar", {pbi_url:$("pbi_url").value.trim(), env_url:$("env_url").value.trim(), manual:true});
+    $("msg").textContent = ""; opened.add(r.id); lastSig = ""; refresh(); } catch (e) { $("msg").textContent = e.message; }
+  $("testar").disabled = false;
+};
+async function enviar(id, interrompe) {
+  const i = $("ci-" + id), text = i.value.trim(); if (!text) return;
+  i.disabled = true;
+  try { await api("/api/chat/" + id, {text, interrompe}); i.value = ""; } catch (e) { $("msg-" + id).textContent = e.message; }
+  i.disabled = false; lastSig = ""; refresh();
+}
+async function publicar(btn) {
+  const id = btn.dataset.pub;
+  if (!confirm("Comentar no item com este texto e os prints?")) return;
+  btn.disabled = true; $("msg-" + id).textContent = "comentando…";
+  try { await api("/api/publicar/" + id, {texto: $("dr-" + id).value}); } catch (e) { $("msg-" + id).textContent = "Não comentou: " + e.message; btn.disabled = false; return; }
+  delete drafts[id]; lastSig = ""; refresh();
+}
+(() => { const w = /Win/.test(navigator.userAgent);
+  const win = '<a href="instalar-ftd-qa-copilot.cmd" download><button class="' + (w ? "go" : "") + '">Windows</button></a>', lin = '<a href="instalar-ftd-qa-copilot.sh" download><button class="' + (w ? "" : "go") + '">Linux</button></a>';
+  $("dl").innerHTML = w ? win + " " + lin : lin + " " + win;
+  document.querySelector("#atualizar .dl").innerHTML = "<b>Baixar o instalador:</b> " + $("dl").innerHTML; })();
+estado(); refresh(); setInterval(estado, 15000); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

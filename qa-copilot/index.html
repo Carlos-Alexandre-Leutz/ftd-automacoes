@@ -87,13 +87,15 @@
   <div id="aviso" class="card pad" hidden></div>
 
   <details class="card pad" id="cfgbox"><summary style="padding:0"><b>Configuração</b>&nbsp;<span class="muted">(fica só neste computador)</span></summary>
+    <div class="grid"><div><label>Motor de IA (quem monta os casos e testa na tela)</label><select id="motor"><option value="copilot">GitHub Copilot (padrão)</option><option value="claude">Claude Code (conta do plano)</option></select>
+      <div class="muted" id="motor-aviso" hidden style="margin-top:4px">O Claude Code gasta o limite do <b>seu plano do Claude</b> (por tokens), diferente do Copilot. O teste usa sonnet com esforço baixo e é cortado se passar de 1,2 milhão de tokens. Precisa estar logado no terminal: <code>claude auth login</code> (conta do plano, não chave de API).</div></div><div></div></div>
     <div class="grid"><div><label>Token do Azure DevOps (PAT, Work Items: Read &amp; write)</label><input id="azure_pat" type="password" autocomplete="off">
       <details class="ajuda"><summary>Como pegar este token</summary><ol>
         <li>No Azure DevOps (dev.azure.com), clique no ícone de <b>User settings</b> (boneco com engrenagem, canto superior direito) e em <b>Personal access tokens</b>.</li>
         <li>Clique em <b>New Token</b>, dê um nome (ex.: FTD QA) e escolha a organização e a validade.</li>
         <li>Em <b>Scopes</b>, marque <b>Custom defined</b> e, em <b>Work Items</b>, marque <b>Read &amp; write</b>.</li>
         <li>Clique em <b>Create</b>, copie o token (ele só aparece uma vez) e cole aqui.</li></ol></details></div>
-    <div><label>Token do GitHub (conta com Copilot, inclusive o plano gratuito com limites; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off">
+    <div id="bloco-gh"><label>Token do GitHub (conta com Copilot, inclusive o plano gratuito com limites; permissão "Copilot Requests")</label><input id="copilot_token" type="password" autocomplete="off">
       <details class="ajuda"><summary>Como pegar este token</summary><ol>
         <li>Acesse <b>github.com/settings/personal-access-tokens</b> (<b>Fine-grained tokens</b>, não o classic) e clique em <b>Generate new token</b>.</li>
         <li>Dê um nome, deixe como <b>Resource owner</b> a sua conta pessoal e defina uma validade.</li>
@@ -224,7 +226,7 @@ function render(r) {
         <textarea id="dr-${r.id}" rows="14" style="width:100%;font:inherit">${esc(drafts[r.id])}</textarea>
         ${(r.prints || []).length ? `<div class="muted">Cada print entra no comentário no lugar da linha <code>[imagem: arquivo.png]</code> (apague a linha para tirar o print; a imagem em si não é editável).</div><div>${r.prints.map(f => `<img class="shot" style="max-width:24%" src="${shot(r, f)}">`).join(" ")}</div>` : '<div class="muted">Este teste não gerou prints.</div>'}
         <div class="acts"><button class="pr" data-pub="${r.id}">Comentar no item</button><button class="stop" data-cancel="${r.id}">Cancelar</button></div>` : ""}
-      <div class="sec">Conversa com o Copilot neste teste</div><div class="chat" id="chat-${r.id}"></div>
+      <div class="sec">Conversa com a IA neste teste</div><div class="chat" id="chat-${r.id}"></div>
       <div class="acts"><input id="ci-${r.id}" style="flex:1;min-width:200px" placeholder="Dê um comando (ex.: teste também o filtro por data, olhe a tela X)…">
         <button class="go" data-send="${r.id}" title="${r.busy ? "Entra na fila e roda quando o teste atual terminar" : "Refaz o teste seguindo o seu comando"}">Enviar</button>
         ${r.busy ? `<button class="go" data-sendint="${r.id}" title="Corta o que ele está fazendo e segue só o seu comando">Interromper e enviar</button><button class="stop" data-stop="${r.id}">Parar</button>` : ""}</div>
@@ -235,7 +237,7 @@ function render(r) {
 }
 function chatHtml(r) {
   return (r.chat || []).map(m => `<div class="m ${esc(m.role)}">${esc(m.text)}${m.role === "tool" ? "" : `<small>${esc(m.ts)}</small>`}</div>`).join("")
-    + (r.busy ? '<div class="m tool">… Copilot trabalhando</div>' : "") || '<span class="muted">Nada ainda.</span>';
+    + (r.busy ? '<div class="m tool">… IA trabalhando</div>' : "") || '<span class="muted">Nada ainda.</span>';
 }
 function paintChats() {
   RUNS.filter(r => opened.has(r.id)).forEach(r => {
@@ -288,8 +290,12 @@ async function estado() {
   $("aviso").hidden = !e.faltas.length; $("aviso").innerHTML = "<b>Falta configurar:</b> " + e.faltas.map(esc).join(", ");
   if (e.faltas.length) $("cfgbox").open = true;
   for (const k of ["modelo"]) if (document.activeElement !== $(k)) $(k).value = e.config[k] || "";
+  if (document.activeElement !== $("motor")) $("motor").value = e.config.motor === "claude" ? "claude" : "copilot";
+  motorUi();
   for (const k of ["azure_pat", "copilot_token"]) $(k).placeholder = e.config[k] ? "configurado (deixe em branco para manter)" : "";
 }
+const motorUi = () => { const c = $("motor").value === "claude"; $("motor-aviso").hidden = !c; $("bloco-gh").hidden = c; $("modelo").parentElement.parentElement.style.display = c ? "none" : ""; };
+$("motor").onchange = async () => { motorUi(); try { await api("/api/config", {motor: $("motor").value}); $("cfgmsg").textContent = "Motor: " + ($("motor").value === "claude" ? "Claude Code" : "Copilot") + "."; } catch (e) { $("cfgmsg").textContent = e.message; } estado(); };
 $("salvar").onclick = async () => { try { await api("/api/config", Object.fromEntries(["azure_pat", "copilot_token", "modelo"].map(k => [k, $(k).value]))); $("azure_pat").value = $("copilot_token").value = ""; $("cfgmsg").textContent = "Salvo."; estado(); } catch (e) { $("cfgmsg").textContent = e.message; } };
 $("sair").onclick = async () => {
   if (!confirm("Apagar os tokens (Azure e GitHub) e a sessão do ambiente guardados neste computador? O histórico de testes é mantido.")) return;

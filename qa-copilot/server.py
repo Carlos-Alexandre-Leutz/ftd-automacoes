@@ -21,7 +21,7 @@ PORT = int(os.environ.get("QA_PORT", "8791"))
 HOSTS = {"127.0.0.1:%d" % PORT, "localhost:%d" % PORT}
 # Site público que pode comandar este agente (além da própria tela local). QA_WEB_ORIGINS separa por vírgula.
 WEB = {o.strip().rstrip("/") for o in os.environ.get("QA_WEB_ORIGINS", "https://carlos-alexandre-leutz.github.io").split(",") if o.strip()}
-CAMPOS = ("azure_pat", "copilot_token", "copilot_cmd", "modelo")
+CAMPOS = ("azure_pat", "copilot_token", "copilot_cmd", "modelo", "motor")
 
 
 class H(BaseHTTPRequestHandler):

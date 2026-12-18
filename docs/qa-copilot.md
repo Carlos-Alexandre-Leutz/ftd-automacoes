@@ -8,6 +8,7 @@ Cópia **congelada** do FTD automações QA como estava na quarta, 16/12, às 16
 - Gera os casos de teste **pela PBI/Bug** (não lê Test Cases ligados no Azure); a execução para na revisão: dá para **editar, remover e adicionar casos** antes de "Aceitar e testar".
 - Chat com o Copilot em cada teste.
 - Comentário **editável com prévia e prints**: nada vai ao Azure sozinho, só pelo botão "Comentar na PBI", depois de revisar.
+- **Motor opcional: Claude Code** (conta do plano), escolhido em Configuração → *Motor de IA*. O padrão é o Copilot e o caminho dele não muda: o motor Claude é o desvio `engine._claude`, chamado só quando `motor = "claude"` (`engine._copilot` despacha). Mesmo fluxo, prompts, veredito, prints, chat e comentário (o Claude devolve o mesmo bloco ```json). Sessão única para todos os casos, como no Copilot.
 - Item PBI ou Bug, cards de bug com editar/prévia/abrir no Azure.
 
 ## Onde abrir
@@ -26,6 +27,7 @@ Cópia **congelada** do FTD automações QA como estava na quarta, 16/12, às 16
 | Site | `.../ftd-automacoes/qa/` | `.../ftd-automacoes/qa-copilot/` |
 
 ## Regras
+- **Motor Claude (gasta o plano do Claude, por tokens; o Copilot cobra por tarefa):** `sonnet`, esforço baixo, `--system-prompt` curto, sem `CLAUDE.md`/memória/skills, só as ferramentas do navegador, sem chave de API (só `claude auth login` com conta claude.ai). Teto de **1,2 milhão de tokens** por teste (aviso em 2/3; passou, corta e diz para testar menos casos) e 80 passos (`--max-turns`). Ajustáveis por `QA_CLAUDE_MODEL`, `QA_CLAUDE_EFFORT`, `QA_CLAUDE_MAX_TOKENS`, `QA_CLAUDE_PASSOS`. Não integra o orçamento de 5 h do painel (o QA Copilot é independente do painel).
 - **Login só manual:** não há campos de login/senha nem a caixa "Entrar eu mesmo"; `server.py` força `manual=True`. A cada teste abre uma janela, a pessoa entra e a sessão fica guardada em `~/.config/ftd-qa-copilot/sessoes/`.
 - **Copilot CLI:** o `/usr/bin/copilot` do VS Code (`copilot-shim`) não serve e é ignorado (aparece "Copilot CLI instalado" em "Falta configurar"). Sem o CLI instalado pelo instalador, aponte `copilot_cmd` em `~/.config/ftd-qa-copilot/config.json` para `node .../@github/copilot/npm-loader.js`.
 - Mesmas regras de `qa.md` sobre login manual, nada de senha no QA, só `127.0.0.1` e um teste por vez.
@@ -34,4 +36,4 @@ Cópia **congelada** do FTD automações QA como estava na quarta, 16/12, às 16
 - O workflow `.github/workflows/pages.yml` publica esta pasta em `/qa-copilot/` (só vale depois de um push na master).
 
 ## Não verificado
-- O agente sobe e responde (`/api/versao`, tela). **Não rodei um teste de ponta a ponta** (instalação, token do Copilot, teste na tela, comentário na PBI).
+- O agente sobe e responde (`/api/versao`, tela). Motor Claude: só a chamada de montar casos (sem navegador) e a checagem de login foram executadas; **o teste na tela com o Claude ainda não foi rodado** (gasto e comportamento reais por medir). **Não rodei um teste de ponta a ponta** (instalação, token do Copilot, teste na tela, comentário na PBI).

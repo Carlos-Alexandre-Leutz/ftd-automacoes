@@ -24,11 +24,12 @@ RUNS = os.path.join(HERE, "..", "runs")
 CONFIG = os.path.expanduser("~/.config/ftd-automacoes/orcamento.json")
 ESTADO = os.path.join(RUNS, "orcamento.json")
 ATIVOS = os.path.join(RUNS, "orcamento-ativos")
+HISTORICO = os.path.join(RUNS, "orcamento-historico.jsonl")
 CRED = os.path.expanduser("~/.claude/.credentials.json")
 PADRAO = {"cota": 40, "passo": 10, "pausado": False}
 CACHE = 300  # segundos entre leituras do plano (o endpoint dá 429 se for consultado muito; entre uma leitura e outra vale a estimativa por tokens)
 ESPERA_429 = 900  # depois de um 429, não tenta de novo por este tempo
-K_PADRAO = 3.0  # % do limite de 5 h por 1 milhão de tokens de contexto; recalibra sozinho a cada leitura (k no estado)
+K_PADRAO = 20.0  # % do limite de 5 h por 1 milhão de tokens de contexto; recalibra sozinho a cada leitura (k no estado)
 _lock = threading.RLock()
 
 
@@ -200,13 +201,23 @@ def amostrar(forcar=False):
                 a = min(delta, tok / 1e6 * k)
                 st["auto_gasto"] = round(st.get("auto_gasto", 0.0) + a, 2)
                 st["fora_gasto"] = round(st["fora_gasto"] + delta - a, 2)
-                if tok >= 150_000 and delta >= 1.5:  # calibra: quanto % custa 1 M de tokens (sempre entre 1 e 10)
-                    st["k"] = round(min(10.0, max(1.0, 0.5 * k + 0.5 * delta / (tok / 1e6))), 2)
+                if tok >= 150_000 and delta >= 1.5:  # calibra: quanto % custa 1 M de tokens (sempre entre 1 e 40)
+                    st["k"] = round(min(40.0, max(1.0, 0.5 * k + 0.5 * delta / (tok / 1e6))), 2)
             st["tok_pend"] = 0
         st.update(pct=pct, fim=fim, semana=sem, ultimo_pct=pct, ts=agora, ts_ok=agora, erro=None, proximo=0)
         _avisos(st, cfg, pct)
         _gravar(st)
+        _historico(st)
         return st
+
+
+def _historico(st):
+    """Guarda cada leitura (uma linha por leitura) para ver o gasto ao longo das horas: runs/orcamento-historico.jsonl."""
+    try:
+        with open(HISTORICO, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": int(time.time()), "fim": st.get("fim"), "pct": st.get("pct"), "ftd": st.get("auto_gasto"), "fora": st.get("fora_gasto"), "semana": st.get("semana")}) + "\n")
+    except OSError:
+        pass
 
 
 def motivo_bloqueio(st=None):

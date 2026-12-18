@@ -85,13 +85,15 @@ def due_reminders(now=None):
 def signal(unread, focused, title):
     """Sinal da extensão do Chrome: 0 não lidas = tudo visto; aba em foco no chat de alguém = essa conversa vista."""
     def go(d):
-        d["bridge"] = {"at": time.time(), "unread": unread}
+        d["bridge"] = {"at": time.time(), "unread": unread, "focused": bool(focused), "title": str(title)[:80]}
+        # o Teams novo (teams.cloud.microsoft) não põe "(N)" no título: sem esse prefixo, 0 não quer dizer "tudo lido"
+        tem_contagem = bool(re.match(r"\s*\(\d+\)", str(title)))
         words = lambda s: [w for w in re.split(r"\W+", s.lower()) if len(w) > 2]  # noqa: E731
         for it in d["items"].values():
             if it["seen"]:
                 continue
             aberto = focused and words(it["who"]) and all(w in title.lower() for w in words(it["who"]))
-            if unread == 0 or aberto:
+            if (unread == 0 and tem_contagem) or aberto:
                 it.update(seen=True, count=0)
     _with_lock(go)
 

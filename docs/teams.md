@@ -19,7 +19,7 @@ Sem API do Teams (exigiria aprovação da TI). Tudo vem das **notificações que
 - Prévia escondida pelo Teams vira "Nova mensagem (o Teams esconde a prévia…)". Para ver o texto, ligar "Show message and content previews in notifications" no Teams.
 - Conversa vista e com mais de 3 dias some da lista; lista limitada a 30.
 - **Um único lembrete** por conversa não vista em `TEAMS_REMIND_MINUTES` (padrão 5): marca `reminded` antes de avisar. O ouvinte checa a cada 30 s.
-- **Sinal da extensão** (`/api/teams/signal`): só número de não lidas do título da aba `(N)`, se a aba está em foco e o título. **Nenhum conteúdo de conversa.** 0 não lidas = tudo visto; aba em foco no chat de alguém = essa conversa vista. Sem a extensão o lembrete tocaria mesmo após responder.
+- **Sinal da extensão** (`/api/teams/signal`): só número de não lidas do título da aba `(N)`, se a aba está em foco e o título. **Nenhum conteúdo de conversa.** 0 não lidas = tudo visto **só se o título da aba trouxer `(N)`** (o Teams novo, `teams.cloud.microsoft`, não mostra contagem no título; sem ela tudo era marcado como visto na hora e a caixa/Home ficavam vazias, sem som de lembrete); aba em foco no chat de alguém = essa conversa vista. Sem a extensão o lembrete tocaria mesmo após responder.
 - Teams precisa estar aberto no Chrome com notificações permitidas. URL em `TEAMS_URL`.
 
 ## Extensão do Chrome

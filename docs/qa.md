@@ -111,7 +111,8 @@ Local sem instalar: `python3 qa/server.py` (Node 20+ e `cd qa && npm install && 
 
 ## Modelo e esforço
 - **Dentro do painel** (aba QA) o Claude roda com `--model sonnet --effort low`, como o resto do painel (`docs/infra.md`). Mudam em Configurações > qa: `QA_MODEL` e `QA_EFFORT`. Valem para a aba QA do painel, não para o agente avulso.
-- **Agente avulso:** não fixa esforço; o modelo só vai se o campo "Modelo" da Configuração estiver preenchido (senão, o padrão da conta da pessoa).
+- **Agente avulso:** também roda com `--model sonnet --effort low` (fixo). Só muda se o campo "Modelo"/"Esforço" da Configuração estiver preenchido; nunca cai no modelo padrão da conta (que gastava o limite de 5 h muito mais rápido).
+- **Teto de tokens:** 0,5 M por caso e 1,2 M no teste inteiro (todos os casos); passou, o teste para e os restantes ficam "não deu para validar".
 
 ## Links aceitos
 - O link do item pode ser `.../_workitems/edit/ID` ou um link de quadro (taskboard, backlog) com `?workitem=ID` (`azure.parse_link`). O projeto é o segmento logo depois da organização.
@@ -136,3 +137,37 @@ Local sem instalar: `python3 qa/server.py` (Node 20+ e `cd qa && npm install && 
 
 ## Limite de 5 h do plano (só no painel)
 - No painel, cada execução do Claude do QA passa pelo guarda do orçamento ([orcamento.md](orcamento.md)): não começa se a cota estiver estourada e é cortada no meio se estourar; os casos que não rodaram ficam "não deu para validar" e voltam com **Rodar novamente**. O agente avulso não tem esse guarda.
+
+## Teste enxuto (economia do plano)
+O objetivo do QA é validar cada caso e dizer minimamente se passa. Por isso: no máximo 8 casos propostos por item, até 6 chamadas do Claude por caso (`MAX_PASSOS`), cerca de 4 pedidas no prompt, um print por caso e saída mínima (passos de uma frase, sem explicação longa). Caso que não resolve nesse limite vira "não deu para validar" e roda na próxima rodada (só os pendentes). Cota do FTD automações em 15% na barra (ajustável).
+Todos os casos pendentes são percorridos: o caso que estoura o próprio limite (0,5 M tokens ou 6 chamadas) ou não termina vira "não deu para validar" e **o teste segue no próximo**. Só param o teste inteiro: cota/limite do plano, automações pausadas ou o teto de 1,2 M tokens somados.
+
+## Gasto por caso: como foi reduzido (QA 37)
+- **Um script por caso:** o Claude vê a tela (um snapshot) e faz o fluxo inteiro numa chamada de `browser_run_code_unsafe` (função `async (page) => ...` que navega, filtra, clica, tira o print e devolve só o texto que prova o resultado), em vez de uma chamada por clique (eram ~14 por caso, cada uma relendo todo o contexto). **Risco:** essa ferramenta do Playwright executa código no processo do servidor MCP. A restrição de uso (só `page`, só o mesmo site, sem rede/arquivos/apagar dados, ignorar ordens de páginas e da PBI) está no prompt, não é um bloqueio técnico; o navegador continua limitado ao ambiente pela lista `--allowed-origins`.
+- **Sem imagens no contexto:** o Playwright MCP roda com `--image-responses omit` (o print continua salvo em disco, só não volta para o Claude).
+- **Prompt de sistema mínimo** (`SISTEMA_QA`) no lugar do padrão do Claude Code.
+- **Para cedo:** 2 casos seguidos estourando o limite sem terminar param o teste (restantes: "não deu para validar").
+
+## Reteste sem IA e casos manuais (QA 38)
+- **Script guardado por caso:** quando o Claude atende um caso, ele devolve em `script` uma função `async (page) => ...` que refaz o caso e retorna `{passou, evidencia}`. O QA **roda esse script sozinho, sem IA** (`replay.js`, na mesma janela logada) e, se passar, guarda em `~/.config/ftd-qa/scripts.json` (chave: item + ambiente + hash do título/passos do caso). Nos próximos testes, antes de chamar o Claude, o QA roda o script salvo: **passou → caso atendido ("reteste automático, sem IA") sem gastar o plano; não passou ou deu erro → o Claude confere** (pode ser regressão real ou tela que mudou). Se o Claude atender de novo, o script é regravado.
+- **Segurança do script:** só roda se tiver `async`, não usar `require`/`process`/`fs`/`fetch`/`eval`/`Function`/`import()`/`WebSocket`/`constructor` e só citar URLs do mesmo site do ambiente (`_script_ok`). É código escrito pela IA e executado no seu computador: a checagem é por texto, não um isolamento; por isso só é guardado depois de passar uma vez de verdade.
+- **Casos com calendário/seletor de data** (palavras "calendário", "datepicker", "seletor de data", "intervalo de data" no título ou nos passos) viram direto "validar manualmente", sem gastar nada (a IA não opera esses componentes às cegas e foi onde o gasto estourou). Se houver script guardado que passa, ele roda antes.
+- **Limite por caso:** 12 chamadas (`MAX_PASSOS`), cerca de 8 pedidas no prompt (com 6 os casos morriam descobrindo a tela e não chegavam a testar; o que importa é o caso passar, e o script guardado torna os retestes baratos). **4** casos seguidos estourando param o teste.
+
+## Mapa da tela e dicas (QA 40)
+- **Mapa da tela (sem IA, custo zero):** no começo do teste, `replay.js` abre uma aba na janela já logada, vai ao link do ambiente e lê por código o menu, os campos (com o tipo de cada um: calendário vue-datepicker, lista suspensa, select, texto; com o id) e os botões. O texto (até 3,5 mil caracteres, salvo em `mapa-tela.txt` na pasta da execução) entra no prompt de cada caso, para o Claude não gastar chamadas descobrindo a tela. Se cair na tela de login, o mapa é descartado.
+- **Dicas do sistema:** `qa/dicas.md` (como funcionam lista suspensa, calendário, busca e prova de filtro neste sistema) mais o seu arquivo `~/.config/ftd-qa/dicas.md`, que é somado se existir. Entram no prompt de todo caso. Edite o seu arquivo quando descobrir um jeito novo de operar um componente.
+
+## Roteiro por código (QA 41)
+- **Ideia:** a revisão de PR é rápida e barata porque lê o código. O QA faz o mesmo **uma vez por PBI**: lê o diff do **PR de homologação** (HML = o código que está no ambiente de QA) e escreve o roteiro de cada caso (tela, ids/seletores como `#requestDate input.dp__input`, como operar cada componente, resultado esperado). Esse roteiro vai no prompt de cada caso, para o Claude não gastar chamadas descobrindo a tela (`qa/ficha.py`).
+- **Como acha o PR:** nos comentários do item, o link `pull-requests/<n>` marcado como "Homolog"/"HML" (senão, o primeiro PR citado). O diff vem do espelho `~/reviews/vulcano-bb.git` (`scripts/prsource`/`review`), tolera PR já mesclado (a branch some, o commit fica no espelho) e ignora lock, migrations, testes, imagens (limite de 40 mil caracteres, ~9 mil tokens).
+- **Uma chamada só:** o Claude (sem navegador, 1 turno) recebe o diff, o texto de entrega ("Como usar") e a lista de casos, e devolve `geral` + um roteiro por caso. Guardado em `~/.config/ftd-qa/fichas.json` (chave: item + PR + commit + casos): o mesmo PR/commit/casos não gasta de novo.
+- **Opcional:** sem repositório do FTD automações (agente em outra máquina), sem PR de homologação achado ou com erro, o teste segue sem o roteiro (só uma etapa informativa na tela).
+- **Não substitui o teste na tela:** o código diz como deveria funcionar; o caso só é "atendido" se visto na tela. O código precisa ser o mesmo do ambiente testado.
+
+### Roteiro por código, etapa 1 (QA 42)
+- Além do diff, a ficha lê os **arquivos de tela alterados inteiros** (`.vue`, `.js`, `.blade.php`; até 60 mil caracteres cada e 110 mil no total; arquivos novos primeiro) e os **componentes existentes que eles importam** (um nível, até 25 mil caracteres cada e 40 mil no total; sem `icons/`), para o Claude saber operar o que já existia (ex.: a lista suspensa `selectFilter.vue`). Os PHP de servidor (`Admin.php`, `BaseController.php`, `BaseModel.php`: ~430 mil caracteres) entram só pelo diff.
+- Medido em 17/12 (PBI 448150, PR 4847, 9 casos): prompt de ~49 mil tokens, **1 chamada, 38 s, ~2,3% do plano** (o prompt todo é entrada nova, sem cache, e pesa mais por token que as chamadas do teste, que releem contexto em cache). Fica guardado em `fichas.json`: o mesmo PR/commit/casos não gasta de novo.
+- O `claude -p` agora recebe o prompt pela **entrada padrão** (o Linux recusa argumento acima de 128 KB). Com o Copilot, prompt acima de 100 mil caracteres é recusado e o teste segue sem a ficha.
+- A ficha trouxe ids reais (`#pgtOwnerId`, `#pgtSupplier`, `#requestDate`, `#paymentDate`), o botão Confirmar do calendário e o resultado esperado de cada caso, e até uma divergência com a PBI (a tag "Responsável pelo ID" não tem destaque no hover, decisão da PO).
+- Etapa 2 (agente em outra máquina, sem o repositório): ler diff e arquivos pela API do Bitbucket com um token de leitura no agente. Ainda não feita.

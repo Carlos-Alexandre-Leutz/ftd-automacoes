@@ -355,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours|rerun)/((?:bb-)?\d+)", self.path)
-        bm = re.fullmatch(r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/(\d+)", self.path)
+        bm = re.fullmatch(r"/api/bug/(run|pr|chat|testar|resultado|stop|read)/(\d+)", self.path)
         cm = re.fullmatch(r"/api/chat/(new|\d+/(?:send|stop))", self.path)
         hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/flags", "/api/orcamento", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
@@ -529,15 +529,27 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def bug_action(self, action, wid):
-        """Ações da tela Bugs: run (começa a corrigir), chat (comando para o Claude), validate, stop, settings, pr, qa."""
+        """Ações da tela Bugs: run (sem destino: põe em andamento e cria a tarefa; com destino: escolhe o repositório e corrige), chat (comando para o Claude),
+        testar (modo manual ou copilot), resultado (passou ou não), stop, read e pr (criar o PR, só com o teste aprovado)."""
         try:
             n = int(self.headers.get("Content-Length") or 0)
             data = json.loads(self.rfile.read(min(n, 20000)) or b"{}")
-            if action != "stop" and wid not in {b["id"] for b in azdo.assigned_details() if b["type"] == "Bug"} and action in ("run", "chat", "validate"):
+            if action != "stop" and wid not in {b["id"] for b in azdo.assigned_details() if b["type"] == "Bug"} and action in ("run", "chat", "testar"):
                 raise RuntimeError("este bug não está atribuído a você")
             body = {"ok": True}
             if action == "run":
-                bugs.spawn(wid, "run", *(["azure"] if data.get("destino") == "azure" else []))
+                if data.get("destino") in ("azure", "bitbucket"):
+                    bugs.spawn(wid, "run", data["destino"])
+                else:
+                    bugs.spawn(wid, "preparar")
+            elif action == "testar":
+                if data.get("modo") not in ("manual", "copilot"):
+                    raise RuntimeError("escolha o modo do teste")
+                bugs.spawn(wid, "testar", data["modo"])
+            elif action == "resultado":
+                bugs.resultado(wid, bool(data.get("passou")), str(data.get("texto") or "")[:2000])
+                if not data.get("passou"):
+                    bugs.spawn(wid, "turn")  # volta para a correção com o que você escreveu
             elif action == "chat":
                 text = str(data.get("text") or "").strip()[:4000]
                 if not text:
@@ -545,21 +557,15 @@ class Handler(BaseHTTPRequestHandler):
                 bugs.chat_add(wid, "user", text)
                 bugs.mark_read(wid)
                 if not (bugs.busy(wid) and bugs.send_to_claude(wid, text, bool(data.get("interrupt")))):
-                    if bugs.busy(wid):  # está em outra etapa (testes, revisão, preparo): interrompe e segue o seu comando
+                    if bugs.busy(wid):  # está em outra etapa (testes, teste na tela, preparo): interrompe e segue o seu comando
                         bugs.chat_add(wid, "tool", "Interrompi a etapa em andamento para seguir o seu comando.")
                         bugs.stop(wid)
                         time.sleep(1)
                     bugs.spawn(wid, "turn")
-            elif action == "validate":
-                bugs.spawn(wid, "validate")
             elif action == "stop":
                 bugs.stop(wid)
             elif action == "read":
                 bugs.mark_read(wid)
-            elif action == "settings":
-                bugs.save_settings(wid, data.get("effort"), data.get("estimate"))
-            elif action == "qa":
-                body = {"ok": True, **bugs.liberar_qa(wid)}
             else:
                 body = {"ok": True, "url": bugs.open_pr(wid)}
         except Exception as e:  # noqa: BLE001
@@ -702,12 +708,12 @@ class Handler(BaseHTTPRequestHandler):
 PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams", "/api/meeting/list", "/api/badges", "/api/resumo",
             "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado", "/api/myprs", "/api/orcamento")
 # Rotas que o site pode acionar. Fora daqui (configurações, extensão, IA do Teams) nada passa.
-PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|qa|chat|validate|stop|settings|read)/\d+",
+PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|chat|testar|resultado|stop|read)/\d+",
               r"/api/horometro/(send|mark)", r"/api/flags", r"/api/orcamento", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))",
               r"/api/qa/(testar|(casos|chat|parar|publicar)/[\d-]+|bug/[\d-]+/\d+/(criar|cancelar))")
 # Pedem o código do app autenticador (totp.py) quando vêm do site SÓ as ações que alteram código: corrigir o bug (o Claude edita o código),
 # mandar comando a essa correção e abrir o PR dela. Todo o resto (aprovar, comentar, QA, horas, chaves...) passa sem código.
-PRIVILEGIADOS = (r"/api/bug/(run|pr|chat)/\d+",)
+PRIVILEGIADOS = (r"/api/bug/(run|pr|chat|testar|resultado)/\d+",)
 # Leituras sob demanda (o site pede quando precisa; com parâmetros que não dá para publicar antes).
 LEITURAS_OK = (r"/api/chat/\d+", r"/api/item/\d+", r"/api/horometro\?date=\d{4}-\d{2}-\d{2}", r"/api/meetings\?date=\d{4}-\d{2}-\d{2}", r"/api/bug/chat/\d+", r"/api/qa/rascunho/[\d-]+")
 MAX_SECAO = 190_000

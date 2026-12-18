@@ -7,7 +7,7 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 | Documento | Parte do sistema |
 |---|---|
 | [prs.md](prs.md) | PRs: review automático, veredito, teste na tela, aprovar/comentar (**núcleo, não remover**) |
-| [bugs.md](bugs.md) | Tela Bugs: correção automática, PR do bug, Liberar para QA |
+| [bugs.md](bugs.md) | Tela Bugs: escolha do repositório, correção pelo código, testes, teste na tela (manual ou QA Copilot), PR |
 | [qa.md](qa.md) | FTD automações QA: testar itens (PBI/Bug) no ambiente; aba QA do painel e agente avulso para quem não tem o painel (mesmo código) |
 | [qa-copilot.md](qa-copilot.md) | QA Copilot: cópia da versão de quarta (16/12), só com GitHub Copilot, instalador e tela próprios |
 | [tarefas.md](tarefas.md) | Minhas tarefas: quadro da sprint, mover, horas |

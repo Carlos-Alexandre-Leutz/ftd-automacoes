@@ -1,4 +1,4 @@
-# QA Copilot (pasta `qa-copilot/`)
+# Bliss QA — ex-QA Copilot (pasta `qa-copilot/`)
 
 Cópia **congelada** do FTD automações QA como estava na quarta, 16/12, às 16:24 (commit `007f9ce`), **antes** de o Claude Code virar motor. Funciona **só com o GitHub Copilot** (o plano gratuito serve), não usa o plano do Claude e não depende do painel nem do `.env`. É independente de `qa/` (a aba QA do painel, que usa Claude): não edite uma esperando mudar a outra.
 

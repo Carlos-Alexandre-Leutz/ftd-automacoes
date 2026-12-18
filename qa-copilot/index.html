@@ -3,17 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QA Copilot · FTD automações</title>
+<title>Bliss QA · FTD automações</title>
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec;
-          --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d; --idle:#6a7385; }
+          --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d; --idle:#6a7385; --red:#d4202c; }
   @media (prefers-color-scheme: dark) {
     :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140;
-            --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66; --idle:#98a1b3; } }
+            --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66; --idle:#98a1b3; --red:#ff3b47; } }
   * { box-sizing:border-box }
   body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
   main { max-width:900px; margin:0 auto; padding:24px 16px 48px }
   h1 { font-size:20px; margin:0 0 4px }
+  .hero { position:relative; overflow:hidden; margin:-24px -16px 18px; padding:22px 16px 16px; background:linear-gradient(180deg,#1a0508 0%,#0b0d12 100%); border-bottom:1px solid var(--red); box-shadow:0 2px 24px rgba(255,59,71,.28); color:#f1f3f8 }
+  .hero::after { content:""; position:absolute; left:0; right:0; top:0; height:2px; background:linear-gradient(90deg,transparent,var(--red),transparent); animation:varre 3.2s linear infinite }
+  @keyframes varre { 0% { transform:translateY(0) } 100% { transform:translateY(110px) } }
+  .hero .in { max-width:900px; margin:0 auto; position:relative }
+  .hero .nome { font:700 28px/1 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.32em; text-transform:uppercase; text-shadow:0 0 12px rgba(255,59,71,.75) } .hero .nome b { color:var(--red) }
+  .hero .lema { margin-top:8px; font:12px ui-monospace,monospace; letter-spacing:.18em; color:#c9a0a4; text-transform:uppercase }
+  .hero .lema::before { content:"● "; color:var(--red); animation:pisca 1.6s ease-in-out infinite } @keyframes pisca { 50% { opacity:.25 } }
+  .card { border-left:3px solid var(--red) }
   .sub { color:var(--muted); margin-bottom:16px } .muted { color:var(--muted) } a { color:inherit }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px 16px; margin-bottom:16px }
   .card.pad { padding:12px 16px }
@@ -62,7 +70,8 @@
 </head>
 <body>
 <main>
-  <h1>QA · testar item no ambiente <span class="beta">beta<span id="ver"></span></span></h1>
+  <div class="hero"><div class="in"><div class="nome">Bliss <b>QA</b></div></div></div>
+  <h1>Testar item no ambiente <span class="beta">beta<span id="ver"></span></span></h1>
   <div class="sub" id="sub">Os testes rodam no seu computador. <b>Funciona somente com o GitHub Copilot</b> (com a sua conta; o plano gratuito também funciona, mas com limitações de uso); outros modelos ainda não são suportados. Versão beta: pode ter falhas. Dúvidas ou melhorias: <a href="mailto:carlos.leutz@ftd.com.br">carlos.leutz@ftd.com.br</a>.</div>
 
   <details id="baixar" class="card pad"><summary style="padding:0"><b>Primeira vez por aqui?</b>&nbsp;<span class="muted">(baixar e instalar, passo a passo)</span></summary>
@@ -176,14 +185,19 @@ function bugsHtml(r) {
   }).join("");
   return `<div class="sec">Bugs encontrados (${r.bugs.length})</div><div class="muted">Cada defeito visto vira um card: abra o bug no Azure ou cancele. Dá para editar o texto e ver a prévia com os prints antes.</div>${cards}`;
 }
+function cntTxt(l) {
+  const n = l.filter(c => c.rodar !== false).length, f = l.length - n;
+  return n ? `Vai testar só os ${n} caso(s) marcado(s)${f ? `; ${f} desmarcado(s) ficam na lista e não rodam` : ""}.` : "Nenhum caso marcado: marque pelo menos um para testar.";
+}
 function casosPanel(r) {
   if (r.busy) return "";
   const novo = r.status === "casos", lista = cd(r);
   if (!novo && !(r.casos || []).length) return r.status === "erro" || r.status === "parado" ? `<div class="acts"><button class="go" data-crun="${r.id}">Rodar novamente</button></div>` : "";
   return `<div class="sec">Casos de teste</div>
-    <div class="muted">${novo ? "O Copilot leu o item e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
+    <div class="muted">${novo ? "O Bliss leu o item e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
     ${lista.map((c, i) => `<div class="caso${c.rodar === false ? " off" : ""}"><input type="checkbox" data-cx="${r.id}" data-i="${i}" ${c.rodar === false ? "" : "checked"} title="Marcado: roda este caso. Desmarcado: fica na lista mas não roda"><input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
-    <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="go" data-call="${r.id}">Marcar/desmarcar todos</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : "Rodar novamente"} (${lista.filter(c => c.rodar !== false).length})</button></div>`;
+    <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="go" data-call="${r.id}">Marcar/desmarcar todos</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : "Rodar novamente"}</button></div>
+    <div class="muted" data-cnt="${r.id}">${cntTxt(lista)}</div>`;
 }
 const shot = (r, f) => `${BASE}/shot/${r.id}/${encodeURIComponent(f)}`;
 
@@ -191,7 +205,7 @@ function refazBox(r) {
   const nv = ((r.resultado || {}).requisitos || []).filter(q => q.status === "nao_verificavel" && typeof q.caso === "number");
   if (!nv.length) return "";
   const pesado = nv.some(q => q.motivo === "tokens" || q.motivo === "passos");
-  return `<div class="todo"><b>⚠️ ${nv.length} caso(s) a IA não conseguiu verificar. Teste manualmente ou refaça só eles.</b>
+  return `<div class="todo"><b>⚠️ ${nv.length} caso(s) o Bliss não conseguiu verificar. Teste manualmente ou refaça só eles.</b>
     ${nv.map(q => `<div class="li"><span>👉</span><span>${esc(q.texto)}: ${esc(q.evidencia)}</span></div>`).join("")}
     <div class="acts"><button class="pr" data-refaz="${r.id}">Refazer só os não verificados</button>${pesado ? `<button class="go" data-refaz="${r.id}" data-amp="1" title="Dobra o limite de tokens de cada caso nesta tentativa (gasta mais do plano do Claude)">Refazer com limite maior (2×)</button>` : ""}</div></div>`;
 }
@@ -236,7 +250,7 @@ function render(r) {
         <textarea id="dr-${r.id}" rows="14" style="width:100%;font:inherit">${esc(drafts[r.id])}</textarea>
         ${(r.prints || []).length ? `<div class="muted">Cada print entra no comentário no lugar da linha <code>[imagem: arquivo.png]</code> (apague a linha para tirar o print; a imagem em si não é editável).</div><div>${r.prints.map(f => `<img class="shot" style="max-width:24%" src="${shot(r, f)}">`).join(" ")}</div>` : '<div class="muted">Este teste não gerou prints.</div>'}
         <div class="acts"><button class="pr" data-pub="${r.id}">Comentar no item</button><button class="stop" data-cancel="${r.id}">Cancelar</button></div>` : ""}
-      <div class="sec">Conversa com a IA neste teste</div><div class="chat" id="chat-${r.id}"></div>
+      <div class="sec">Conversa com o Bliss neste teste</div><div class="chat" id="chat-${r.id}"></div>
       <div class="acts"><input id="ci-${r.id}" style="flex:1;min-width:200px" placeholder="Dê um comando (ex.: teste também o filtro por data, olhe a tela X)…">
         <button class="go" data-send="${r.id}" title="${r.busy ? "Entra na fila e roda quando o teste atual terminar" : "Refaz o teste seguindo o seu comando"}">Enviar</button>
         ${r.busy ? `<button class="go" data-sendint="${r.id}" title="Corta o que ele está fazendo e segue só o seu comando">Interromper e enviar</button><button class="stop" data-stop="${r.id}">Parar</button>` : ""}</div>
@@ -247,7 +261,7 @@ function render(r) {
 }
 function chatHtml(r) {
   return (r.chat || []).map(m => `<div class="m ${esc(m.role)}">${esc(m.text)}${m.role === "tool" ? "" : `<small>${esc(m.ts)}</small>`}</div>`).join("")
-    + (r.busy ? '<div class="m tool">… IA trabalhando</div>' : "") || '<span class="muted">Nada ainda.</span>';
+    + (r.busy ? '<div class="m tool">… Bliss trabalhando</div>' : "") || '<span class="muted">Nada ainda.</span>';
 }
 function paintChats() {
   RUNS.filter(r => opened.has(r.id)).forEach(r => {
@@ -268,7 +282,7 @@ async function refresh() {
   document.querySelectorAll("details.run").forEach(d => d.addEventListener("toggle", () => { d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id); paintChats(); }));
   document.querySelectorAll("input[data-ct]").forEach(i => i.oninput = () => { cdraft[i.dataset.ct].list[i.dataset.i].titulo = i.value; });
   document.querySelectorAll("input[data-cp]").forEach(i => i.oninput = () => { cdraft[i.dataset.cp].list[i.dataset.i].passos = i.value; });
-  document.querySelectorAll("input[data-cx]").forEach(i => i.onchange = () => { cdraft[i.dataset.cx].list[i.dataset.i].rodar = i.checked; lastSig = ""; refresh(); });
+  document.querySelectorAll("input[data-cx]").forEach(i => i.onchange = () => { const l = cdraft[i.dataset.cx].list; l[i.dataset.i].rodar = i.checked; i.parentElement.classList.toggle("off", !i.checked); document.querySelector(`[data-cnt="${i.dataset.cx}"]`).textContent = cntTxt(l); });
   document.querySelectorAll("[data-call]").forEach(b => b.onclick = () => { const l = cdraft[b.dataset.call].list, v = l.some(c => c.rodar === false); l.forEach(c => c.rodar = v); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { cdraft[b.dataset.cdel].list.splice(b.dataset.i, 1); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-cadd]").forEach(b => b.onclick = () => { cdraft[b.dataset.cadd].list.push({titulo: "", passos: "", origem: "manual"}); lastSig = ""; refresh(); });

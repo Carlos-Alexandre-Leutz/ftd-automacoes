@@ -470,9 +470,9 @@ def _claude(st, prompt, mcp_path, passos=None, max_tokens=None, sufixo=""):
     if gasto:
         chat_add(st, "assistant", "Consumo%s: %.2f M tokens em %d chamadas." % (sufixo and " do caso " + sufixo.strip("-c") or " deste passo", gasto / 1e6, len(vistos)))
     if not final:
-        raise FalhaCaso("o Claude Code não respondeu. Veja copilot-%d.txt na pasta da execução. %s" % (st["turno"], "".join(bruto)[-200:]), "erro")
+        raise FalhaCaso("o Bliss não respondeu. Veja copilot-%d.txt na pasta da execução. %s" % (st["turno"], "".join(bruto)[-200:]), "erro")
     if final.get("subtype") == "error_max_turns":
-        raise FalhaCaso("o Claude Code atingiu o limite de %d passos antes de terminar" % (passos if mcp_path else 6), "passos")
+        raise FalhaCaso("o Bliss atingiu o limite de %d passos antes de terminar" % (passos if mcp_path else 6), "passos")
     if final.get("is_error"):
         t = str(final.get("result") or "")
         raise RuntimeError("O Claude Code não está autenticado: rode no terminal `claude auth login` (conta do plano). " + t[:160] if "login" in t.lower() or "auth" in t.lower() else "Erro do Claude Code: " + t[:300])
@@ -487,7 +487,7 @@ def _planejar(st, data, instrucao):
     p = azure.pbi(cfg["azure_pat"], org, proj, wid)
     st["pbi"] = p
     st["tipo"] = p["rotulo"]
-    step(st, "step", "Copilot pensando nos casos de teste (leva um ou dois minutos)")
+    step(st, "step", "Bliss pensando nos casos de teste (leva um ou dois minutos)")
     chat_add(st, "assistant", "Lendo o item e montando os casos de teste." if not instrucao else "Entendi, refazendo os casos de teste com o seu comando.")
     store.save_run(st)
     prompt = PROMPT_PLANO.format(env=data["env_url"], id=wid, tipo=p["tipo"], titulo=p["titulo"], descricao=p["descricao"] or "(vazia)",
@@ -541,7 +541,7 @@ def _testar_por_caso(st, lista, monta, mcp_path, so=None, teto=None, ativos=None
             saida = _copilot(st, monta(texto, "t%d-c%02d-" % (st["turno"], i)), mcp_path, sufixo="-c%02d" % i, max_tokens=teto)
             r = _parse(saida)
             if not r:
-                raise FalhaCaso("a resposta da IA veio ilegível", "ilegivel")
+                raise FalhaCaso("a resposta do Bliss veio ilegível", "ilegivel")
         except RuntimeError as e:
             if str(e) == "parado":
                 raise
@@ -554,7 +554,7 @@ def _testar_por_caso(st, lista, monta, mcp_path, so=None, teto=None, ativos=None
                 q["motivo"] = motivo
             elif q.get("status") == "nao_verificavel" and not str(q.get("evidencia", "")).startswith("Teste manualmente"):
                 q["motivo"] = "ia"
-                q["evidencia"] = "Teste manualmente: a IA não conseguiu verificar na tela. " + str(q.get("evidencia", ""))
+                q["evidencia"] = "Teste manualmente: o Bliss não conseguiu verificar na tela. " + str(q.get("evidencia", ""))
         res["requisitos"] += reqs
         for k in ("problemas", "passos"):
             res[k] += [dict(x, caso=i - 1) for x in r.get(k) or [] if isinstance(x, dict)]
@@ -632,12 +632,12 @@ def _testar(st, data, instrucao):
                              comentarios="\n".join("- " + c for c in p["comentarios"]) or "(nenhum)", casos=casos, conversa=_conversa(st, instrucao))
     chat_add(st, "assistant", "Começando o teste na tela." if not instrucao else "Entendi, refazendo o teste com o seu comando.")
     if por_caso:
-        step(st, "step", ("3. Refazendo %d caso(s) não verificado(s), um por vez" % len(ref["casos"])) if ref else "3. Testando %d casos na tela, um por vez (pode levar alguns minutos)" % len(ativos))
+        step(st, "step", ("3. Refazendo %d caso(s) não verificado(s), um por vez" % len(ref["casos"])) if ref else "3. Testando %d de %d casos na tela, um por vez: só os selecionados%s" % (len(ativos), len(todos_casos), "" if len(ativos) == len(todos_casos) else " (os demais ficam de fora)"))
         store.save_run(st)
         res = _testar_por_caso(st, lista, monta, mcp_path, **({"so": ref["casos"], "teto": ref["teto"]} if ref else {"ativos": ativos}))
     else:
         casos = "\n".join("%d. %s%s" % (i + 1, c["titulo"], (" — " + c["passos"]) if c.get("passos") else "") for i, c in enumerate(todos_casos) if i in ativos) or "(nenhum: extraia os requisitos da PBI)"
-        step(st, "step", "3. Copilot testando %d casos na tela (pode levar alguns minutos)" % len(ativos))
+        step(st, "step", "3. Bliss testando %d casos na tela (pode levar alguns minutos)" % len(ativos))
         store.save_run(st)
         saida = _copilot(st, monta(casos, "t%d-" % st["turno"]), mcp_path)
         res = _parse(saida)

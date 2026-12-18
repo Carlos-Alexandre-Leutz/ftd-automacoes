@@ -5,6 +5,7 @@ Somente leitura: lê runs/events.jsonl, runs/heartbeat.json e pergunta ao Docker
 Escuta apenas em 127.0.0.1 (não fica visível na rede).
 """
 import json
+import glob
 import os
 import re
 import secrets
@@ -835,7 +836,68 @@ def nuvem_loop():
                     vivo = time.time()
         except Exception:  # noqa: BLE001
             pass
-        time.sleep(espera)
+        _dormir(espera)
+
+
+# O que muda no computador (mensagem do Teams, bug, PR, teste do QA, chat) vai para o site na hora: vigia os arquivos de estado
+# (1 s) e publica só as seções afetadas, sem esperar o ciclo de 15/60 s. Só grava o que mudou (hash em nuvem.py).
+def _grupos():
+    r = os.path.join(HERE, "..", "runs")
+    return [
+        ([os.path.join(r, "teams.json")], ["/api/teams", "/api/badges", "/api/resumo", "/api/status"]),
+        ([os.path.join(r, "bug-*", "*.json"), os.path.join(r, "bug-*", "chat.jsonl"), os.path.join(r, "bug-known.json"), os.path.join(r, "bug-read.json")],
+         ["/api/bugs", "/api/badges", "/api/status"]),
+        ([os.path.join(r, "pr-*", "*.json"), os.path.join(r, "seen.json"), os.path.join(r, "read.json")], ["/api/status", "/api/myprs", "/api/badges"]),
+        ([os.path.join(r, "qa", "runs", "*", "*.json"), os.path.join(r, "qa", "runs", "*", "*.jsonl")], ["/api/qa/runs", "/api/qa/estado"]),
+        ([os.path.join(r, "chat", "*", "*"), os.path.join(r, "chat", "*.json")], ["/api/chat"]),
+        ([os.path.join(r, "tasks-seen.json")], ["/api/tasks", "/api/badges"]),
+        ([os.path.join(r, "orcamento.json")], ["/api/orcamento"]),
+    ]
+
+
+def _assinatura(padroes):
+    n = m = 0
+    for p in padroes:
+        for f in glob.glob(p):
+            try:
+                st = os.stat(f)
+            except OSError:
+                continue
+            n += 1
+            m = max(m, st.st_mtime_ns)
+    return (n, m)
+
+
+def _dormir(espera):
+    grupos = _grupos()
+    visto = [_assinatura(g[0]) for g in grupos]
+    fim = time.time() + espera
+    ult = [0.0] * len(grupos)
+    while time.time() < fim:
+        time.sleep(1)
+        rotas = []
+        for i, (padroes, publicar) in enumerate(grupos):
+            sig = _assinatura(padroes)
+            if sig != visto[i] and time.time() - ult[i] >= 3:  # no máximo uma publicação a cada 3 s por grupo (teste do QA grava toda hora)
+                visto[i] = sig
+                ult[i] = time.time()
+                rotas += [r for r in publicar if r not in rotas]
+        if not rotas:
+            continue
+        try:
+            if nuvem.ligado(azdo.ENV):
+                atualizar_caches()
+                if "/api/chat" in rotas:
+                    rotas += [f"/api/chat/{c['id']}" for c in chat.lista()["conversas"][:8]]
+                if "/api/bugs" in rotas:
+                    rotas += [f"/api/bug/chat/{b['id']}" for b in bugs.list_bugs()]
+                for rota in rotas:
+                    try:
+                        nuvem.enviar_secao(nuvem.secao_de(rota), ler_publicavel(rota))
+                    except Exception:  # noqa: BLE001 - uma rota com problema não impede as outras
+                        pass
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def aquecer():

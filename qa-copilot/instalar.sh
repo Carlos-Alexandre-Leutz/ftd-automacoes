@@ -29,7 +29,7 @@ UNIT="$HOME/.config/systemd/user/ftd-qa-copilot.service"
 mkdir -p "$(dirname "$UNIT")"
 cat > "$UNIT" <<UNIT
 [Unit]
-Description=FTD automações QA Copilot (agente local)
+Description=Bliss QA (agente local)
 [Service]
 ExecStart=$(command -v python3) $DEST/app/server.py
 Environment=QA_NODE=$NODE

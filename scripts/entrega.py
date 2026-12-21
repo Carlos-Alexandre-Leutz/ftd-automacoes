@@ -414,7 +414,7 @@ def vista():
     return {"ativo": e["ativo"], "simular": e["simular"], "bloqueio": e.get("bloqueio"), "proxima": _proxima(e), "pbi": plano["pbi"],
             "pbi_link": ORG_LINK + str(plano["pbi"]), "pbi_branch": plano["pbi_branch"], "passos": passos, "final": e["final"], "dias": e["dias"],
             "eventos": e["eventos"][-120:][::-1], "checks": checks, "janela_inicio": plano["janela_inicio"], "janela_pr": plano["janela_pr"],
-            "prazo": e.get("prazo"), "pulados": e.get("pulados", []), "aprovacoes": plano["aprovacoes"], "estado_final": plano["estado_final_pbi"]}
+            "skill": os.path.exists(os.path.expanduser("~/.claude/skills/entrega-pbi/SKILL.md")), "prazo": e.get("prazo"), "pulados": e.get("pulados", []), "aprovacoes": plano["aprovacoes"], "estado_final": plano["estado_final_pbi"]}
 
 
 def alterar(dados):

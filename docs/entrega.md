@@ -15,6 +15,7 @@ Só roda em dias úteis (seg–sex, fora `folgas`). Na primeira vez que é ligad
 ## Entrega nova (a partir das tarefas do Azure)
 - `scripts/entrega.py nova <pbi> <AAAA-MM-DD>` lê as tarefas filhas da PBI (suas, não removidas, com Original Estimate; a de título "review" fica por último, sem PR), acha as branches locais `task/<id>-*` e a `pbi/<pbi>-*`, e monta o **calendário**: uma tarefa por dia útil de amanhã até o prazo, espalhadas, com a review no dia do prazo. Fica desligada e em simulação; `ligar` passa para REAL. A entrega anterior é arquivada em `~/.config/ftd-automacoes/entregas/`. Recusa se não couberem as tarefas nos dias, se faltar horas/branch, ou se já houver entrega em andamento (`--forcar`).
 - Botão **Pular hoje** (tela): a automação não age hoje e o calendário é recalculado. Atrasos se recuperam sozinhos (a tarefa começa no primeiro dia útil em que a anterior já terminou).
+- A tela traz o card **Como usar** com as frases de iniciar, finalizar e liberar (botão Copiar) e avisa se a skill não está instalada neste computador.
 - Roteiro para o Claude seguir no chat: [entrega-pbi.md](entrega-pbi.md); skill `entrega-pbi` instalada por `scripts/instalar-skill.sh`.
 - **Horômetro:** PRs abertos, merges e PRs finais da entrega entram no texto do dia em 1ª pessoa (sem citar a automação), via `entrega.frases_do_dia`.
 
@@ -32,3 +33,6 @@ Só roda em dias úteis (seg–sex, fora `folgas`). Na primeira vez que é ligad
 - Nunca `push --force`; nenhum texto (PR, comentário) diz que foi criado automaticamente.
 - Revisores dos PRs (`plano.revisores`, padrão Rodolfo e Bonetti): entram como revisores, mas o merge não depende deles.
 - Merge só com o número de aprovações do plano; PR recusado para a automação.
+
+## Em outro computador (quem baixa o repositório)
+Vem do git: `scripts/`, `docs/` e o texto da skill (`docs/skills/entrega-pbi/`). **Não** vem e precisa ser feito: configurar `.env` (Azure e Bitbucket, aba Configurações), ter o clone do Vulcano em `plano.repo`, instalar os serviços (README) e rodar `scripts/instalar-skill.sh`. O `entrega.json` (plano e estado) é local; o plano padrão traz a PBI 228218 como exemplo, desligado: use `entrega.py nova` para carregar a sua.

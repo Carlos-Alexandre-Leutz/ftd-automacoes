@@ -139,6 +139,26 @@ def pr_state(pr_id):
     return _req("GET", f"{repo()}/pullrequests/{pr_id}", {"fields": "state"})["state"]
 
 
+def find_open_pr(source, dest):
+    """PR aberto de uma branch para outra (id, link) ou None: evita abrir o mesmo PR duas vezes."""
+    q = f'state="OPEN" AND source.branch.name="{source}" AND destination.branch.name="{dest}"'
+    v = _req("GET", f"{repo()}/pullrequests", {"q": q, "fields": "values.id,values.links.html.href", "pagelen": 1}).get("values", [])
+    return (v[0]["id"], v[0]["links"]["html"]["href"]) if v else None
+
+
+def approvals(pr_id):
+    """(estado, nº de aprovações de outras pessoas que não o autor, nomes). Só conta quem aprovou de fato."""
+    pr = _req("GET", f"{repo()}/pullrequests/{pr_id}", {"fields": "state,author.account_id,participants"})
+    autor = (pr.get("author") or {}).get("account_id")
+    nomes = [p["user"]["display_name"] for p in pr.get("participants", []) if p.get("approved") and p["user"].get("account_id") != autor]
+    return pr["state"], len(nomes), nomes
+
+
+def merge(pr_id, strategy="merge_commit"):
+    """Faz o merge do PR (precisa de write:pullrequest). Mantém a branch de origem."""
+    return _req("POST", f"{repo()}/pullrequests/{pr_id}/merge", body={"merge_strategy": strategy, "close_source_branch": False})
+
+
 def find_user(name):
     """Acha o account_id pelo nome (parte do nome basta, sem acento/caixa) entre autores e revisores dos PRs recentes:
     o token não lê a lista de membros do workspace."""

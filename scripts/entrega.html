@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrega · FTD automações</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec; --ok:#1a7f4b; --warn:#a15c00; --bad:#c2312d; --acc:#2b6cb0 }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140; --ok:#4cc38a; --warn:#e5a23a; --bad:#ff6b66; --acc:#6aa8ff } }
+  * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
+  main { max-width:1000px; margin:0 auto; padding:20px 16px 90px }
+  h2 { font-size:16px; margin:22px 0 8px } .muted { color:var(--muted) } a { color:var(--acc) }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px }
+  .alert { border:1px solid var(--bad); color:var(--bad); border-radius:10px; padding:12px; margin-bottom:12px }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+  button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 12px; font:inherit; cursor:pointer }
+  button.on { background:var(--ok); color:#fff; border-color:var(--ok) } button.real { background:var(--bad); color:#fff; border-color:var(--bad) }
+  .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid currentColor }
+  .pendente { color:var(--muted) } .em_andamento { color:var(--warn) } .pr_criado { color:var(--acc) } .feito { color:var(--ok) }
+  .step { display:grid; grid-template-columns:90px 1fr auto; gap:6px 12px; align-items:center }
+  ul.ev { list-style:none; margin:0; padding:0 } ul.ev li { padding:6px 0; border-bottom:1px solid var(--line); display:flex; gap:10px }
+  ul.ev time { color:var(--muted); font-variant-numeric:tabular-nums; flex:none; width:118px } ul.ev .k { flex:none; width:78px; font-size:12px; text-transform:uppercase }
+  .k.erro { color:var(--bad) } .k.merge,.k.final { color:var(--ok) } .k.pr { color:var(--acc) } .k.simulado { color:var(--warn) }
+  .chk { color:var(--ok) } .chk.no { color:var(--bad) }
+</style>
+</head>
+<body>
+<main>
+  <div class="alert" id="bloqueio" hidden></div>
+  <div class="card">
+    <div class="row"><b id="titulo">Entrega automática da PBI</b><span class="muted" id="pbi"></span></div>
+    <p class="muted" id="proxima" style="margin:6px 0 10px"></p>
+    <div class="row">
+      <button id="ativo"></button><button id="simular"></button><button id="destravar" hidden>Tentar de novo</button>
+      <span class="muted" id="modo"></span>
+    </div>
+  </div>
+  <h2>Tarefas</h2><div id="passos"></div>
+  <h2>Finalização</h2><div class="card" id="final"></div>
+  <h2>O que aconteceu</h2><div class="card"><ul class="ev" id="eventos"></ul></div>
+  <h2>Pré-requisitos</h2><div class="card" id="checks"></div>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const FASES = { pendente:"aguardando", em_andamento:"em andamento", pr_criado:"PR aberto", feito:"concluída" };
+let token = "", d = null;
+const post = b => fetch("/api/entrega", { method:"POST", headers:{ "X-Token":token, "Content-Type":"application/json" }, body:JSON.stringify(b) }).then(r => r.json());
+function paint() {
+  if (!d) return;
+  const $ = id => document.getElementById(id);
+  $("pbi").innerHTML = `· <a href="${esc(d.pbi_link)}" target="_blank">PBI ${d.pbi}</a> · ${esc(d.pbi_branch)}`;
+  $("proxima").textContent = "Próximo passo: " + d.proxima;
+  $("bloqueio").hidden = !d.bloqueio; $("bloqueio").textContent = d.bloqueio ? "Parada, preciso de você: " + d.bloqueio : "";
+  $("destravar").hidden = !d.bloqueio;
+  const a = $("ativo"); a.textContent = d.ativo ? "Ligada" : "Desligada"; a.className = d.ativo ? "on" : "";
+  const s = $("simular"); s.textContent = d.simular ? "Modo: simulação" : "Modo: REAL"; s.className = d.simular ? "" : "real";
+  $("modo").textContent = d.simular ? "Simulação só registra o que faria; nada é enviado nem movido." : "Real: move tarefas, envia branches, abre e mescla PRs.";
+  const hoje = d.dias[new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)];
+  $("passos").innerHTML = d.passos.map(p => `<div class="card step"><span class="tag ${p.fase}">${FASES[p.fase] || p.fase}</span>
+    <div><a href="${esc(p.link)}" target="_blank">Tarefa ${p.id}</a> · ${p.tipo === "review" ? "review e testes" : esc(p.branch)} · ${p.horas} h
+    ${p.pr ? ` · <a href="${esc(p.pr_link)}" target="_blank">PR #${p.pr}</a> (${p.aprovacoes ?? 0}/${d.aprovacoes} aprovações)` : ""}</div>
+    <span class="muted">${p.feito_em ? p.feito_em.replace("T", " ").slice(0, 16) : ""}</span></div>`).join("");
+  const f = d.final;
+  $("final").innerHTML = f.fase === "feito"
+    ? `Branch -dev criada · <a href="${esc(f.pr_dev_link)}" target="_blank">PR #${f.pr_dev} → develop</a> · <a href="${esc(f.pr_hml_link)}" target="_blank">PR #${f.pr_hml} → homolog</a> · PBI em ${esc(d.estado_final)}`
+    : `<span class="muted">Depois de todas as tarefas: branch -dev, PR para develop, PR para homolog e PBI em ${esc(d.estado_final)}.</span>`;
+  $("eventos").innerHTML = d.eventos.map(e => `<li><time>${e.ts.replace("T", " ").slice(0, 16)}</time><span class="k ${e.tipo}">${e.tipo}</span><span>${esc(e.msg)}${e.link ? ` · <a href="${esc(e.link)}" target="_blank">abrir</a>` : ""}</span></li>`).join("") || '<li class="muted">Nada ainda.</li>';
+  $("checks").innerHTML = d.checks.map(c => `<div class="chk ${c.ok ? "" : "no"}">${c.ok ? "✔" : "✘"} ${esc(c.texto)}</div>`).join("")
+    + `<div class="muted" style="margin-top:6px">Início entre ${d.janela_inicio.join(" e ")} · PR entre ${d.janela_pr.join(" e ")} (sorteado por dia${hoje ? `; hoje ${String(Math.floor(hoje.inicio/60)).padStart(2,"0")}:${String(hoje.inicio%60).padStart(2,"0")} e ${String(Math.floor(hoje.pr/60)).padStart(2,"0")}:${String(hoje.pr%60).padStart(2,"0")}` : ""}). Só em dias úteis.</div>`;
+}
+async function load() { try { d = await (await fetch("/api/entrega")).json(); paint(); } catch (e) { /* reiniciando */ } }
+async function init() {
+  try { token = (await (await fetch("/api/badges")).json()).token; } catch (e) { /* ignora */ }
+  document.getElementById("ativo").onclick = async () => { d = await post({ ativo: !d.ativo }); paint(); };
+  document.getElementById("simular").onclick = async () => {
+    if (d.simular && !confirm("Ligar o modo REAL? A automação passa a mover tarefas, enviar branches e abrir/mesclar PRs de verdade.")) return;
+    d = await post({ simular: !d.simular }); paint();
+  };
+  document.getElementById("destravar").onclick = async () => { d = await post({ destravar: true }); paint(); };
+  load(); setInterval(load, 20000);
+}
+init();
+</script>
+<script src="nav.js"></script>
+</body>
+</html>

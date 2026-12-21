@@ -1,0 +1,27 @@
+# Entrega automática de PBI (tela Entrega)
+
+Entrega uma PBI dividida em tarefas diárias, sem você precisar ligar o computador para cada passo, e mostra tudo na tela `/entrega`.
+
+## Fluxo
+1. **Início do dia útil:** a próxima tarefa de código vai para **In Progress** (horário sorteado dentro de `janela_inicio`, padrão 08:30–09:30).
+2. **Fim do dia:** (≥ 2 h depois do início, horário sorteado em `janela_pr`, padrão 17:00–17:45) a branch da tarefa é enviada ao Bitbucket (sem `--force`), abre-se o **PR da tarefa para a branch da PBI** e a tarefa vai para **On Hold** com o comentário "PR criado automaticamente".
+3. **Com 2 aprovações** (de pessoas que não são o autor) o PR é **mesclado** na branch da PBI e a tarefa vai para **Done** com as horas do plano (`log_hours`: Completed Work += horas, Remaining Work baixa).
+4. **Uma tarefa por dia:** a seguinte só começa em um dia posterior ao início da anterior, depois de ela estar concluída.
+5. Depois das tarefas de código, a tarefa de **review/testes** (tipo `review`, sem PR): In Progress no início do dia, Done com as horas no fim.
+6. **Final:** cria `<branch da PBI>-dev` (PBI + `develop`), abre PR para `develop` e PR da branch da PBI para `homolog`, e move a PBI para **Deploy HML**.
+
+Só roda em dias úteis (seg–sex, fora `folgas`). Tolera o computador desligado: ao ligar, o job de 1 minuto retoma de onde parou (cada passo é idempotente: reaproveita PR aberto igual).
+
+## Chaves (na tela)
+- **Ligada/Desligada** (padrão desligada). **Simulação/REAL** (padrão simulação: só registra "faria agora…", não mexe em nada). Trocar para REAL pede confirmação.
+- **Parada ("preciso de você")**: conflito, PR recusado, merge recusado (token sem `write:pullrequest`, restrição da branch), branch sem commits. A automação para, avisa por notificação e só continua em "Tentar de novo". Erro de rede/API não para: tenta de novo em 10 min.
+
+## Onde está
+- `scripts/entrega.py` (regras e passada `rodar()`, chamada por `tick.py` a cada minuto antes do lock), `scripts/entrega.html`, rotas `GET/POST /api/entrega` no `dashboard.py` (**só pela tela local**, fora do site/painel web), helpers `find_open_pr`, `approvals` e `merge` em `scripts/bitbucket.py`.
+- Plano e estado em `~/.config/ftd-automacoes/entrega.json` (fora do git): `plano` (PBI, branches, horas, janelas, `aprovacoes`, `folgas`, `repo` local e `remote`), `passos`, `final`, `dias` (horários sorteados) e `eventos` (a linha do tempo da tela). Para outra PBI, edite o `plano` nesse arquivo.
+- Os commits ficam prontos nas branches locais do clone indicado em `plano.repo` (padrão `~/code/vulcano`); a automação **não cria nem altera código**, só envia as branches.
+
+## Regras
+- Exceção documentada a "nada é enviado sozinho": com a chave **REAL** ligada, move tarefas, envia branches, abre e mescla PRs e move a PBI. Não vale nada enquanto a chave estiver em simulação ou desligada.
+- Nunca `push --force`; PRs descrevem que foram abertos pela automação.
+- Merge só com o número de aprovações do plano; PR recusado para a automação.

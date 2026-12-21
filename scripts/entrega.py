@@ -36,6 +36,7 @@ PLANO_PADRAO = {
     "base_hml": "homolog", "base_dev": "develop",
     "repo": "~/code/vulcano", "remote": "bitbucket",
     "aprovacoes": 2,
+    "revisores": ["Rodolfo", "Bonetti"],  # nomes (parte basta); entram como revisores dos PRs, sem obrigar a aprovação deles
     "janela_inicio": ["08:30", "09:30"], "janela_pr": ["17:00", "17:45"],
     "folgas": ["2026-12-25", "2027-01-01"],
     "estado_final_pbi": "Deploy HML",
@@ -175,7 +176,7 @@ def abrir_pr(e, passo, st):
             raise Precisa(f"a branch {branch} não tem commits novos em relação a {pbi}")
         _enviar(plano, branch)
         achado = bitbucket.find_open_pr(branch, pbi)
-        pid, link = achado or bitbucket.create_pr(f"{titulo(wid)} [{wid}]", branch, pbi, descricao_pr(wid, passo["solucao"]), close_source_branch=False)
+        pid, link = achado or bitbucket.create_pr(f"{titulo(wid)} [{wid}]", branch, pbi, descricao_pr(wid, passo["solucao"]), plano.get("revisores", ()), close_source_branch=False)
         e.pop("imediato", None)
         st.update(fase="pr_criado", pr=pid, pr_link=link, pr_em=time.strftime("%Y-%m-%dT%H:%M:%S"))
         registrar(e, "pr", f"PR #{pid} criado: {passo['branch']} → {pbi}", link, wid)
@@ -231,9 +232,9 @@ def finalizar(e):
         t = f"{titulo(wid)} [{wid}]"
         sol = "Remoção total do Vue 2 do Vulcano (CI/deploy, pasta `plugins/`, referências, documentação e configurações)."
         _enviar(plano, pbi)
-        d = bitbucket.find_open_pr(pbi, plano["base_dev"]) or bitbucket.create_pr(t, pbi, plano["base_dev"], descricao_pr(wid, sol), close_source_branch=False)
+        d = bitbucket.find_open_pr(pbi, plano["base_dev"]) or bitbucket.create_pr(t, pbi, plano["base_dev"], descricao_pr(wid, sol), plano.get("revisores", ()), close_source_branch=False)
         registrar(e, "final", f"PR #{d[0]} para {plano['base_dev']} criado", d[1])
-        h = bitbucket.find_open_pr(pbi, plano["base_hml"]) or bitbucket.create_pr(t, pbi, plano["base_hml"], descricao_pr(wid, sol), close_source_branch=False)
+        h = bitbucket.find_open_pr(pbi, plano["base_hml"]) or bitbucket.create_pr(t, pbi, plano["base_hml"], descricao_pr(wid, sol), plano.get("revisores", ()), close_source_branch=False)
         registrar(e, "final", f"PR #{h[0]} para {plano['base_hml']} criado", h[1])
         f.update(fase="feito", pr_dev=d[0], pr_dev_link=d[1], pr_hml=h[0], pr_hml_link=h[1])
         salvar(e)

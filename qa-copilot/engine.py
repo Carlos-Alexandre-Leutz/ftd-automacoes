@@ -126,6 +126,9 @@ def curto(m, final, motivos):
     }
 
 
+_SEM_JANELA = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW: sem isso o Windows abre um console para cada programa filho do agente, e fechá-lo mata o programa (código 0xC000013A)
+
+
 def node():
     if os.environ.get("QA_NODE") and os.path.exists(os.environ["QA_NODE"]):
         return os.environ["QA_NODE"]
@@ -134,7 +137,7 @@ def node():
 
 def _major(p):
     try:
-        return int(subprocess.check_output([p, "-v"], text=True).strip().lstrip("v").split(".")[0])
+        return int(subprocess.check_output([p, "-v"], text=True, creationflags=_SEM_JANELA).strip().lstrip("v").split(".")[0])
     except Exception:
         return 0
 
@@ -186,7 +189,7 @@ def claude_logado():
     if time.time() - _login_cache[0] < 60:
         return _login_cache[1]
     try:
-        r = subprocess.run([claude_bin(), "auth", "status"], capture_output=True, text=True, timeout=20, env=_env_claude())
+        r = subprocess.run([claude_bin(), "auth", "status"], capture_output=True, text=True, timeout=20, env=_env_claude(), creationflags=_SEM_JANELA)
         j = json.loads(r.stdout)
         ok = bool(j.get("loggedIn")) and j.get("authMethod") == "claude.ai"
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -341,7 +344,7 @@ def _copilot(st, prompt, mcp_path, **kw):
     cmd = copilot_cmd(cfg) + ["-p", prompt] + (["--additional-mcp-config", "@" + mcp_path, "--allow-tool", "playwright"] if mcp_path else []) + [
         "--no-color"] + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
     env = dict(os.environ, COPILOT_GITHUB_TOKEN=cfg["copilot_token"], GH_TOKEN=cfg["copilot_token"])
-    proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", cwd=d, start_new_session=(os.name != "nt"))
+    proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", cwd=d, start_new_session=(os.name != "nt"), creationflags=_SEM_JANELA)
     _procs[rid] = proc
     threading.Timer(1800, lambda: proc.poll() is None and proc.kill()).start()
     saida, ultimo, em_json = [], 0, False
@@ -422,7 +425,7 @@ def _claude(st, prompt, mcp_path, passos=None, max_tokens=None, sufixo=""):
         "--disable-slash-commands", "--setting-sources", "",
         "--tools", "ToolSearch" if mcp_path else "", "--max-turns", str(passos if mcp_path else 6)]
     proc = subprocess.Popen(cmd, env=_env_claude(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                            cwd=d, start_new_session=(os.name != "nt"))
+                            cwd=d, start_new_session=(os.name != "nt"), creationflags=_SEM_JANELA)
     _procs[rid] = proc
 
     def envia():  # pela entrada padrão: prompt grande não cabe na linha de comando
@@ -610,7 +613,7 @@ def _testar(st, data, instrucao):
     state = os.path.join(store.DIR, "sessoes", host + ".json")  # reaproveitada nos próximos testes
     step(st, "step", "2. Entrando no ambiente" + (" como " + data["login"] if data.get("login") else ""))
     r = subprocess.run([node(), os.path.join(HERE, "login.js"), data["env_url"], data.get("login") or "", state] + (["manual"] if data.get("manual") else []),
-                       env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300 if data.get("manual") else 120)
+                       env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=_SEM_JANELA, timeout=300 if data.get("manual") else 120)
     if r.returncode == 2:
         raise RuntimeError("Não consegui entrar no ambiente. Se o login e a senha estão certos, o ambiente deve exigir captcha ou segundo fator: marque 'Entrar eu mesmo no navegador' e tente de novo." if not data.get("manual") else "O login não foi concluído: a janela ainda pedia senha em %s. Tente de novo e, se pedir um segundo passo, conclua até a tela do sistema aparecer." % ((r.stderr or "").strip().split(" ")[-1][:200] or "?"))
     if r.returncode:

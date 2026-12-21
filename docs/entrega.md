@@ -30,6 +30,7 @@ Só roda em dias úteis (seg–sex, fora `folgas`). Na primeira vez que é ligad
 
 ## Regras
 - Exceção documentada a "nada é enviado sozinho": com a chave **REAL** ligada, move tarefas, envia branches, abre e mescla PRs e move a PBI. Não vale nada enquanto a chave estiver em simulação ou desligada.
+- Descrição dos PRs no template do time: só "Descrição e link da task" e "Solução efetuada" são preenchidos; "Testes (Coverage)" e "Sonar" ficam com o texto original do template, sem comentário (`bitbucket.descricao_template`, vale também para os PRs de bugs).
 - Nunca `push --force`; nenhum texto (PR, comentário) diz que foi criado automaticamente.
 - Revisores dos PRs (`plano.revisores`, padrão Rodolfo e Bonetti): entram como revisores, mas o merge não depende deles.
 - Merge só com o número de aprovações do plano; PR recusado para a automação.

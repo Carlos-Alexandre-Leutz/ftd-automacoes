@@ -193,9 +193,10 @@ def create_pr(title, source, dest, description, reviewers=(), close_source_branc
 
 
 def descricao_template(link_task, solucao):
-    """Descrição no template do time: preenche só Descrição e Solução; Coverage e Sonar ficam como vêm."""
+    """Descrição no template do time: preenche só Descrição e Solução; Coverage e Sonar mantêm o texto do template, sem comentário nem alteração."""
     return (f"#### Descrição e link da task\n{link_task}\n\n#### Solução efetuada\n{solucao}\n\n"
-            "#### Testes (Coverage)\n<!-- deixar como vem no template -->\n\n#### Sonar\n<!-- deixar como vem no template -->\n")
+            "#### Testes (Coverage)\nPrint do coverage dos testes executados, caso existam.\n\n"
+            "#### Sonar\nPrint da tela mostrando as métricas do sonar local (somente quando for da PBI para algum dos ambientes)\n")
 
 
 if __name__ == "__main__":

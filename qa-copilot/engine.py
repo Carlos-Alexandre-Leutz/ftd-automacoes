@@ -615,7 +615,7 @@ def _testar(st, data, instrucao):
         raise RuntimeError("Falha ao abrir o ambiente: " + (r.stderr or r.stdout)[-300:])
     step(st, "ok", "Entrou no ambiente")
     mcp = {"mcpServers": {"playwright": {"command": node(), "args": [
-        os.path.join(UITEST, "node_modules", "@playwright", "mcp", "cli.js"), "--headless", "--isolated",
+        os.path.join(UITEST, "node_modules", "@playwright", "mcp", "cli.js")] + (["--headless"] if os.environ.get("QA_HEADLESS") else []) + ["--isolated",
         "--storage-state", state, "--allowed-origins", origin, "--viewport-size", "1366x800",
         "--output-dir", os.path.join(d, "shots")] + (["--executable-path", chrome()] if chrome() else ["--browser", "chromium"])}}}
     mcp_path = os.path.join(d, "mcp.json")

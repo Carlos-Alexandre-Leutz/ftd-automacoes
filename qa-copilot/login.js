@@ -9,8 +9,15 @@ const { chromium } = (() => { try { return require(path.join(__dirname, 'node_mo
 (async () => {
   const [url, login, out, modo] = process.argv.slice(2);
   const manual = modo === 'manual';
-  const browser = await chromium.launch({ headless: !manual, executablePath: process.env.QA_CHROME || undefined });
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, storageState: fs.existsSync(out) ? out : undefined });
+  const abrir = async (comSessao) => {
+    const br = await chromium.launch({ headless: !manual, executablePath: process.env.QA_CHROME || undefined });
+    try { return { browser: br, ctx: await br.newContext({ viewport: { width: 1366, height: 800 }, storageState: comSessao ? out : undefined }) }; }
+    catch (e) { await br.close().catch(() => {}); throw e; }
+  };
+  let aberto;
+  // sessão guardada estragada (ou navegador que caiu ao carregá-la): tenta de novo sem ela, e o login é refeito
+  try { aberto = await abrir(fs.existsSync(out)); } catch (e) { if (!fs.existsSync(out)) throw e; aberto = await abrir(false); }
+  const { browser, ctx } = aberto;
   const page = await ctx.newPage();
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForTimeout(1500);

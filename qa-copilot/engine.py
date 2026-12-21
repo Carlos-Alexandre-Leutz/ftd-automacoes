@@ -341,7 +341,7 @@ def _copilot(st, prompt, mcp_path, **kw):
     cmd = copilot_cmd(cfg) + ["-p", prompt] + (["--additional-mcp-config", "@" + mcp_path, "--allow-tool", "playwright"] if mcp_path else []) + [
         "--no-color"] + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
     env = dict(os.environ, COPILOT_GITHUB_TOKEN=cfg["copilot_token"], GH_TOKEN=cfg["copilot_token"])
-    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", cwd=d, start_new_session=(os.name != "nt"))
+    proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", cwd=d, start_new_session=(os.name != "nt"))
     _procs[rid] = proc
     threading.Timer(1800, lambda: proc.poll() is None and proc.kill()).start()
     saida, ultimo, em_json = [], 0, False
@@ -359,6 +359,8 @@ def _copilot(st, prompt, mcp_path, **kw):
             em_json = False
     proc.wait()
     saida = "".join(saida)
+    if not saida.strip():
+        saida = "[o Copilot terminou sem escrever nada; código de saída %s; comando: %s]" % (proc.returncode, " ".join(cmd[:2]))
     store.write_private(os.path.join(d, "copilot-%d.txt" % st["turno"]), saida)
     if rid in _parados:
         raise RuntimeError("parado")

@@ -78,6 +78,8 @@
   <h1>Testar item no ambiente <span class="beta">beta<span id="ver"></span></span></h1>
   <div class="sub" id="sub">Os testes rodam no seu computador. <b>Funciona somente com o GitHub Copilot</b> (com a sua conta; o plano gratuito também funciona, mas com limitações de uso); outros modelos ainda não são suportados. Versão beta: pode ter falhas. Dúvidas ou melhorias: <a href="mailto:carlos.leutz@ftd.com.br">carlos.leutz@ftd.com.br</a>.</div>
 
+  <div id="atualizar" class="card pad" hidden><b>Há uma atualização do agente</b>
+    <p>Baixe e rode o instalador de novo. Ele reinicia o agente (um teste em andamento é interrompido); sua configuração e o histórico são mantidos.</p><p class="dl"></p></div>
   <details id="baixar" class="card pad"><summary style="padding:0"><b>Primeira vez por aqui?</b>&nbsp;<span class="muted">(baixar e instalar, passo a passo)</span></summary>
     <p>Os testes rodam no <b>seu</b> computador (seu Copilot, seus acessos). Você instala um pequeno agente uma vez; depois ele inicia sozinho com o computador.</p>
     <ol class="tuto">
@@ -95,8 +97,6 @@
       <li><b>Não achou o agente?</b> Linux: <code>systemctl --user status ftd-qa-copilot</code>. Windows: reinicie o computador ou abra o Agendador de Tarefas e rode "FTD automacoes QA Copilot".</li>
       <li><b>Remover:</b> Linux: <code>bash ~/.local/share/ftd-qa-copilot/app/desinstalar.sh</code>. Windows: <code>powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\ftd-qa-copilot\app\desinstalar.ps1"</code>. Os tokens ficam guardados; o botão <b>Sair</b> da Configuração apaga eles.</li></ul>
   </details>
-  <div id="atualizar" class="card pad" hidden><b>Há uma atualização do agente</b>
-    <p>Baixe e rode o instalador de novo. Ele reinicia o agente (um teste em andamento é interrompido); sua configuração e o histórico são mantidos.</p><p class="dl"></p></div>
   <div id="aviso" class="card pad" hidden></div>
 
   <details class="card pad" id="cfgbox"><summary style="padding:0"><b>Configuração</b>&nbsp;<span class="muted">(fica só neste computador)</span></summary>

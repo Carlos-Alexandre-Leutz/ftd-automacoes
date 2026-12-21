@@ -50,6 +50,8 @@ FIELDS = {
     "UI_TEST_CLONE": ("revisao", "Teste na tela: pasta do clone usado pelo container (padrão ~/code/vulcano-bb)", False),
     "UI_TEST_CLONE_AZ": ("revisao", "PRs do Azure: pasta do clone para testar na tela (padrão ~/code/vulcano)", False),
     "UI_TEST_URL_AZ": ("revisao", "PRs do Azure: endereço do Vulcano local (padrão http://localhost)", False),
+    "UI_TEST_MODEL": ("revisao", "Teste na tela do PR: modelo do Claude (padrão claude-sonnet-5-5)", False),
+    "UI_TEST_EFFORT": ("revisao", "Teste na tela do PR: esforço low, medium ou high (padrão medium)", False),
     "UI_TEST_PRS": ("revisao", "Teste automático na tela de TODO PR (padrão ligado; 0 = desligado)", False),
     "UI_TEST": ("revisao", "Teste na tela dos bugs (1 = ligado, 0 = desligado)", False),
     "BUG_QA_NAME": ("revisao", "Quem recebe o bug para teste (QA), nome como no Azure", False),

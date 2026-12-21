@@ -30,6 +30,7 @@ import agenda  # noqa: E402
 import notify  # noqa: E402
 import assist  # noqa: E402
 import bugs  # noqa: E402
+import entrega  # noqa: E402
 import nuvem  # noqa: E402
 import chat  # noqa: E402
 import totp  # noqa: E402
@@ -357,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours|rerun)/((?:bb-)?\d+)", self.path)
         bm = re.fullmatch(r"/api/bug/(run|pr|chat|testar|resultado|stop|read)/(\d+)", self.path)
         cm = re.fullmatch(r"/api/chat/(new|\d+/(?:send|stop))", self.path)
-        hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/flags", "/api/orcamento", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
+        hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/flags", "/api/entrega", "/api/orcamento", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
@@ -459,6 +460,13 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 body = {"ok": False, "error": str(e)}
             return self.send(200, json.dumps(body).encode(), "application/json")
+        if self.path == "/api/entrega":  # liga/desliga a entrega automática (só pela tela local)
+            try:
+                data = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 500)) or b"{}")
+                body = {"ok": True, **entrega.alterar(data)}
+            except Exception as e:  # noqa: BLE001
+                body = {"ok": False, "error": str(e)}
+            return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.path == "/api/flags":  # chaves da tela /prs (só pela tela local)
             try:
                 data = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 500)) or b"{}")
@@ -645,7 +653,13 @@ class Handler(BaseHTTPRequestHandler):
                     if os.path.isfile(os.path.join(pasta, nome)):
                         z.write(os.path.join(pasta, nome), "extensao-chrome/" + nome)
             self.send(200, buf.getvalue(), "application/zip", {"Content-Disposition": 'attachment; filename="extensao-chrome.zip"'})
-        elif self.path in ("/configuracoes", "/reunioes"):
+        elif self.path == "/api/entrega":
+            try:
+                body = entrega.vista()
+            except Exception as e:  # noqa: BLE001
+                body = {"error": str(e)}
+            self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif self.path in ("/configuracoes", "/reunioes", "/entrega"):
             self.send(200, open(os.path.join(HERE, self.path[1:] + ".html"), "rb").read(), "text/html; charset=utf-8")
         elif self.path == "/api/teams":
             self.send(200, json.dumps({**teams.list_items(), "bridge": teams.bridge_age()}, ensure_ascii=False).encode(), "application/json; charset=utf-8")

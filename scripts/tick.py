@@ -29,6 +29,7 @@ import notify  # noqa: E402
 import prsource  # noqa: E402
 import reunioes  # noqa: E402
 import bugs  # noqa: E402
+import entrega  # noqa: E402
 
 RUNS = os.path.join(HERE, "..", "runs")
 SEEN = os.path.join(RUNS, "seen.json")
@@ -188,6 +189,11 @@ def main():
         try:  # avisa 5 min antes das reuniões (também antes do lock)
             reunioes.avisar()
         except Exception:  # noqa: BLE001 - agenda fora do ar não pode atrapalhar os PRs
+            pass
+    if not dry_run and not only:
+        try:  # entrega automática da PBI (tela /entrega): desligada até você ligar
+            entrega.rodar()
+        except Exception:  # noqa: BLE001
             pass
     if not dry_run and not only:
         try:  # bug novo atribuído a você: cria a branch e tenta corrigir sozinho (BUG_AUTO=0 desliga)

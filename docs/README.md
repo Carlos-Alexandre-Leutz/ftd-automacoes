@@ -22,11 +22,13 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 | [configuracoes.md](configuracoes.md) | Aba Configurações e todas as chaves do `.env` |
 | [infra.md](infra.md) | Serviços systemd, job de 1 minuto, pasta `runs/`, clones espelho, Docker |
 | [orcamento.md](orcamento.md) | Limite de 5 h do plano do Claude: % real, reserva, cota, avisos e bloqueio das automações; barra do painel |
+| [entrega-pbi.md](entrega-pbi.md) | Roteiro para o Claude: desenvolver uma PBI, dividir pelas tarefas e carregar a entrega (skill `entrega-pbi`) |
+| [entrega.md](entrega.md) | Entrega automática de uma PBI: tarefas diárias, PRs, merge com 2 aprovações, PRs finais (tela Entrega) |
 | [seguranca.md](seguranca.md) | Token, Host/Origin, segredos, o que nunca é enviado |
 
 ## Convenções do projeto (valem para tudo)
 
-- **Nada é enviado, aprovado ou publicado sozinho sem a regra dizer isso.** Ações com efeito externo (aprovar, comentar, abrir PR, liberar para QA, enviar ao Horômetro, mensagem no Teams) são por clique do usuário. Exceções documentadas: aprovação automática de PR (`AUTO_APPROVE`) e envio automático do texto do dia ao Horômetro (fica *pendente*; o usuário aceita no site).
+- **Nada é enviado, aprovado ou publicado sozinho sem a regra dizer isso.** Ações com efeito externo (aprovar, comentar, abrir PR, liberar para QA, enviar ao Horômetro, mensagem no Teams) são por clique do usuário. Exceções documentadas: aprovação automática de PR (`AUTO_APPROVE`), entrega automática de PBI em modo REAL ([entrega.md](entrega.md)) e envio automático do texto do dia ao Horômetro (fica *pendente*; o usuário aceita no site).
 - Única exceção a "nada sai do computador": o **painel na web** (`PAINEL_NUVEM=1`, desligado por padrão) envia um resumo para o seu Firestore (legível só por você) e recebe pedidos do site ([painel-web.md](painel-web.md)).
 - Python **só com biblioteca padrão** (sem `pip install`). Painel só em `127.0.0.1`.
 - Textos e mensagens para o usuário em **português do Brasil**, curtos e objetivos.

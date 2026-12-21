@@ -17,6 +17,7 @@ Sem API do Teams (exigiria aprovação da TI). Tudo vem das **notificações que
 - O ouvinte **só lê** notificações do próprio desktop; não usa login nem API. Guarda as últimas 100 em `runs/notif-raw.jsonl` (para ajustar o filtro).
 - Notificação duplicada em 3 s é ignorada. O Chrome já mostra o aviso; o painel só toca o som do Teams (`notify.tocar_teams`).
 - Prévia escondida pelo Teams vira "Nova mensagem (o Teams esconde a prévia…)". Para ver o texto, ligar "Show message and content previews in notifications" no Teams.
+- Conversa **não vista há mais de 12 h** vira vista sozinha (o Teams novo não manda contagem no título, então a extensão não consegue marcar; sem isso a caixa ficava com mensagens antigas).
 - Conversa vista e com mais de 3 dias some da lista; lista limitada a 30.
 - **Um único lembrete** por conversa não vista em `TEAMS_REMIND_MINUTES` (padrão 5): marca `reminded` antes de avisar. O ouvinte checa a cada 30 s.
 - **Sinal da extensão** (`/api/teams/signal`): só número de não lidas do título da aba `(N)`, se a aba está em foco e o título. **Nenhum conteúdo de conversa.** 0 não lidas = tudo visto **só se o título da aba trouxer `(N)`** (o Teams novo, `teams.cloud.microsoft`, não mostra contagem no título; sem ela tudo era marcado como visto na hora e a caixa/Home ficavam vazias, sem som de lembrete); aba em foco no chat de alguém = essa conversa vista. Sem a extensão o lembrete tocaria mesmo após responder.

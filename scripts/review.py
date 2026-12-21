@@ -231,8 +231,24 @@ M_SEM_TESTE = "Nenhum teste cobre o código alterado."
 ICON = {"atendido": "✅", "nao_atendido": "❌", "nao_verificavel": "⚠️"}
 
 
-def resumo_curto(model, final, motivos, tests, changed=()):
-    """Versão curta para o painel: veredito, por quê, o que fazer e (se couber) um comentário pronto para o autor."""
+def tela_ligada():
+    return (azdo.ENV.get("UI_TEST_PRS") or os.environ.get("UI_TEST_PRS") or "1") != "0" and flags.get("teste_tela")
+
+
+def analise_incompleta(tests, ui):
+    """O que NÃO deu para verificar por nossa causa (testes do back que não rodaram; tela ligada que não confirmou).
+    Enquanto houver isso, o painel não reprova nem comenta o PR sozinho: só avisa o dono."""
+    falta = []
+    if tests is None:
+        falta.append("testes do back não rodaram")
+    if tela_ligada() and (ui is None or ui["resultado"] == "inconclusivo"):
+        falta.append("tela não testada")
+    return falta
+
+
+def resumo_curto(model, final, motivos, tests, changed=(), incompleta=False, tela_off=False):
+    """Versão curta para o painel: veredito, por quê, o que fazer e (se couber) um comentário pronto para o autor.
+    Com a análise incompleta (limitação nossa) não há comentário para o autor; item "não deu para confirmar" nunca vai para ele."""
     feito = [q["texto"] for q in model["requisitos"] if q["status"] == "atendido"]
     faltou = [f"{q['texto']} — {q['evidencia']}" if q["status"] == "nao_atendido" else f"{q['texto']} (não deu para confirmar)"
               for q in model["requisitos"] if q["status"] != "atendido"]
@@ -251,6 +267,9 @@ def resumo_curto(model, final, motivos, tests, changed=()):
         acoes.append("Pedir ao autor para vincular a tarefa.")
         pedidos.append("Pode vincular a tarefa (PBI/bug) ao PR?")
     for f in faltou:
+        if f.endswith("(não deu para confirmar)"):
+            acoes.append(cut("Conferir você: " + f))
+            continue
         acoes.append(cut("Pedir ajuste: " + f))
         pedidos.append(cut("Falta: " + f))
     for g in graves:
@@ -261,25 +280,31 @@ def resumo_curto(model, final, motivos, tests, changed=()):
         acoes.append("Pedir para corrigir os testes que quebraram.")
         pedidos.append(cut(quebrados[0]))
     for m in motivos:
-        if m.startswith("Teste na tela") or m.startswith("O teste na tela") or m.startswith("Não deu para confirmar na tela"):
+        if m.startswith("Teste na tela") or m.startswith("O teste na tela"):
             acoes.append(cut(m))
             pedidos.append(cut(m))
+        if m.startswith("Não deu para confirmar na tela"):
+            acoes.append(cut(m))
         if m.startswith("Testes do front falharam"):
             acoes.append("Pedir para corrigir os testes do front."); pedidos.append(cut(m))
         if m.startswith("Nenhum teste do front"):
             acoes.append("Pedir um teste do front para o que mudou."); pedidos.append("Falta teste do front para o que mudou.")
         if m.startswith("Área sensível"):
             acoes.append("Revisar você mesmo essa área.")
-        if m.startswith("Testes não rodaram") or m.startswith("Requisitos da tarefa não ficaram"):
+        if m.startswith("Testes não rodaram") or m.startswith("Requisitos da tarefa não ficaram") or m.startswith("Análise incompleta"):
             acoes.append("Análise incompleta: revise o PR manualmente.")
+    nao_verif = [q["texto"] for q in model["requisitos"] if q["status"] == "nao_verificavel"]
+    aviso_tela = ("Tela não testada (chave desligada). Não deu para validar: " + "; ".join(nao_verif)) if tela_off and nao_verif else None
+    if aviso_tela:
+        acoes.insert(0, cut(aviso_tela, 220))
     acoes = list(dict.fromkeys(acoes))[:4] or ["Revisar o PR manualmente."]
     pedidos = list(dict.fromkeys(pedidos))[:4]
-    comentario = ("Olá! Antes de aprovar:\n" + "\n".join(f"- {p}" for p in pedidos) + "\nObrigado!") if pedidos else None
+    comentario = ("Olá! Antes de aprovar:\n" + "\n".join(f"- {p}" for p in pedidos) + "\nObrigado!") if pedidos and not incompleta else None
     return {"titulo": titulo, "porque": " ".join(motivos[:2]) or "Faltou informação para decidir.", "acoes": acoes,
-            "comentario": comentario, "feito": feito, "faltou": faltou, "graves": graves, "acao": acoes[0]}
+            "comentario": comentario, "feito": feito, "faltou": faltou, "graves": graves, "acao": acoes[0], "avisoTela": aviso_tela}
 
 
-def markdown(detail, model, final, sem_testes, motivos, tests):
+def markdown(detail, model, final, sem_testes, motivos, tests, aviso_tela=None):
     titulo = {"aprovar": "APROVAR", "alterar": "PEDIR ALTERAÇÃO", "comentar": "SÓ COMENTAR"}[final]
     L = [f"# PR {detail['id']}: {titulo}", "", detail["title"], "", f"**Resumo:** {model['resumo']}", ""]
     if tests:
@@ -288,6 +313,8 @@ def markdown(detail, model, final, sem_testes, motivos, tests):
         L.append(f"**Testes:** não executados (sem eles a decisão seria: {sem_testes.upper()})")
     if motivos:
         L += ["", "**Por que essa decisão:** " + "; ".join(motivos)]
+    if aviso_tela:
+        L += ["", "**Atenção:** " + aviso_tela]
     L += ["", "## Requisitos da tarefa"]
     L += [f"- {ICON[r['status']]} {r['texto']} — {r['evidencia']}" for r in model["requisitos"]] or ["- (nenhum extraído)"]
     L += ["", "## Problemas no código"]
@@ -302,7 +329,7 @@ def refresh(pr_id):
     v = json.load(open(vp, encoding="utf-8"))
     sel = os.path.join(HERE, "..", "runs", f"pr-{pr_id}", "selection.json")
     changed = json.load(open(sel, encoding="utf-8")).get("changed", []) if os.path.exists(sel) else []
-    v["curto"] = resumo_curto(v["modelo"], v["final"], v["motivos"], v["testes"], changed)
+    v["curto"] = resumo_curto(v["modelo"], v["final"], v["motivos"], v["testes"], changed, bool(v.get("incompleta")), bool(v.get("telaDesligada")))
     json.dump(v, open(vp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 
@@ -400,12 +427,18 @@ def main():
             elif ui["resultado"] == "inconclusivo" and final == "aprovar":
                 final = "comentar"
                 motivos.append("Não deu para confirmar na tela: " + ui["resumo"][:120])
-        curto = resumo_curto(model, final, motivos, tests, [f.split("\t")[-1] for f in files])
+        incompleta = analise_incompleta(tests, ui)
+        falha_confirmada = ((tests and not tests["ok"] and not tests.get("semTestes")) or (front and not front["ok"])
+                            or (ui and ui["resultado"] == "falhou"))
+        if final == "alterar" and incompleta and not falha_confirmada:
+            final = "comentar"
+            motivos.append("Análise incompleta (" + "; ".join(incompleta) + "): revise o PR manualmente.")
+        curto = resumo_curto(model, final, motivos, tests, [f.split("\t")[-1] for f in files], bool(incompleta), not tela_ligada())
         if not tick_flow:
             emit_tests(pr_id, tests)
-        json.dump({"final": final, "semTestes": sem_testes, "motivos": motivos, "modelo": model, "testes": tests, "front": front, "ui": ui, "curto": curto},
+        json.dump({"final": final, "semTestes": sem_testes, "motivos": motivos, "modelo": model, "testes": tests, "front": front, "ui": ui, "curto": curto, "incompleta": incompleta, "telaDesligada": not tela_ligada()},
                   open(os.path.join(out, "verdict.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-        md = markdown(detail, model, final, sem_testes, motivos, tests)
+        md = markdown(detail, model, final, sem_testes, motivos, tests, curto.get("avisoTela"))
         open(os.path.join(out, "verdict.md"), "w", encoding="utf-8").write(md)
         events.emit("verdict", pr_id, {"aprovar": "Veredito: aprovar", "alterar": "Veredito: pedir alteração",
                                        "comentar": "Veredito: revisão manual"}[final])

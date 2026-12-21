@@ -146,13 +146,22 @@ O que a extensão envia ao painel local: o número de não lidas do título da a
 Mesma ideia do Azure, para repositórios no Bitbucket Cloud. Crie um **token de API com escopos** em  
 `https://id.atlassian.com/manage-profile/security/api-tokens` (app **Bitbucket**) com `read:user`, `read:repository`, `read:pullrequest`, `write:pullrequest` (e `read:account`). Em **Configurações → Bitbucket** informe workspace, repositório, o e-mail da conta Atlassian e o token. Os PRs do Bitbucket aparecem como **Bitbucket #<número>**. A tarefa é lida do **Azure Boards** a partir do link ou número no título/descrição do PR. Por padrão o review **só avisa** nos PRs do Bitbucket; para aprovar sozinho use `BB_AUTO_APPROVE=1`. Crie o clone espelho uma vez: `scripts/setup-mirror-bb.sh`.
 
+### 6. Entrega automática de PBI (opcional)
+Desenvolver uma PBI no chat e entregá-la aos poucos (uma tarefa por dia, PR, merge com 2 aprovações, PRs finais), com acompanhamento na tela **Entrega** (`/entrega`). Para funcionar em outro computador:
+1. Azure e Bitbucket configurados (itens 1 e 5 acima). O token do Bitbucket precisa de `write:pullrequest` (criar PR e mesclar).
+2. Clone do Vulcano em `~/code/vulcano` com remote `bitbucket` e acesso SSH ao Bitbucket (ou ajuste `plano.repo`/`plano.remote` em `~/.config/ftd-automacoes/entrega.json`).
+3. Instalar a skill do Claude (uma vez): `scripts/instalar-skill.sh`, e abrir um chat novo.
+4. As frases para iniciar, finalizar e liberar estão no card **Como usar** da tela Entrega. Detalhes: `docs/entrega.md` e `docs/entrega-pbi.md`.
+
+Atenção: as branches `task/...` e `pbi/...` ficam só no clone local do Vulcano; o git deste projeto não as leva.
+
 ## ⚠️ Núcleo do projeto: todo PR é verificado no sistema (NÃO REMOVER)
 
 Esta é a parte **mais importante** da automação e **não pode ser removida nem enfraquecida**. Todo PR aberto (Azure ou Bitbucket) tem que passar por **todas** as etapas abaixo e terminar em um relatório para o dev:
 
 1. **Ler a tarefa pela API** (Azure DevOps): PBI/bug vinculado, critérios de aceite, filhas e comentários, e conferir se o que foi pedido foi feito no código (`review.py`).
 2. **Rodar os testes** do bloco alterado (`select-tests.py` + `run-tests.sh`).
-3. **Testar na tela, clicando** (liga/desliga pela chave **Testar na tela** da tela `/prs`, por pedido explícito do dono: ligada por padrão; desligada, o PR só passa por 1, 2, 4 e 5, sem navegador): a branch do PR é colocada no Vulcano local e o Claude opera o navegador (playwright) seguindo o que a tarefa pede (`prui.py`, `testar_pr`).
+3. **Testar na tela, clicando** (liga/desliga pela chave **Testar na tela** da tela `/prs`, por pedido explícito do dono: ligada por padrão; desligada, o PR só passa por 1, 2, 4 e 5, sem navegador): a branch do PR é colocada no Vulcano local e **uma sessão** do Claude, já com o diff das telas e os requisitos, confere a tela por um navegador logado uma vez (`uitest/uidrive.js`), seguindo o que a tarefa pede (`prui.py`, `testar_pr`).
    - Bitbucket: clone `~/code/vulcano-bb` em `http://localhost:8080`. Azure: clone `~/code/vulcano` em `http://localhost` (`UI_TEST_CLONE_AZ`, `UI_TEST_URL_AZ`).
    - Falha na tela vira "pedir alteração"; inconclusivo nunca vira "aprovar".
 4. **Deixar o PR rodando** nesse ambiente para o dev também clicar antes de liberar (`prui.preparar`).

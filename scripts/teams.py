@@ -52,8 +52,19 @@ def add(who, text, now=None):
     _with_lock(go)
 
 
+VELHA_HORAS = 12  # não vista há mais que isso = você já viu (o Teams novo não manda contagem no título, então nada marca como visto)
+
+
+def _velhas_vistas(d):
+    corte = time.time() - VELHA_HORAS * 3600
+    for it in d["items"].values():
+        if not it["seen"] and it["at"] < corte:
+            it.update(seen=True, count=0)
+    return dict(d)
+
+
 def list_items():
-    d = _with_lock(lambda d: dict(d))
+    d = _with_lock(_velhas_vistas)
     items = sorted(d["items"].values(), key=lambda i: i["at"], reverse=True)
     cutoff = time.time() - 3 * 86400  # some da lista o que é visto e antigo
     return {"items": [i for i in items if not i["seen"] or i["at"] > cutoff][:30], "captured": d.get("captured", 0),

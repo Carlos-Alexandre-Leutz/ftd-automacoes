@@ -92,6 +92,14 @@ def _estado():
         return {}
 
 
+def _zerar_se_venceu(st, agora):
+    """A janela de 5 h acabou (hora de renovar passou): o plano voltou a 0%, mesmo sem conseguir ler a API. A janela nova só começa no próximo uso."""
+    if st.get("fim") and st["fim"] <= agora:
+        st.update(pct=0.0, fim=None, janela=None, auto_gasto=0.0, fora_gasto=0.0, ultimo_pct=0.0, avisados=[], tok_pend=0, bloqueio_avisado="")
+        return True
+    return False
+
+
 def _gravar(st):
     os.makedirs(RUNS, exist_ok=True)
     tmp = ESTADO + ".tmp"
@@ -178,6 +186,8 @@ def amostrar(forcar=False):
     with _trava():
         st = _estado()
         agora = time.time()
+        if _zerar_se_venceu(st, agora):
+            _gravar(st)
         if st.get("proximo", 0) > agora or (not forcar and st.get("ts") and agora - st["ts"] < CACHE):
             return st
         cfg = config()
@@ -273,6 +283,8 @@ def vista():
     livre_ftd = o que ainda pode gastar; reservado = não pode tocar."""
     st = amostrar()
     cfg = config()
+    if _zerar_se_venceu(st, time.time()):
+        _gravar(st)
     fim, pct = st.get("fim"), st.get("pct")
     auto = _auto_estimado(st)
     fora = st.get("fora_gasto", 0 if pct is None else max(0.0, pct - auto))

@@ -31,7 +31,7 @@
 
 ## Teste de tela (playwright)
 
-`uitest/` (`package.json` com `@playwright/mcp`; `node_modules` **não vai ao git**), usado por `prui.py` e `bugs.py` via `--mcp-config`. Chrome em headless, isolado, viewport 1366x800. Um teste de tela por vez (`/tmp/ftd-ui.lock`).
+`uitest/` (`package.json` com `@playwright/mcp`; `node_modules` **não vai ao git**). Teste de PR: `prui.py` sobe `uitest/uidrive.js serve` (Node 2x + `playwright-core`; Chrome headless, viewport 1366x800, logado uma vez, escuta só em 127.0.0.1 com token, fecha sozinho em 20 min) e o Claude o usa por comandos curtos. O `bugs.py` e a aba QA continuam com o playwright-mcp. Um teste de tela por vez (`/tmp/ftd-ui.lock`).
 
 ## Requisitos
 

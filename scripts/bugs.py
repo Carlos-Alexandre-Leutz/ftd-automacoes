@@ -595,14 +595,14 @@ MAX_TURNOS = 35  # chamadas do Claude por execução (--max-turns)
 LIMITE_TOKENS = 500_000  # contexto somado de uma execução: passou disso, corta
 
 
-def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=None, stall=None):
+def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=None, stall=None, model="sonnet", effort="low", origem="claude-json"):
     """Uma chamada do Claude com resposta estruturada; as ações dele aparecem no chat do bug (ou em log(texto), se dado)."""
     log = log or (lambda t: chat_add(wid, "tool", t))
     motivo = orcamento.bloqueado()
     if motivo:
         raise RuntimeError(motivo)
     env = dict(os.environ, CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")  # não carrega o CLAUDE.md/memória do repositório a cada chamada
-    p = subprocess.Popen(["claude", "-p", "--model", "sonnet", "--effort", "low", "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(schema), "--no-session-persistence",
+    p = subprocess.Popen(["claude", "-p", "--model", model, "--effort", effort, "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(schema), "--no-session-persistence",
                           "--disable-slash-commands", "--setting-sources", "", "--max-turns", str(MAX_TURNOS), *extra],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.path.join(RUNS, "bugs.err"), "a"), text=True, cwd=cwd, env=env)
     timer = threading.Timer(timeout, p.kill)
@@ -644,7 +644,8 @@ def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=No
             for blk in m.get("content") or []:
                 if blk.get("type") == "tool_use" and blk.get("name") not in ("StructuredOutput", "ToolSearch"):
                     i = blk.get("input") or {}
-                    log("🖥 " + blk["name"].replace("mcp__playwright__browser_", "") + ": " + str(i.get("url") or i.get("element") or i.get("text") or i.get("filename") or "")[:100])
+                    cmd = re.sub(r"^\S*/ftd-uidrive-\S+/ui\s+", "", str(i.get("command") or "")) if "/ftd-uidrive-" in str(i.get("command") or "") else ""
+                    log("🖥 " + blk["name"].replace("mcp__playwright__browser_", "") + ": " + (cmd or str(i.get("url") or i.get("element") or i.get("text") or i.get("filename") or i.get("file_path") or i.get("pattern") or i.get("command") or ""))[:100])
         elif ev.get("type") == "result":
             final = ev
     p.wait()
@@ -654,7 +655,7 @@ def _claude_json(wid, prompt, schema, cwd, extra, timeout, log=None, on_event=No
         raise RuntimeError(f"travou: sem atividade por {stall} s")
     if final:
         import review
-        review.registrar_uso("teste-na-tela" if "playwright" in str(extra) else "claude-json", final, cwd)
+        review.registrar_uso("teste-na-tela" if "playwright" in str(extra) else origem, final, cwd)
     if not final or final.get("is_error"):
         raise RuntimeError((final or {}).get("result") or "sem resposta do Claude")
     raw = final.get("structured_output") or final.get("result")

@@ -16,6 +16,9 @@ As automações (PRs, correção/teste de bugs, QA) não podem comer o limite to
 - Cada mensagem do Claude de uma automação soma seus tokens de contexto (`registrar_tokens`). O gasto do FTD = o medido + `tokens desde a última leitura × k`, onde `k` = % do limite por 1 M de tokens (começa em 20 (medido em 17/12: ~0,09 M tokens de um caso do QA custaram ~1,9% do plano) e **recalibra sozinho** a cada leitura: sempre entre 1 e 40). É isso que corta a tempo, sem consultar o endpoint a toda hora. A barra mostra `~` quando o valor inclui estimativa.
 - Sem leitura nenhuma (login expirado, 429), a cota continua valendo pela estimativa; só o limite de 100% do plano deixa de ser conferido.
 
+## Janela vencida
+Quando a hora de renovar (`fim`) passa, o painel zera sozinho (plano 0%, FTD 0%, seu uso 0%, avisos e bloqueio limpos), mesmo que a leitura da API falhe (login expirado etc.). A barra mostra "janela nova começa no próximo uso" até a próxima leitura trazer a janela nova de 5 h.
+
 ## Histórico
 Cada leitura do plano vira uma linha em `runs/orcamento-historico.jsonl` (`ts`, `fim` da janela, `pct`, `ftd`, `fora`, `semana`), para ver o gasto ao longo das horas.
 

@@ -60,6 +60,7 @@
   ol.tuto > li, ul.tuto > li { margin:6px 0 } code { background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:13px }
   .tipo { font-size:12px; font-weight:600; border-radius:6px; padding:1px 7px; border:1px solid var(--line); flex:none } .tipo.bug { color:var(--bad); border-color:var(--bad) } .tipo.pbi { color:var(--ok); border-color:var(--ok) }
   .etapas { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0; font-size:13px; color:var(--muted) } .etapas .at { color:var(--text); font-weight:600 } .etapas .ok { color:var(--ok) }
+  .caso textarea { flex:1 1 260px; width:auto; font:inherit; resize:vertical; min-height:2.6em; overflow:hidden }
   .caso { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 } .caso input { flex:1 1 220px; width:auto }
   body.web img.shot { display:none } body.web .sem-prints { display:block !important }
   body.painel .so-avulso, body.painel #cfgbox { display:none !important }
@@ -151,6 +152,7 @@ const REQ = {atendido:"✅", nao_atendido:"❌", nao_verificavel:"⚠️"};
 let opened = new Set(), lastSig = "", RUNS = [];
 try { for (const k of ["pbi_url", "env_url"]) $(k).value = localStorage.getItem("qa_" + k) || ""; } catch (e) {}
 const drafts = {}, cdraft = {}, bst = {};
+function crescer(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 4 + "px"; }
 let motorAtual = "copilot";
 const motorNome = () => motorAtual === "claude" ? "Claude Code" : "Copilot";
 const pend = r => (r.bugs || []).filter(b => b.status === "proposto").length;
@@ -247,7 +249,7 @@ function casosPanel(r) {
   if (!novo && !(r.casos || []).length) return r.status === "erro" || r.status === "parado" ? `<div class="acts"><button class="go" data-crun="${r.id}">Rodar novamente</button></div>` : "";
   return `<div class="sec">Casos de teste</div>${sugestaoHtml(r)}
     <div class="muted">${novo ? motorNome() + " leu o item e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
-    ${lista.map((c, i) => `<div class="caso">${c.feito ? '<span class="tag aprovar" title="Passou na última rodada: não é testado de novo">✔ já passou</span>' : ""}${c.tc ? `<span class="muted">Test Case ${c.tc}</span>` : ""}<input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
+    ${lista.map((c, i) => `<div class="caso">${c.feito ? '<span class="tag aprovar" title="Passou na última rodada: não é testado de novo">✔ já passou</span>' : ""}${c.tc ? `<span class="muted">Test Case ${c.tc}</span>` : ""}<textarea rows="2" data-ct="${r.id}" data-i="${i}" placeholder="O que deve ser verdade na tela">${esc(c.titulo)}</textarea><textarea rows="2" data-cp="${r.id}" data-i="${i}" placeholder="Como testar (opcional)">${esc(c.passos)}</textarea><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
     <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : feitos ? "Rodar novamente (só os pendentes)" : "Rodar novamente"}</button>${feitos ? `<button class="go" data-crun="${r.id}" data-tudo="1" title="Testa também os que já passaram">Refazer todos</button>` : ""}</div>`;
 }
 const shot = (r, f) => `${PAINEL ? "/api/qa" : BASE}/shot/${r.id}/${encodeURIComponent(f)}`;
@@ -334,8 +336,9 @@ async function refresh() {
   document.querySelectorAll("input[data-sel]").forEach(c => c.onchange = () => { c.checked ? marcados.add(c.dataset.sel) : marcados.delete(c.dataset.sel); contaSel(); });
   contaSel();
   document.querySelectorAll("details.run").forEach(d => d.addEventListener("toggle", () => { d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id); paintChats(); }));
-  document.querySelectorAll("input[data-ct]").forEach(i => i.oninput = () => { cdraft[i.dataset.ct].list[i.dataset.i].titulo = i.value; });
-  document.querySelectorAll("input[data-cp]").forEach(i => i.oninput = () => { cdraft[i.dataset.cp].list[i.dataset.i].passos = i.value; });
+  document.querySelectorAll("textarea[data-ct], textarea[data-cp]").forEach(crescer);
+  document.querySelectorAll("textarea[data-ct]").forEach(i => i.oninput = () => { crescer(i); cdraft[i.dataset.ct].list[i.dataset.i].titulo = i.value; });
+  document.querySelectorAll("textarea[data-cp]").forEach(i => i.oninput = () => { crescer(i); cdraft[i.dataset.cp].list[i.dataset.i].passos = i.value; });
   document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { cdraft[b.dataset.cdel].list.splice(b.dataset.i, 1); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-cadd]").forEach(b => b.onclick = () => { cdraft[b.dataset.cadd].list.push({titulo: "", passos: "", origem: "manual"}); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-crun]").forEach(b => b.onclick = async () => { const id = b.dataset.crun; b.disabled = true;

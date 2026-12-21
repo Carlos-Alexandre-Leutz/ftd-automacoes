@@ -608,7 +608,7 @@ def _testar(st, data, instrucao):
     state = os.path.join(store.DIR, "sessoes", host + ".json")  # reaproveitada nos próximos testes
     step(st, "step", "2. Entrando no ambiente" + (" como " + data["login"] if data.get("login") else ""))
     r = subprocess.run([node(), os.path.join(HERE, "login.js"), data["env_url"], data.get("login") or "", state] + (["manual"] if data.get("manual") else []),
-                       env=env, capture_output=True, text=True, timeout=300 if data.get("manual") else 120)
+                       env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300 if data.get("manual") else 120)
     if r.returncode == 2:
         raise RuntimeError("Não consegui entrar no ambiente. Se o login e a senha estão certos, o ambiente deve exigir captcha ou segundo fator: marque 'Entrar eu mesmo no navegador' e tente de novo." if not data.get("manual") else "O login não foi concluído: a janela ainda pedia senha em %s. Tente de novo e, se pedir um segundo passo, conclua até a tela do sistema aparecer." % ((r.stderr or "").strip().split(" ")[-1][:200] or "?"))
     if r.returncode:

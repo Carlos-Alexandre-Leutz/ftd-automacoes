@@ -13,14 +13,14 @@ def write_private(path, text):
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     tmp = path + ".tmp%d" % threading.get_ident()
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(tmp, path)  # troca inteira: quem está lendo nunca vê o arquivo pela metade
 
 
 def load():
     try:
-        with open(os.path.join(DIR, "config.json")) as f:
+        with open(os.path.join(DIR, "config.json"), encoding="utf-8", errors="replace") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
@@ -61,7 +61,7 @@ def save_run(st):
 
 
 def load_run(rid):
-    with open(os.path.join(run_dir(rid), "run.json")) as f:
+    with open(os.path.join(run_dir(rid), "run.json"), encoding="utf-8", errors="replace") as f:
         return json.load(f)
 
 

@@ -63,6 +63,7 @@
   ol.tuto > li, ul.tuto > li { margin:6px 0 } code { background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:13px }
   .tipo { font-size:12px; font-weight:600; border-radius:6px; padding:1px 7px; border:1px solid var(--line); flex:none } .tipo.bug { color:var(--bad); border-color:var(--bad) } .tipo.pbi { color:var(--ok); border-color:var(--ok) }
   .etapas { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0; font-size:13px; color:var(--muted) } .etapas .at { color:var(--text); font-weight:600 } .etapas .ok { color:var(--ok) }
+  .caso textarea { flex:1 1 260px; font:inherit; resize:vertical; min-height:2.6em; overflow:hidden }
   .caso { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 } .caso input[type=text], .caso input:not([type]) { flex:1 1 220px; width:auto } .caso input[type=checkbox] { flex:0 0 auto; width:auto; margin:auto 2px } .caso.off input:not([type=checkbox]) { opacity:.45 }
   textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px }
   input[type=text], input[type=password], input:not([type]) { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit; width:100% }
@@ -139,6 +140,7 @@ const REQ = {atendido:"✅", nao_atendido:"❌", nao_verificavel:"⚠️"};
 let opened = new Set(), lastSig = "", RUNS = [];
 try { for (const k of ["pbi_url", "env_url"]) $(k).value = localStorage.getItem("qa_" + k) || ""; } catch (e) {}
 const drafts = {}, cdraft = {}, bst = {};
+function crescer(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 4 + "px"; }
 const pend = r => (r.bugs || []).filter(b => b.status === "proposto").length;
 const temBugs = r => (r.bugs || []).length > 0;
 const etapasDe = r => ["Ler o item e propor casos", "Revisar os casos", "Testar na tela"].concat(temBugs(r) ? ["Revisar os bugs"] : [], ["Revisar o comentário", "Comentado"]);
@@ -198,7 +200,7 @@ function casosPanel(r) {
   if (!novo && !(r.casos || []).length) return r.status === "erro" || r.status === "parado" ? `<div class="acts"><button class="go" data-crun="${r.id}">Rodar novamente</button></div>` : "";
   return `<div class="sec">Casos de teste</div>
     <div class="muted">${novo ? "O Bliss leu o item e propôs estes casos. Edite, remova ou adicione os seus e aceite para testar." : "Ajuste os casos se quiser e rode novamente."}</div>
-    ${lista.map((c, i) => `<div class="caso${c.rodar === false ? " off" : ""}"><input type="checkbox" data-cx="${r.id}" data-i="${i}" ${c.rodar === false ? "" : "checked"} title="Marcado: roda este caso. Desmarcado: fica na lista mas não roda"><input data-ct="${r.id}" data-i="${i}" value="${esc(c.titulo)}" placeholder="O que deve ser verdade na tela"><input data-cp="${r.id}" data-i="${i}" value="${esc(c.passos)}" placeholder="Como testar (opcional)"><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
+    ${lista.map((c, i) => `<div class="caso${c.rodar === false ? " off" : ""}"><input type="checkbox" data-cx="${r.id}" data-i="${i}" ${c.rodar === false ? "" : "checked"} title="Marcado: roda este caso. Desmarcado: fica na lista mas não roda"><textarea rows="2" data-ct="${r.id}" data-i="${i}" placeholder="O que deve ser verdade na tela">${esc(c.titulo)}</textarea><textarea rows="2" data-cp="${r.id}" data-i="${i}" placeholder="Como testar (opcional)">${esc(c.passos)}</textarea><button class="stop" data-cdel="${r.id}" data-i="${i}">Remover</button></div>`).join("")}
     <div class="acts"><button class="go" data-cadd="${r.id}">+ Adicionar caso</button><button class="go" data-call="${r.id}">Marcar/desmarcar todos</button><button class="pr" data-crun="${r.id}">${novo ? "Aceitar e testar" : "Rodar novamente"}</button></div>
     <div class="muted" data-cnt="${r.id}">${cntTxt(lista)}</div>`;
 }
@@ -283,8 +285,9 @@ async function refresh() {
   lastSig = sig;
   $("list").innerHTML = rs.length ? rs.map(render).join("") : '<div class="empty muted">Nenhum teste ainda.</div>';
   document.querySelectorAll("details.run").forEach(d => d.addEventListener("toggle", () => { d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id); paintChats(); }));
-  document.querySelectorAll("input[data-ct]").forEach(i => i.oninput = () => { cdraft[i.dataset.ct].list[i.dataset.i].titulo = i.value; });
-  document.querySelectorAll("input[data-cp]").forEach(i => i.oninput = () => { cdraft[i.dataset.cp].list[i.dataset.i].passos = i.value; });
+  document.querySelectorAll("textarea[data-ct], textarea[data-cp]").forEach(crescer);
+  document.querySelectorAll("textarea[data-ct]").forEach(i => i.oninput = () => { crescer(i); cdraft[i.dataset.ct].list[i.dataset.i].titulo = i.value; });
+  document.querySelectorAll("textarea[data-cp]").forEach(i => i.oninput = () => { crescer(i); cdraft[i.dataset.cp].list[i.dataset.i].passos = i.value; });
   document.querySelectorAll("input[data-cx]").forEach(i => i.onchange = () => { const l = cdraft[i.dataset.cx].list; l[i.dataset.i].rodar = i.checked; i.parentElement.classList.toggle("off", !i.checked); document.querySelector(`[data-cnt="${i.dataset.cx}"]`).textContent = cntTxt(l); });
   document.querySelectorAll("[data-call]").forEach(b => b.onclick = () => { const l = cdraft[b.dataset.call].list, v = l.some(c => c.rodar === false); l.forEach(c => c.rodar = v); lastSig = ""; refresh(); });
   document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { cdraft[b.dataset.cdel].list.splice(b.dataset.i, 1); lastSig = ""; refresh(); });

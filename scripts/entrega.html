@@ -31,7 +31,7 @@
     <div class="row"><b id="titulo">Entrega automática da PBI</b><span class="muted" id="pbi"></span></div>
     <p class="muted" id="proxima" style="margin:6px 0 10px"></p>
     <div class="row">
-      <button id="ativo"></button><button id="simular"></button><button id="destravar" hidden>Tentar de novo</button>
+      <button id="ativo"></button><button id="simular"></button><button id="destravar" hidden>Tentar de novo</button><button id="pular">Pular hoje</button>
       <span class="muted" id="modo"></span>
     </div>
   </div>
@@ -49,7 +49,7 @@ function paint() {
   if (!d) return;
   const $ = id => document.getElementById(id);
   $("pbi").innerHTML = `· <a href="${esc(d.pbi_link)}" target="_blank">PBI ${d.pbi}</a> · ${esc(d.pbi_branch)}`;
-  $("proxima").textContent = "Próximo passo: " + d.proxima;
+  $("proxima").textContent = "Próximo passo: " + d.proxima + (d.prazo ? " Prazo: " + d.prazo.split("-").reverse().join("/") + (d.pulados.length ? ` · dias pulados: ${d.pulados.length}` : "") : "");
   $("bloqueio").hidden = !d.bloqueio; $("bloqueio").textContent = d.bloqueio ? "Parada, preciso de você: " + d.bloqueio : "";
   $("destravar").hidden = !d.bloqueio;
   const a = $("ativo"); a.textContent = d.ativo ? "Ligada" : "Desligada"; a.className = d.ativo ? "on" : "";
@@ -59,7 +59,7 @@ function paint() {
   $("passos").innerHTML = d.passos.map(p => `<div class="card step"><span class="tag ${p.fase}">${FASES[p.fase] || p.fase}</span>
     <div><a href="${esc(p.link)}" target="_blank">Tarefa ${p.id}</a> · ${p.tipo === "review" ? "review e testes" : esc(p.branch)} · ${p.horas} h
     ${p.pr ? ` · <a href="${esc(p.pr_link)}" target="_blank">PR #${p.pr}</a> (${p.aprovacoes ?? 0}/${d.aprovacoes} aprovações)` : ""}</div>
-    <span class="muted">${p.feito_em ? p.feito_em.replace("T", " ").slice(0, 16) : ""}</span></div>`).join("");
+    <span class="muted">${p.feito_em ? "feito " + p.feito_em.replace("T", " ").slice(0, 16) : (p.dia && p.fase === "pendente" ? "previsto " + p.dia.split("-").reverse().slice(0, 2).join("/") : "")}</span></div>`).join("");
   const f = d.final;
   $("final").innerHTML = f.fase === "feito"
     ? `<a href="${esc(f.pr_dev_link)}" target="_blank">PR #${f.pr_dev} → develop</a> · <a href="${esc(f.pr_hml_link)}" target="_blank">PR #${f.pr_hml} → homolog</a> · PBI em ${esc(d.estado_final)}`
@@ -76,6 +76,7 @@ async function init() {
     if (d.simular && !confirm("Ligar o modo REAL? A automação passa a mover tarefas, enviar branches e abrir/mesclar PRs de verdade.")) return;
     d = await post({ simular: !d.simular }); paint();
   };
+  document.getElementById("pular").onclick = async () => { if (!confirm("Pular hoje? A automação não faz nada hoje e o calendário é recalculado.")) return; const r = await post({ pular: true }); if (r.ok === false) alert(r.error); else { d = r; paint(); } };
   document.getElementById("destravar").onclick = async () => { d = await post({ destravar: true }); paint(); };
   load(); setInterval(load, 20000);
 }

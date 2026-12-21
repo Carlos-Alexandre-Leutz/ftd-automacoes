@@ -80,6 +80,13 @@ def montar(day):
         reunioes = []
     if reunioes:
         partes.append("Reuniões: " + "; ".join(f"{m['titulo']} ({m['inicio']}–{m['fim']})" for m in reunioes) + ".")
+    try:
+        import entrega
+        feitos = entrega.frases_do_dia(day)
+    except Exception:  # noqa: BLE001 - a entrega automática não pode atrapalhar o texto do dia
+        feitos = []
+    if feitos:
+        partes.append("; ".join(feitos) + ".")
     prs = prs_do_dia(day)
     if prs:
         partes.append(("Revisei os PRs " if len(prs) > 1 else "Revisei o PR ") + ", ".join(prs) + ".")

@@ -12,6 +12,12 @@ Entrega uma PBI dividida em tarefas diárias, sem você precisar ligar o computa
 
 Só roda em dias úteis (seg–sex, fora `folgas`). Na primeira vez que é ligada, a 1ª tarefa começa e abre o PR na hora (sem esperar os horários); as demais seguem a rotina. Tolera o computador desligado: ao ligar, o job de 1 minuto retoma de onde parou (cada passo é idempotente: reaproveita PR aberto igual).
 
+## Entrega nova (a partir das tarefas do Azure)
+- `scripts/entrega.py nova <pbi> <AAAA-MM-DD>` lê as tarefas filhas da PBI (suas, não removidas, com Original Estimate; a de título "review" fica por último, sem PR), acha as branches locais `task/<id>-*` e a `pbi/<pbi>-*`, e monta o **calendário**: uma tarefa por dia útil de amanhã até o prazo, espalhadas, com a review no dia do prazo. Fica desligada e em simulação; `ligar` passa para REAL. A entrega anterior é arquivada em `~/.config/ftd-automacoes/entregas/`. Recusa se não couberem as tarefas nos dias, se faltar horas/branch, ou se já houver entrega em andamento (`--forcar`).
+- Botão **Pular hoje** (tela): a automação não age hoje e o calendário é recalculado. Atrasos se recuperam sozinhos (a tarefa começa no primeiro dia útil em que a anterior já terminou).
+- Roteiro para o Claude seguir no chat: [entrega-pbi.md](entrega-pbi.md); skill `entrega-pbi` instalada por `scripts/instalar-skill.sh`.
+- **Horômetro:** PRs abertos, merges e PRs finais da entrega entram no texto do dia em 1ª pessoa (sem citar a automação), via `entrega.frases_do_dia`.
+
 ## Chaves (na tela)
 - **Ligada/Desligada** (padrão desligada). **Simulação/REAL** (padrão simulação: só registra "faria agora…", não mexe em nada). Trocar para REAL pede confirmação.
 - **Parada ("preciso de você")**: conflito, PR recusado, merge recusado (token sem `write:pullrequest`, restrição da branch), branch sem commits. A automação para, avisa por notificação e só continua em "Tentar de novo". Erro de rede/API não para: tenta de novo em 10 min.

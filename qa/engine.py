@@ -897,7 +897,7 @@ def _testar(st, data, instrucao):
     step(st, "step", "2. Entrando no ambiente: se abrir uma janela, faça o login nela (a sessão fica guardada)")
     porta = _abrir_navegador(data["env_url"], state, env, rid)
     step(st, "ok", "Entrou no ambiente" + ("" if not porta else ": a janela fica aberta para você acompanhar o teste"))
-    mcp_bin = os.path.join(UITEST, "node_modules", ".bin", "playwright-mcp")
+    mcp_bin = os.path.join(UITEST, "node_modules", "@playwright", "mcp", "cli.js")
     if porta:  # o teste usa a MESMA janela do login (já logada), por CDP
         margs = [mcp_bin, "--cdp-endpoint", "http://127.0.0.1:%d" % porta, "--allowed-origins", ";".join([origin] + list(st.get("origens_extras") or [])), "--output-dir", os.path.join(d, "shots"), "--image-responses", "omit"]
     else:  # QA_HEADLESS: navegador próprio, sem janela

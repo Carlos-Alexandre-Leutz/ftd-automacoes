@@ -341,7 +341,7 @@ def _copilot(st, prompt, mcp_path, **kw):
     cmd = copilot_cmd(cfg) + ["-p", prompt] + (["--additional-mcp-config", "@" + mcp_path, "--allow-tool", "playwright"] if mcp_path else []) + [
         "--no-color"] + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
     env = dict(os.environ, COPILOT_GITHUB_TOKEN=cfg["copilot_token"], GH_TOKEN=cfg["copilot_token"])
-    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=d, start_new_session=(os.name != "nt"))
+    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", cwd=d, start_new_session=(os.name != "nt"))
     _procs[rid] = proc
     threading.Timer(1800, lambda: proc.poll() is None and proc.kill()).start()
     saida, ultimo, em_json = [], 0, False
@@ -615,7 +615,7 @@ def _testar(st, data, instrucao):
         raise RuntimeError("Falha ao abrir o ambiente: " + (r.stderr or r.stdout)[-300:])
     step(st, "ok", "Entrou no ambiente")
     mcp = {"mcpServers": {"playwright": {"command": node(), "args": [
-        os.path.join(UITEST, "node_modules", ".bin", "playwright-mcp"), "--headless", "--isolated",
+        os.path.join(UITEST, "node_modules", "@playwright", "mcp", "cli.js"), "--headless", "--isolated",
         "--storage-state", state, "--allowed-origins", origin, "--viewport-size", "1366x800",
         "--output-dir", os.path.join(d, "shots")] + (["--executable-path", chrome()] if chrome() else ["--browser", "chromium"])}}}
     mcp_path = os.path.join(d, "mcp.json")

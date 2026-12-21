@@ -7,7 +7,7 @@ Fluxo (uma tarefa de código por dia útil, em ordem):
   2 aprovações    merge do PR na branch da PBI; tarefa -> Done com as horas
   dia seguinte    próxima tarefa ...
   depois das de código: tarefa de review/testes (In Progress no início do dia, Done no fim, sem PR)
-  por fim         branch -dev (PBI + develop), PR para develop, PR para homolog e PBI -> Deploy HML
+  por fim         PR da branch da PBI para develop e para homolog; PBI -> Deploy HML
 
 Horários com variação sorteada por dia (janelas no plano). Estado e plano em ~/.config/ftd-automacoes/entrega.json
 (fora do git). Chaves: "ativo" (liga o relógio) e "simular" (só registra o que faria, sem mexer em nada).
@@ -127,35 +127,13 @@ def _enviar(plano, branch):
     _git(plano, "push", rem, f"refs/heads/{branch}:refs/heads/{branch}")
 
 
-def _juntar_dev(plano):
-    """Cria <branch da PBI>-dev = PBI + develop e envia. Conflito: desfaz e pede a você."""
-    rem, pbi = plano["remote"], plano["pbi_branch"]
-    dev = pbi + "-dev"
-    _git(plano, "fetch", rem)
-    wt = os.path.expanduser("~/.cache/ftd-automacoes/entrega-wt")
-    subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=os.path.expanduser(plano["repo"]), capture_output=True)
-    os.makedirs(os.path.dirname(wt), exist_ok=True)
-    _git(plano, "worktree", "add", "-B", "tmp-entrega-dev", wt, f"{rem}/{pbi}")
-    try:
-        try:
-            _git(plano, "merge", "--no-edit", f"{rem}/{plano['base_dev']}", cwd=wt)
-        except RuntimeError as ex:
-            subprocess.run(["git", "merge", "--abort"], cwd=wt, capture_output=True)
-            raise Precisa(f"conflito ao juntar a PBI com {plano['base_dev']}: resolva a branch {dev} na mão e envie ({ex})")
-        _git(plano, "push", rem, f"HEAD:refs/heads/{dev}", cwd=wt)
-    finally:
-        subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=os.path.expanduser(plano["repo"]), capture_output=True)
-        subprocess.run(["git", "branch", "-D", "tmp-entrega-dev"], cwd=os.path.expanduser(plano["repo"]), capture_output=True)
-    return dev
-
-
 # ---------- Azure ----------
 def titulo(wid):
     return azdo.get(f"{azdo.BASE}/_apis/wit/workitems/{wid}", {"fields": "System.Title", "api-version": "7.1"})["fields"]["System.Title"]
 
 
 def descricao_pr(wid, solucao):
-    return bitbucket.descricao_template(ORG_LINK + str(wid), solucao) + "\n_PR aberto automaticamente pela automação FTD (tela Entrega)._"
+    return bitbucket.descricao_template(ORG_LINK + str(wid), solucao)
 
 
 # ---------- ações ----------
@@ -198,12 +176,13 @@ def abrir_pr(e, passo, st):
         _enviar(plano, branch)
         achado = bitbucket.find_open_pr(branch, pbi)
         pid, link = achado or bitbucket.create_pr(f"{titulo(wid)} [{wid}]", branch, pbi, descricao_pr(wid, passo["solucao"]), close_source_branch=False)
+        e.pop("imediato", None)
         st.update(fase="pr_criado", pr=pid, pr_link=link, pr_em=time.strftime("%Y-%m-%dT%H:%M:%S"))
         registrar(e, "pr", f"PR #{pid} criado: {passo['branch']} → {pbi}", link, wid)
         salvar(e)
         try:
             azdo.move_item(wid, "On Hold")
-            azdo.add_comment(wid, f"PR criado automaticamente: {link}")
+            azdo.add_comment(wid, f"PR {link} — aguardando aprovação")
         except Exception as ex:  # noqa: BLE001 - o PR já existe; só a tarefa fica para ajustar
             registrar(e, "erro", f"PR criado, mas não consegui colocar a tarefa {wid} em On Hold ({ex})", None, wid)
     return _acao(e, f"pr{wid}", f"enviar a branch {passo['branch']}, abrir o PR para a branch da PBI e colocar a tarefa {wid} em On Hold", fazer)
@@ -250,9 +229,9 @@ def finalizar(e):
     def fazer():
         pbi, wid = plano["pbi_branch"], plano["pbi"]
         t = f"{titulo(wid)} [{wid}]"
-        dev = _juntar_dev(plano)
         sol = "Remoção total do Vue 2 do Vulcano (CI/deploy, pasta `plugins/`, referências, documentação e configurações)."
-        d = bitbucket.find_open_pr(dev, plano["base_dev"]) or bitbucket.create_pr(t, dev, plano["base_dev"], descricao_pr(wid, sol), close_source_branch=False)
+        _enviar(plano, pbi)
+        d = bitbucket.find_open_pr(pbi, plano["base_dev"]) or bitbucket.create_pr(t, pbi, plano["base_dev"], descricao_pr(wid, sol), close_source_branch=False)
         registrar(e, "final", f"PR #{d[0]} para {plano['base_dev']} criado", d[1])
         h = bitbucket.find_open_pr(pbi, plano["base_hml"]) or bitbucket.create_pr(t, pbi, plano["base_hml"], descricao_pr(wid, sol), close_source_branch=False)
         registrar(e, "final", f"PR #{h[0]} para {plano['base_hml']} criado", h[1])
@@ -260,7 +239,7 @@ def finalizar(e):
         salvar(e)
         azdo.move_item(wid, plano["estado_final_pbi"])
         registrar(e, "final", f"PBI {wid} movida para {plano['estado_final_pbi']}", ORG_LINK + str(wid))
-    return _acao(e, "final", "criar a branch -dev, abrir os PRs para develop e homolog e mover a PBI para " + plano["estado_final_pbi"], fazer)
+    return _acao(e, "final", "abrir os PRs (a mesma branch da PBI) para develop e homolog e mover a PBI para " + plano["estado_final_pbi"], fazer)
 
 
 def rodar(agora_ts=None):
@@ -290,10 +269,11 @@ def rodar(agora_ts=None):
                 continue
             ant = e["passos"].get(str(passos[i - 1]["id"]), {}) if i else {"fase": "feito", "inicio_dia": ""}
             if st["fase"] == "pendente":
-                if ant.get("fase") == "feito" and hoje > ant.get("inicio_dia", "") and h["inicio"] <= minuto < 20 * 60:
+                imediato = e.get("imediato") and i == 0
+                if ant.get("fase") == "feito" and hoje > ant.get("inicio_dia", "") and (imediato or h["inicio"] <= minuto < 20 * 60):
                     iniciar(e, passo, st, agora)
             elif st["fase"] == "em_andamento":
-                if minuto >= h["pr"] and agora - st.get("inicio", 0) >= 7200:
+                if (e.get("imediato") and i == 0) or (minuto >= h["pr"] and agora - st.get("inicio", 0) >= 7200):
                     if passo["tipo"] == "review":
                         if _acao(e, f"rev{passo['id']}", f"dar Done na tarefa de review {passo['id']} com {passo['horas']:g} h", lambda: concluir(e, passo, st)):
                             pass
@@ -340,7 +320,7 @@ def _proxima(e):
             return ("Dar Done na tarefa de review " if passo["tipo"] == "review" else "Abrir o PR da tarefa ") + f"{passo['id']} no fim do dia, {quando}."
         return f"Esperar {plano['aprovacoes']} aprovações no PR #{st.get('pr')} (tem {st.get('aprovacoes', 0)}); então mesclar e dar Done."
     if e["final"]["fase"] != "feito":
-        return "Criar a branch -dev e os PRs para develop e homolog; PBI → " + plano["estado_final_pbi"] + "."
+        return "Abrir os PRs da branch da PBI para develop e homolog; PBI → " + plano["estado_final_pbi"] + "."
     return "Tudo entregue."
 
 
@@ -373,6 +353,8 @@ def alterar(dados):
             e[k] = dados[k]
             registrar(e, "info", {"ativo": "Automação " + ("ligada" if dados.get(k) else "desligada"),
                                   "simular": "Modo " + ("simulação (não mexe em nada)" if dados.get(k) else "REAL (faz as ações de verdade)")}[k])
+    if dados.get("ativo") is True and not any(s.get("fase") != "pendente" for s in e["passos"].values()):
+        e["imediato"] = True  # primeira ligada: a 1ª tarefa começa e abre o PR já, sem esperar os horários
     if dados.get("destravar"):
         e.pop("bloqueio", None)
         e.pop("tentar_apos", None)

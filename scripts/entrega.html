@@ -62,8 +62,8 @@ function paint() {
     <span class="muted">${p.feito_em ? p.feito_em.replace("T", " ").slice(0, 16) : ""}</span></div>`).join("");
   const f = d.final;
   $("final").innerHTML = f.fase === "feito"
-    ? `Branch -dev criada · <a href="${esc(f.pr_dev_link)}" target="_blank">PR #${f.pr_dev} → develop</a> · <a href="${esc(f.pr_hml_link)}" target="_blank">PR #${f.pr_hml} → homolog</a> · PBI em ${esc(d.estado_final)}`
-    : `<span class="muted">Depois de todas as tarefas: branch -dev, PR para develop, PR para homolog e PBI em ${esc(d.estado_final)}.</span>`;
+    ? `<a href="${esc(f.pr_dev_link)}" target="_blank">PR #${f.pr_dev} → develop</a> · <a href="${esc(f.pr_hml_link)}" target="_blank">PR #${f.pr_hml} → homolog</a> · PBI em ${esc(d.estado_final)}`
+    : `<span class="muted">Depois de todas as tarefas: PR para develop, PR para homolog e PBI em ${esc(d.estado_final)}.</span>`;
   $("eventos").innerHTML = d.eventos.map(e => `<li><time>${e.ts.replace("T", " ").slice(0, 16)}</time><span class="k ${e.tipo}">${e.tipo}</span><span>${esc(e.msg)}${e.link ? ` · <a href="${esc(e.link)}" target="_blank">abrir</a>` : ""}</span></li>`).join("") || '<li class="muted">Nada ainda.</li>';
   $("checks").innerHTML = d.checks.map(c => `<div class="chk ${c.ok ? "" : "no"}">${c.ok ? "✔" : "✘"} ${esc(c.texto)}</div>`).join("")
     + `<div class="muted" style="margin-top:6px">Início entre ${d.janela_inicio.join(" e ")} · PR entre ${d.janela_pr.join(" e ")} (sorteado por dia${hoje ? `; hoje ${String(Math.floor(hoje.inicio/60)).padStart(2,"0")}:${String(hoje.inicio%60).padStart(2,"0")} e ${String(Math.floor(hoje.pr/60)).padStart(2,"0")}:${String(hoje.pr%60).padStart(2,"0")}` : ""}). Só em dias úteis.</div>`;

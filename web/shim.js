@@ -76,16 +76,22 @@
 
   function faixa() {
     const f = document.createElement("div");
+    f.className = "ftd-faixa";
     f.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:25;font:12px system-ui,sans-serif;padding:4px 10px;border-radius:99px;background:var(--card,#222);color:var(--muted,#aaa);border:1px solid var(--line,#444)";
     document.body.append(f);
     let em = 0;
-    const pinta = () => { const m = Math.round((Date.now() - em) / 60000); f.textContent = !em ? "Conectando ao computador…" : m < 3 ? "● Computador online" : `○ Computador sem sinal há ${m} min`; f.style.color = em && m < 3 ? "#4caf50" : "#e0a030"; };
+    const t = document.createElement("span");
+    t.className = "t";
+    f.prepend(t);
+    const pinta = () => { const m = Math.round((Date.now() - em) / 60000); t.textContent = !em ? "Conectando ao computador…" : m < 3 ? "● Computador online" : `○ Computador sem sinal há ${m} min`; f.title = t.textContent; f.style.color = em && m < 3 ? "#4caf50" : "#e0a030"; };
     fb.onSnapshot(fb.doc(db, "painel", uid, "dados", "vivo"), (s) => { try { em = new Date(JSON.parse(s.data().json).em).getTime(); } catch { em = 0; } pinta(); });
     setInterval(pinta, 30000);
     const sair = document.createElement("a");
     sair.textContent = " · sair";
     sair.href = "#";
-    sair.onclick = (e) => { e.preventDefault(); fb.signOut(fb.getAuth()).then(() => { limparCache(); location.reload(); }); };
+    const deslogar = () => fb.signOut(fb.getAuth()).then(() => { limparCache(); location.reload(); });
+    window.FTD_SAIR = deslogar;
+    sair.onclick = (e) => { e.preventDefault(); deslogar(); };
     f.append(sair);
   }
 

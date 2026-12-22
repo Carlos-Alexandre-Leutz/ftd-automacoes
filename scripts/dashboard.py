@@ -833,7 +833,7 @@ def atualizar_caches():
 def nuvem_loop():
     """Lê os pedidos do site e publica o que mudou. Com o site fechado confere a cada 15 s (poucas leituras); com o site aberto
     (sinal de vida nos últimos 3 min) a cada 5 s, publica a cada 15 s e avisa que o computador está vivo a cada 60 s."""
-    ultimo = vivo = 0
+    ultimo = vivo = visto_ant = 0
     while True:
         espera = 30
         try:
@@ -850,9 +850,12 @@ def nuvem_loop():
                     else:
                         res[pid] = {**executar_pedido(it), "em": agora}
                     nuvem.marcar_feitos([pid])
-                if res:
+                # Site recém-aberto (ou voltou à aba): o sinal anterior é velho (o site renova a cada 60 s) → refaz as consultas e publica já
+                abriu = fila["visto"] != visto_ant and fila["visto"] - visto_ant > 90_000 and ativo
+                visto_ant = fila["visto"]
+                if res or abriu:
                     atualizar_caches()
-                if res or time.time() - ultimo >= (15 if ativo else 60):
+                if res or abriu or time.time() - ultimo >= (15 if ativo else 60):
                     publicar_tudo()
                     ultimo = time.time()
                 if res:

@@ -30,6 +30,8 @@
   #top .lim .pop { position:absolute; right:0; top:42px; width:min(340px,calc(100vw - 32px)); background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 28px rgba(0,0,0,.45); padding:12px; font-size:13px; z-index:40 }
   #top .lim .pop label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px } #top .lim .pop input[type=number] { width:70px }
   #top .lim .pop .muted { color:var(--muted) }
+  #top #tabs { display:contents } #top #burger { display:none }
+  #sairmenu { display:none; color:var(--muted); padding:12px; text-decoration:none }
   #tm { position:fixed; right:18px; bottom:18px; z-index:30; font:14px/1.4 system-ui,sans-serif }
   #tm .fab { width:54px; height:54px; border-radius:50%; border:0; background:#5b5fc7; color:#fff; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,.4); position:relative; display:flex; align-items:center; justify-content:center }
   #tm .fab .bd { position:absolute; top:-4px; right:-4px; background:var(--bad); color:#fff; font-size:12px; font-weight:700; min-width:20px; height:20px; line-height:20px; border-radius:99px; text-align:center; padding:0 5px }
@@ -42,16 +44,37 @@
   #tm .cv .ac { display:flex; gap:12px; font-size:12px } #tm .cv .ac a, #tm .cv .ac button { color:#8a8ee8; background:none; border:0; cursor:pointer; text-decoration:none; padding:0; font:inherit; font-size:12px }
   #tm .em { padding:14px 12px; color:var(--muted) }
   #tm .toast { position:absolute; right:0; bottom:66px; width:min(320px,calc(100vw - 36px)); background:var(--card); color:var(--text); border:1px solid var(--line); border-left:4px solid #5b5fc7; border-radius:10px; padding:10px 12px; box-shadow:0 8px 28px rgba(0,0,0,.45); cursor:pointer }
-  #tm .toast p { margin:4px 0 0; color:var(--muted); overflow-wrap:anywhere }`;
+  #tm .toast p { margin:4px 0 0; color:var(--muted); overflow-wrap:anywhere }
+  @media (max-width:700px) {
+    #top .in { padding:8px 12px; gap:4px } #top .brand { flex:1; margin:0 }
+    #top #burger { display:block; width:40px; height:40px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:10px; font-size:22px; line-height:1; cursor:pointer; padding:0 }
+    #top #tabs, #top .lim, #top #reinicia, #top .lks { display:none }
+    #top.open #tabs { display:flex; flex-direction:column; width:100%; margin-top:6px }
+    #top.open #tabs a.tab { padding:12px; font-size:16px }
+    #top.open .lim { display:block; width:100%; margin:6px 0 0 } #top.open .lim[hidden] { display:none }
+    #top.open .lim > button { width:100%; flex-wrap:wrap; font-size:12px } #top.open .lim .bar { width:80px }
+    #top.open #reinicia { display:block; width:100%; margin:6px 0 0; padding:10px } #top.open .lim:not([hidden]) ~ #reinicia { margin:6px 0 0 }
+    #top.open .lks { display:block } #top .lks .in { gap:6px 14px; flex-wrap:wrap }
+    #top.open #sairmenu { display:block }
+    #tm { right:60px; top:8px; bottom:auto }
+    #tm .fab { width:40px; height:40px } #tm .fab svg { width:22px; height:22px }
+    #tm .box, #tm .toast { top:48px; bottom:auto; right:-48px; width:min(360px,calc(100vw - 24px)) }
+    .ftd-faixa { left:auto !important; bottom:auto !important; top:20px; right:112px; padding:0 !important; border:0 !important; background:none !important; font-size:16px !important }
+    .ftd-faixa .t, .ftd-faixa a { display:none } .ftd-faixa::before { content:"●" }
+  }`;
   document.head.appendChild(css);
 
   const top = document.createElement("header");
   top.id = "top";
-  top.innerHTML = `<div class="in"><span class="brand">FTD automações</span>
-    ${TABS.map(([k, href, nome, bd]) => `<a class="tab ${here === k ? "on" : ""}" href="${href}">${nome} ${bd ? `<span class="bd" id="${bd}" hidden></span>` : ""}</a>`).join("")}
+  top.innerHTML = `<div class="in"><span class="brand">FTD automações</span><button id="burger" aria-label="Menu" aria-expanded="false">☰</button><nav id="tabs">
+    ${TABS.map(([k, href, nome, bd]) => `<a class="tab ${here === k ? "on" : ""}" href="${href}">${nome} ${bd ? `<span class="bd" id="${bd}" hidden></span>` : ""}</a>`).join("")}${window.FTD_WEB ? '<a id="sairmenu" href="#">Sair</a>' : ""}</nav>
     <div class="lim" id="lim" hidden><button id="lim-b" title="Limite de 5 h do plano do Claude (clique para ajustar)"></button><div class="pop" id="lim-p" hidden></div></div><button id="reinicia" title="Reiniciar o painel (no computador)">↻ Reiniciar painel</button></div>
     <div class="lks"><div class="in" id="lks"><span>Atalhos:</span></div></div>`;
   document.body.prepend(top);
+  const burger = document.getElementById("burger");
+  burger.onclick = () => burger.setAttribute("aria-expanded", top.classList.toggle("open"));
+  const sm = document.getElementById("sairmenu");
+  if (sm) sm.onclick = e => { e.preventDefault(); window.FTD_SAIR && window.FTD_SAIR(); };
   fetch("/api/links").then(r => r.json()).then(ls => {
     document.getElementById("lks").insertAdjacentHTML("beforeend", ls.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join(""));
   }).catch(() => {});

@@ -10,6 +10,6 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "@playwright/mcp": "^0.0.87"
+    "playwright-core": "1.66.0-alpha-2026-12-10"
   }
 }

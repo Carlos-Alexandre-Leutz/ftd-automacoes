@@ -8,7 +8,7 @@
 4. Passou: botão Criar PR (push + PR para a homologação, comentário no bug, tarefa em On Hold). O bug continua In Progress.
 
 Uso:  bugs.py list | preparar <id> | run <id> <bitbucket|azure> | testar <id> <manual|copilot> | turn <id> | pr <id>
-Estado de cada bug em runs/bug-<id>/state.json. O fluxo antigo (gastava muito token) está em legado/bugs-antigo/.
+Estado de cada bug em runs/bug-<id>/state.json.
 """
 import importlib.util
 import json

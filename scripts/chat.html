@@ -8,7 +8,16 @@
   :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7385; --line:#e3e6ec; --ok:#1a7f4b; --bad:#c2312d; --me:#2f5fd0 }
   @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1c2029; --text:#e8ebf2; --muted:#98a1b3; --line:#2b3140; --ok:#4cc38a; --bad:#ff6b66; --me:#3d6be0 } }
   * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
-  main { max-width:900px; margin:0 auto; padding:12px 16px 24px; display:flex; flex-direction:column; gap:10px; height:calc(100vh - 60px); height:calc(100dvh - 60px) }
+  body { overflow:hidden }
+  main { max-width:1240px; margin:0 auto; padding:12px 16px; display:flex; gap:16px; height:calc(100vh - 130px) }
+  aside { width:270px; flex:none; display:flex; flex-direction:column; gap:8px; min-height:0 }
+  #lista { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:2px; min-height:0 }
+  .it { display:flex; align-items:center; gap:4px; padding:7px 8px; border-radius:8px; cursor:pointer; color:var(--muted) } .it:hover { background:var(--card) } .it.on { background:var(--card); color:var(--text); border:1px solid var(--line) }
+  .it span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .it b { display:none; font-weight:400; color:var(--muted); padding:0 4px; border-radius:4px } .it:hover b, .it.on b { display:block } .it b:hover { color:var(--bad) }
+  dialog { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:16px; width:min(460px,92vw) } dialog::backdrop { background:rgba(0,0,0,.5) }
+  dialog h3 { margin:0 0 10px } dialog .op { display:flex; flex-direction:column; gap:6px } dialog .op button { text-align:left } dialog small { color:var(--muted) } dialog .sub { margin:10px 0 4px; font-weight:600 }
+  section { flex:1; min-width:0; display:flex; flex-direction:column; gap:10px; min-height:0 }
+  @media (max-width:760px) { main { flex-direction:column; gap:8px } aside { width:auto; max-height:28% } }
   .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap } select, textarea, button { font:inherit; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:8px 12px }
   select { flex:1; min-width:0 } button { cursor:pointer } button.p { background:var(--me); color:#fff; border:0 } button.d { color:var(--bad) }
   #msgs { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:4px 0 }
@@ -25,16 +34,22 @@
   #anexos b { position:absolute; top:-6px; right:-6px; background:var(--bad); color:#fff; border-radius:50%; width:18px; height:18px; text-align:center; line-height:18px; font-size:12px; cursor:pointer }
   .m.user { align-self:flex-end; background:var(--me); color:#fff } .m.assistant { align-self:flex-start; background:var(--card); border:1px solid var(--line) }
   .m.tool { align-self:flex-start; color:var(--muted); font-size:12px; padding:0 4px }
+  #voz.on { border-color:var(--ok) }
+  #mic.on { background:var(--bad); color:#fff; border-color:var(--bad); animation:pisca 1s steps(2) infinite }
   .info { color:var(--muted); font-size:12px } form { display:flex; gap:8px } textarea { flex:1; resize:none }
 </style>
 </head>
 <body>
 <main>
-  <div class="bar"><select id="conv"></select><button id="novo" class="p">Nova conversa</button></div>
+  <dialog id="esc"></dialog>
+  <aside><button id="novo" class="p">+ Nova conversa</button><div id="lista"></div>
+    <label class="info" id="auto" title="Conversas sem atividade há mais que isso são apagadas sozinhas"><input type="checkbox" id="auto-on"> Apagar conversas paradas há <input type="number" id="auto-d" min="1" max="365" style="width:56px;padding:2px 4px"> dias</label></aside>
+  <section>
   <div class="info" id="info"></div>
   <div id="msgs"></div>
   <div id="anexos"></div>
-  <form id="f"><button type="button" id="clip" title="Anexar imagem (ou cole com Ctrl+V)">📎</button><input type="file" id="arq" accept="image/*" multiple hidden><textarea id="t" rows="2" placeholder="Pergunte sobre o sistema, PRs, bugs, código… (Enter envia, Shift+Enter quebra a linha; cole ou anexe imagens)"></textarea><button class="p" id="enviar">Enviar</button><button type="button" id="parar" class="d" hidden>Parar</button></form>
+  <form id="f"><button type="button" id="clip" title="Anexar imagem (ou cole com Ctrl+V)">📎</button><button type="button" id="voz" title="Ler as respostas em voz alta (ligar/desligar)" hidden>🔇</button><button type="button" id="vel" title="Velocidade da voz (clique para trocar)" hidden>1x</button><button type="button" id="mic" title="Falar (ditado por voz)" hidden>🎤</button><input type="file" id="arq" accept="image/*" multiple hidden><textarea id="t" rows="2" placeholder="Pergunte sobre o sistema, PRs, bugs, código… (Enter envia, Shift+Enter quebra a linha; cole ou anexe imagens)"></textarea><button class="p" id="enviar">Enviar</button><button type="button" id="parar" class="d" hidden>Parar</button></form>
+  </section>
 </main>
 <script>
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -44,7 +59,8 @@ const $ = id => document.getElementById(id);
 async function lista() {
   try { token = (await (await fetch("/api/badges")).json()).token || token; L = await (await fetch("/api/chat")).json(); } catch (e) { return; }
   if (!cur || !L.conversas.some(c => c.id === cur)) cur = L.conversas[0]?.id || "";
-  $("conv").innerHTML = L.conversas.map(c => `<option value="${c.id}" ${c.id === cur ? "selected" : ""}>${esc(c.title)}${c.busy ? " …" : ""}</option>`).join("") || "<option>(sem conversas)</option>";
+  $("lista").innerHTML = L.conversas.map(c => `<div class="it ${c.id === cur ? "on" : ""}" data-id="${c.id}" title="${esc(c.title)}"><span>${esc(c.title)}${c.busy ? " …" : ""}</span><b data-del="${c.id}" title="Apagar conversa">🗑</b></div>`).join("") || '<div class="info" style="padding:8px">(sem conversas)</div>';
+  if (document.activeElement?.id !== "auto-d") { const d = L.diasApagar ?? 7; $("auto-on").checked = d > 0; if (d > 0) $("auto-d").value = d; else if (!$("auto-d").value) $("auto-d").value = 7; }
   if (cur) await abrir();
   else paint();
 }
@@ -75,11 +91,51 @@ function md(src) { // markdown básico e seguro: tudo é escapado antes de virar
   return out.join("");
 }
 let assin = "";
+// Leitura em voz alta: fala cada frase assim que ela chega (sem esperar a resposta terminar). Ligar/desligar no botão 🔊/🔇 (lembra a escolha).
+const TTS = window.speechSynthesis;
+let vel = 1, vozOn = false, lido = { cid: "", user: -1, pos: 0 };
+try { vel = +localStorage.getItem("chatVel") || 1; } catch (e) { /* ok */ }
+try { vozOn = !!TTS && localStorage.getItem("chatVoz") === "1"; } catch (e) { /* sem storage */ }
+function limpaFala(t) {
+  return t.replace(/```[\s\S]*?(```|$)/g, " (bloco de código) ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, " link ")
+    .replace(/`([^`]*)`/g, "$1").replace(/[#*_|>~]+/g, " ").replace(/^\s*[-+]\s+/gm, "").replace(/\s+/g, " ").trim();
+}
+function fala(t) { const x = limpaFala(t); if (!x || !vozOn) return; const u = new SpeechSynthesisUtterance(x); u.lang = "pt-BR"; u.rate = vel; const v = TTS.getVoices().find(v => /^pt[-_]BR/i.test(v.lang)); if (v) u.voice = v; TTS.speak(u); }
+function leResposta(msgs, parcial, busy) { // texto da resposta atual = respostas do Claude depois da última pergunta + o trecho em streaming
+  if (!TTS) return;
+  const iu = msgs.map(m => m.role).lastIndexOf("user"), nu = msgs.filter(m => m.role === "user").length;
+  const txt = msgs.slice(iu + 1).filter(m => m.role === "assistant").map(m => m.text).join("\n\n") + (parcial ? (iu + 1 < msgs.length && msgs.slice(iu + 1).some(m => m.role === "assistant") ? "\n\n" : "") + parcial : "");
+  if (lido.cid !== cur || lido.user !== nu) { lido = { cid: cur, user: nu, pos: busy ? 0 : txt.length }; TTS.cancel(); } // abrir conversa antiga não lê; resposta nova lê do começo
+  if (!vozOn || txt.length <= lido.pos) return;
+  let fim = txt.length;
+  if (busy) { // só frases completas (e fora de bloco de código aberto)
+    const re = /[.!?:;]\s|\n/g; let m, ult = -1;
+    while ((m = re.exec(txt.slice(lido.pos)))) { const corte = lido.pos + m.index + m[0].length; if ((txt.slice(lido.pos, corte).match(/```/g) || []).length % 2 === 0) ult = corte; }
+    if (ult < 0) return; fim = ult;
+  }
+  fala(txt.slice(lido.pos, fim)); lido.pos = fim;
+}
+if (TTS) {
+  $("voz").hidden = false; $("voz").textContent = vozOn ? "🔊" : "🔇"; $("voz").classList.toggle("on", vozOn);
+  TTS.getVoices();
+  const VELS = [1, 1.2, 1.5, 2]; $("vel").hidden = false; $("vel").textContent = vel + "x";
+  $("vel").onclick = () => {
+    vel = VELS[(VELS.indexOf(vel) + 1) % VELS.length]; $("vel").textContent = vel + "x";
+    try { localStorage.setItem("chatVel", vel); } catch (e) { /* ok */ }
+    TTS.cancel(); if (vozOn) { lido.pos = Infinity; fala("Velocidade " + String(vel).replace(".", " vírgula ")); }
+  };
+  $("voz").onclick = () => {
+    vozOn = !vozOn; $("voz").textContent = vozOn ? "🔊" : "🔇"; $("voz").classList.toggle("on", vozOn);
+    try { localStorage.setItem("chatVoz", vozOn ? "1" : "0"); } catch (e) { /* ok */ }
+    TTS.cancel(); if (vozOn) { lido.pos = Infinity; fala("Voz ligada."); }
+  };
+}
 function paint() {
   const busy = C && C.busy;
   $("parar").hidden = !busy; $("enviar").disabled = !!busy;
-  $("info").textContent = C && C.id ? `Contexto ≈ ${(C.ctx || 0).toLocaleString("pt-BR")} tokens · custo desta conversa US$ ${C.cost} · hoje US$ ${L?.gastoHoje ?? 0}${L?.limiteUsdDia ? " de " + L.limiteUsdDia : ""} · ${busy ? "Claude respondendo…" : "só leitura"}` : "Crie uma conversa para começar.";
+  $("info").textContent = C && C.id ? `Contexto ≈ ${(C.ctx || 0).toLocaleString("pt-BR")} tokens · custo desta conversa US$ ${C.cost} · hoje US$ ${L?.gastoHoje ?? 0}${L?.limiteUsdDia ? " de " + L.limiteUsdDia : ""} · ${busy ? "Claude respondendo…" : "pode editar arquivos"}` : "Crie uma conversa para começar.";
   const msgs = (C && C.messages) || [], parcial = (busy && C.partial) || "";
+  leResposta(msgs, parcial, busy);
   const a = JSON.stringify([cur, msgs, parcial, busy]); if (a === assin) return; assin = a;
   const box = $("msgs"), baixo = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.innerHTML = msgs.map(m => m.role === "assistant" ? `<div class="m assistant">${md(m.text)}</div>`
@@ -104,13 +160,67 @@ async function addImgs(files) {
   }
   pinta();
 }
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; // ditado: Chrome/Edge (o áudio vai ao serviço de voz do navegador)
+if (SR) {
+  $("mic").hidden = false; let rec = null, base = "";
+  const para = () => { $("mic").classList.remove("on"); rec = null; };
+  $("mic").onclick = () => {
+    if (rec) return rec.stop();
+    if (TTS) TTS.cancel(); // não deixa o microfone ouvir a própria voz do chat
+    rec = new SR(); rec.lang = "pt-BR"; rec.continuous = true; rec.interimResults = true;
+    const t = $("t"); base = t.value ? t.value.replace(/\s*$/, " ") : "";
+    rec.onresult = e => { let fin = "", prov = ""; for (const r of e.results) (r.isFinal ? (fin += r[0].transcript) : (prov += r[0].transcript)); t.value = base + fin + prov; };
+    rec.onerror = e => { para(); if (e.error === "not-allowed") alert("Permita o microfone para este site no navegador."); };
+    rec.onend = para; $("mic").classList.add("on"); rec.start(); t.focus();
+  };
+  $("f").addEventListener("submit", () => rec && rec.stop());
+}
 $("clip").onclick = () => $("arq").click();
 $("arq").onchange = e => { addImgs(e.target.files); e.target.value = ""; };
 $("t").addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.some(f => f.type.startsWith("image/"))) { e.preventDefault(); addImgs(fs); } });
 document.addEventListener("dragover", e => e.preventDefault());
 document.addEventListener("drop", e => { e.preventDefault(); addImgs(e.dataTransfer?.files || []); });
-$("conv").onchange = e => { cur = e.target.value; localStorage.setItem("chatAtual", cur); C = null; abrir(); };
-$("novo").onclick = async () => { const r = await post("/api/chat/new"); if (r.ok) { cur = r.id; localStorage.setItem("chatAtual", cur); C = null; await lista(); } else alert(r.error); };
+async function salvaAuto() {
+  const on = $("auto-on").checked, d = Math.max(1, Math.min(365, +$("auto-d").value || 7)); $("auto-d").value = d;
+  if (on && !confirm(`Apagar agora e daqui para frente as conversas paradas há mais de ${d} dias? Não dá para desfazer.`)) { $("auto-on").checked = false; return; }
+  const r = await post("/api/chat/config", { dias: on ? d : 0 }); if (!r.ok) alert(r.error); lista();
+}
+$("auto-on").onchange = salvaAuto; $("auto-d").onchange = () => $("auto-on").checked && salvaAuto();
+$("lista").onclick = async e => {
+  const del = e.target.dataset?.del, it = e.target.closest(".it"); if (!del && !it) return;
+  if (del) { if (!confirm("Apagar esta conversa? Não dá para desfazer.")) return; const r = await post(`/api/chat/${del}/delete`); if (!r.ok) return alert(r.error); if (del === cur) { cur = ""; C = null; assin = ""; localStorage.removeItem("chatAtual"); } return lista(); }
+  cur = it.dataset.id; localStorage.setItem("chatAtual", cur); C = null; assin = ""; paint(); lista();
+};
+function ajusta() { const m = document.querySelector("main"); m.style.height = Math.max(300, innerHeight - m.getBoundingClientRect().top) + "px"; }
+addEventListener("resize", ajusta); setInterval(ajusta, 1000); ajusta();
+async function criar(escopo) {
+  const r = await post("/api/chat/new", escopo ? { escopo } : {});
+  if (!r.ok) return alert(r.error);
+  $("esc").close(); cur = r.id; localStorage.setItem("chatAtual", cur); C = null; assin = ""; await lista(); $("t").focus();
+}
+function escolhe(parte) { // 2º passo: o que o dono quer nessa parte
+  const e = (L?.escopos || []).find(x => x.parte === parte); if (!e) return;
+  const rod = e.rodando.map(i => `<button data-p="${parte}" data-m="rodando" data-i="${esc(i.id)}">▶ ${esc(i.rotulo)} <small>(rodando agora)</small></button>`).join("");
+  $("esc").innerHTML = `<h3>${esc(e.nome)}</h3><div class="op">
+    ${rod ? `<div class="sub">Item rodando agora</div>${rod}` : ""}
+    <div class="sub">O que você quer fazer?</div>
+    <button data-p="${parte}" data-m="codigo">🛠 Mexer no código desta parte</button>
+    <button data-p="${parte}" data-m="recentes">🕘 ${e.temItens ? "Lista recente do que já rodou" : "Ver o estado atual / histórico"}</button>
+    <button id="esc-v">← Voltar</button></div>`;
+}
+$("novo").onclick = () => {
+  $("esc").innerHTML = `<h3>Sobre o que é a conversa?</h3><div class="op">${(L?.escopos || []).map(e => `<button data-parte="${e.parte}">${esc(e.nome)}${e.rodando.length ? ` <small>(${e.rodando.length} rodando)</small>` : ""}</button>`).join("")}
+    <button data-geral="1"><small>Sem escopo (geral)</small></button><button id="esc-c">Cancelar</button></div>`;
+  $("esc").showModal();
+};
+$("esc").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.parte) escolhe(b.dataset.parte);
+  else if (b.dataset.geral) criar(null);
+  else if (b.dataset.m) criar({ parte: b.dataset.p, modo: b.dataset.m, item: b.dataset.i });
+  else if (b.id === "esc-v") $("novo").onclick();
+  else if (b.id === "esc-c") $("esc").close();
+};
 $("f").onsubmit = async e => {
   e.preventDefault();
   const text = $("t").value.trim(), imgs = anexos; if (!text && !imgs.length) return;
@@ -121,7 +231,7 @@ $("f").onsubmit = async e => {
   setTimeout(lista, 400);
 };
 $("t").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("f").requestSubmit(); } });
-$("parar").onclick = async () => { await post(`/api/chat/${cur}/stop`); setTimeout(lista, 600); };
+$("parar").onclick = async () => { if (TTS) TTS.cancel(); lido.pos = Infinity; await post(`/api/chat/${cur}/stop`); setTimeout(lista, 600); };
 lista().finally(() => (function ciclo() { (C && C.busy ? abrir() : lista()).finally(() => setTimeout(ciclo, C && C.busy && local ? 700 : 3000)); })());
 </script>
 <script src="nav.js"></script>

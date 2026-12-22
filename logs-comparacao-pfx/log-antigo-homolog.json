@@ -1,0 +1,341 @@
+{
+    "rotulo": "antigo-homolog",
+    "usuarios": [
+        2,
+        7,
+        8,
+        10,
+        12,
+        21,
+        22,
+        23
+    ],
+    "A_criar_metricas": {
+        "queries": 371,
+        "ms": 250
+    },
+    "A_criar": {
+        "etapas": [
+            "1:Etapa A",
+            "2:Etapa B",
+            "3:Etapa C",
+            "4:Etapa D",
+            "5:Etapa E"
+        ],
+        "prerequisitos": [
+            "2:Etapa B <- 1:Etapa A",
+            "3:Etapa C <- 2:Etapa B",
+            "4:Etapa D <- 3:Etapa C",
+            "5:Etapa E <- 4:Etapa D"
+        ],
+        "status_por_etapa": [
+            "1:Etapa A | 1:Não iniciado",
+            "1:Etapa A | 2:Em andamento",
+            "1:Etapa A | 3:Reprovado",
+            "1:Etapa A | 4:Concluído",
+            "2:Etapa B | 1:Não iniciado",
+            "2:Etapa B | 2:Em andamento",
+            "2:Etapa B | 3:Reprovado",
+            "2:Etapa B | 4:Concluído",
+            "3:Etapa C | 1:Não iniciado",
+            "3:Etapa C | 2:Em andamento",
+            "3:Etapa C | 3:Reprovado",
+            "3:Etapa C | 4:Concluído",
+            "4:Etapa D | 1:Não iniciado",
+            "4:Etapa D | 2:Em andamento",
+            "4:Etapa D | 3:Reprovado",
+            "4:Etapa D | 4:Concluído",
+            "5:Etapa E | 1:Não iniciado",
+            "5:Etapa E | 2:Em andamento",
+            "5:Etapa E | 3:Reprovado",
+            "5:Etapa E | 4:Concluído"
+        ],
+        "etapa_grupos": [
+            "1:Etapa A -> Adriana Rinaldi Perico - pfx",
+            "1:Etapa A -> Adriana Soares de Souza - pfx",
+            "1:Etapa A -> Lilian Vismari de Carvalho - pfx",
+            "2:Etapa B -> Adriana Rinaldi Perico - pfx",
+            "2:Etapa B -> Alan Nicoliche - pfx",
+            "3:Etapa C -> Lilian Vismari de Carvalho - pfx",
+            "5:Etapa E -> Adriana Soares de Souza - pfx",
+            "5:Etapa E -> Alessandra  Cristina Batista Meira - pfx",
+            "5:Etapa E -> Aline Silva de Araujo - pfx"
+        ],
+        "usuarios_dos_grupos": [
+            "Adriana Rinaldi Perico - pfx <- usuario 7",
+            "Adriana Soares de Souza - pfx <- usuario 8",
+            "Alan Nicoliche - pfx <- usuario 10",
+            "Alessandra  Cristina Batista Meira - pfx <- usuario 12",
+            "Aline Silva de Araujo - pfx <- usuario 21",
+            "Lilian Vismari de Carvalho - pfx <- usuario 2"
+        ],
+        "notificacoes": [
+            2,
+            7,
+            8,
+            10,
+            12,
+            21
+        ],
+        "grupos_criados_dono_admin": [
+            "Adriana Rinaldi Perico - pfx",
+            "Adriana Soares de Souza - pfx",
+            "Alan Nicoliche - pfx",
+            "Alessandra  Cristina Batista Meira - pfx",
+            "Aline Silva de Araujo - pfx",
+            "Lilian Vismari de Carvalho - pfx"
+        ],
+        "admin_status": [
+            "1:Etapa A | Não iniciado"
+        ],
+        "historicos": [
+            "<span class=\"auto_comment\">Etapa <strong>Etapa A</strong> foi habilitada.</span>"
+        ],
+        "logs": [
+            "1 {\"etapa\": {\"add\": {\"id\": 1004, \"nome\": \"Etapa A\", \"id_tipo\": 65, \"posicao\": 1, \"id_admin\": 183707}}}",
+            "1 {\"etapa\": {\"add\": {\"id\": 1005, \"nome\": \"Etapa B\", \"id_tipo\": 65, \"posicao\": 2, \"id_admin\": 183707}}}",
+            "1 {\"etapa\": {\"add\": {\"id\": 1006, \"nome\": \"Etapa C\", \"id_tipo\": 65, \"posicao\": 3, \"id_admin\": 183707}}}",
+            "1 {\"etapa\": {\"add\": {\"id\": 1007, \"nome\": \"Etapa D\", \"id_tipo\": 65, \"posicao\": 4, \"id_admin\": 183707}}}",
+            "1 {\"etapa\": {\"add\": {\"id\": 1008, \"nome\": \"Etapa E\", \"id_tipo\": 65, \"posicao\": 5, \"id_admin\": 183707}}}"
+        ],
+        "getStepsAndUsers": [
+            {
+                "nome": "Etapa A",
+                "posicao": 1,
+                "grupos": [
+                    2,
+                    7,
+                    8
+                ]
+            },
+            {
+                "nome": "Etapa B",
+                "posicao": 2,
+                "grupos": [
+                    7,
+                    10
+                ]
+            },
+            {
+                "nome": "Etapa C",
+                "posicao": 3,
+                "grupos": [
+                    2
+                ]
+            },
+            {
+                "nome": "Etapa D",
+                "posicao": 4,
+                "grupos": []
+            },
+            {
+                "nome": "Etapa E",
+                "posicao": 5,
+                "grupos": [
+                    12,
+                    21,
+                    8
+                ]
+            }
+        ],
+        "getIdsUsers_projeto": [
+            2,
+            7,
+            8,
+            10,
+            12,
+            21
+        ],
+        "getIdsUsers_por_etapa": {
+            "1:Etapa A": [
+                2,
+                7,
+                8
+            ],
+            "2:Etapa B": [
+                7,
+                10
+            ],
+            "3:Etapa C": [
+                2
+            ],
+            "4:Etapa D": [],
+            "5:Etapa E": [
+                8,
+                12,
+                21
+            ]
+        },
+        "etapas_iniciais": [
+            "1:Etapa A"
+        ]
+    },
+    "B_editar_metricas": {
+        "queries": 102,
+        "ms": 66,
+        "erro": null
+    },
+    "B_editar": {
+        "etapas": [
+            "1:Etapa A",
+            "2:Etapa B",
+            "3:Etapa C2",
+            "4:Etapa D",
+            "5:Etapa E"
+        ],
+        "prerequisitos": [
+            "2:Etapa B <- 1:Etapa A",
+            "3:Etapa C2 <- 2:Etapa B",
+            "4:Etapa D <- 3:Etapa C2",
+            "5:Etapa E <- 4:Etapa D"
+        ],
+        "status_por_etapa": [
+            "1:Etapa A | 1:Não iniciado",
+            "1:Etapa A | 2:Em andamento",
+            "1:Etapa A | 3:Reprovado",
+            "1:Etapa A | 4:Concluído",
+            "2:Etapa B | 1:Não iniciado",
+            "2:Etapa B | 2:Em andamento",
+            "2:Etapa B | 3:Reprovado",
+            "2:Etapa B | 4:Concluído",
+            "3:Etapa C2 | 1:Não iniciado",
+            "3:Etapa C2 | 2:Em andamento",
+            "3:Etapa C2 | 3:Reprovado",
+            "3:Etapa C2 | 4:Concluído",
+            "4:Etapa D | 1:Não iniciado",
+            "4:Etapa D | 2:Em andamento",
+            "4:Etapa D | 3:Reprovado",
+            "4:Etapa D | 4:Concluído",
+            "5:Etapa E | 1:Não iniciado",
+            "5:Etapa E | 2:Em andamento",
+            "5:Etapa E | 3:Reprovado",
+            "5:Etapa E | 4:Concluído"
+        ],
+        "etapa_grupos": [
+            "1:Etapa A -> Adriana Soares de Souza - pfx",
+            "1:Etapa A -> Alessandra  Cristina Batista Meira - pfx",
+            "2:Etapa B -> Adriana Rinaldi Perico - pfx",
+            "2:Etapa B -> Alan Nicoliche - pfx",
+            "2:Etapa B -> Aline Silva de Araujo - pfx",
+            "4:Etapa D -> Lilian Vismari de Carvalho - pfx",
+            "5:Etapa E -> Adriana Soares de Souza - pfx",
+            "5:Etapa E -> Alessandra  Cristina Batista Meira - pfx",
+            "5:Etapa E -> Aline Silva de Araujo - pfx"
+        ],
+        "usuarios_dos_grupos": [
+            "Adriana Rinaldi Perico - pfx <- usuario 7",
+            "Adriana Soares de Souza - pfx <- usuario 8",
+            "Alan Nicoliche - pfx <- usuario 10",
+            "Alessandra  Cristina Batista Meira - pfx <- usuario 12",
+            "Aline Silva de Araujo - pfx <- usuario 21",
+            "Lilian Vismari de Carvalho - pfx <- usuario 2"
+        ],
+        "notificacoes": [
+            2,
+            7,
+            8,
+            10,
+            12,
+            21
+        ],
+        "grupos_criados_dono_admin": [
+            "Adriana Rinaldi Perico - pfx",
+            "Adriana Soares de Souza - pfx",
+            "Alan Nicoliche - pfx",
+            "Alessandra  Cristina Batista Meira - pfx",
+            "Aline Silva de Araujo - pfx",
+            "Lilian Vismari de Carvalho - pfx"
+        ],
+        "admin_status": [
+            "1:Etapa A | Não iniciado"
+        ],
+        "historicos": [
+            "<span class=\"auto_comment\">Etapa <strong>Etapa A</strong> foi habilitada.</span>"
+        ],
+        "logs": [
+            "1 {\"etapa\": {\"add\": {\"id\": 1004, \"nome\": \"Etapa A\", \"id_tipo\": 65, \"posicao\": 1, \"id_admin\": 183707}}}",
+            "1 {\"etapa\": {\"add\": {\"id\": 1005, \"nome\": \"Etapa B\", \"id_tipo\": 65, \"posicao\": 2, \"id_admin\": 183707}}}",
+            "1 {\"etapa\": {\"add\": {\"id\": 1006, \"nome\": \"Etapa C\", \"id_tipo\": 65, \"posicao\": 3, \"id_admin\": 183707}}}",
+            "1 {\"etapa\": {\"add\": {\"id\": 1007, \"nome\": \"Etapa D\", \"id_tipo\": 65, \"posicao\": 4, \"id_admin\": 183707}}}",
+            "1 {\"etapa\": {\"add\": {\"id\": 1008, \"nome\": \"Etapa E\", \"id_tipo\": 65, \"posicao\": 5, \"id_admin\": 183707}}}",
+            "3 {\"user\": {\"remove\": {\"user\": \"Lilian Vismari de Carvalho\", \"etapa\": \"Etapa A\"}}}",
+            "3 {\"user\": {\"remove\": {\"user\": \"Adriana Rinaldi Perico\", \"etapa\": \"Etapa A\"}}}",
+            "3 {\"user\": {\"remove\": {\"user\": \"Adriana Soares de Souza\", \"etapa\": \"Etapa A\"}}}",
+            "1 {\"user\": {\"add\": {\"user\": \"Alessandra  Cristina Batista Meira\", \"etapa\": \"Etapa A\"}}}",
+            "1 {\"user\": {\"add\": {\"user\": \"Aline Silva de Araujo\", \"etapa\": \"Etapa B\"}}}",
+            "3 {\"user\": {\"remove\": {\"user\": \"Lilian Vismari de Carvalho\", \"etapa\": \"Etapa C2\"}}}",
+            "1 {\"user\": {\"add\": {\"user\": \"Lilian Vismari de Carvalho\", \"etapa\": \"Etapa D\"}}}"
+        ],
+        "getStepsAndUsers": [
+            {
+                "nome": "Etapa A",
+                "posicao": 1,
+                "grupos": [
+                    8,
+                    12
+                ]
+            },
+            {
+                "nome": "Etapa B",
+                "posicao": 2,
+                "grupos": [
+                    7,
+                    10,
+                    21
+                ]
+            },
+            {
+                "nome": "Etapa C2",
+                "posicao": 3,
+                "grupos": []
+            },
+            {
+                "nome": "Etapa D",
+                "posicao": 4,
+                "grupos": [
+                    2
+                ]
+            },
+            {
+                "nome": "Etapa E",
+                "posicao": 5,
+                "grupos": [
+                    12,
+                    21,
+                    8
+                ]
+            }
+        ],
+        "getIdsUsers_projeto": [
+            2,
+            7,
+            8,
+            10,
+            12,
+            21
+        ],
+        "getIdsUsers_por_etapa": {
+            "1:Etapa A": [
+                8,
+                12
+            ],
+            "2:Etapa B": [
+                7,
+                10,
+                21
+            ],
+            "3:Etapa C2": [],
+            "4:Etapa D": [
+                2
+            ],
+            "5:Etapa E": [
+                8,
+                12,
+                21
+            ]
+        },
+        "etapas_iniciais": [
+            "1:Etapa A"
+        ]
+    }
+}

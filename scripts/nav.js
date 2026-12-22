@@ -21,6 +21,7 @@
   #top .lks .in { padding:5px 16px; font-size:13px; gap:14px } #top .lks span { color:var(--muted) }
   #top .lks a { color:var(--text); text-decoration:none; opacity:.85 } #top .lks a:hover { opacity:1; text-decoration:underline }
   #top .lim { margin-left:auto; position:relative }
+  #top #reinicia { margin-left:auto; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:5px 10px; cursor:pointer; font:inherit; font-size:13px } #top .lim:not([hidden]) ~ #reinicia { margin-left:0 } #top #reinicia:disabled { opacity:.6; cursor:wait }
   #top .lim > button { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:5px 10px; cursor:pointer; font:inherit; font-size:13px; display:flex; align-items:center; gap:8px }
   #top .lim .bar { width:110px; height:10px; border-radius:99px; background:var(--line); overflow:hidden; display:flex } #top .lim .bar i { display:block; height:100%; flex:none }
   #top .lim .a, #top .lim .dot.a { background:#238636 } #top .lim .l, #top .lim .dot.l { background:#56d364 } #top .lim .o, #top .lim .dot.o { background:#d29922 } #top .lim .r, #top .lim .dot.r { background:#d2992266 }
@@ -48,7 +49,7 @@
   top.id = "top";
   top.innerHTML = `<div class="in"><span class="brand">FTD automações</span>
     ${TABS.map(([k, href, nome, bd]) => `<a class="tab ${here === k ? "on" : ""}" href="${href}">${nome} ${bd ? `<span class="bd" id="${bd}" hidden></span>` : ""}</a>`).join("")}
-    <div class="lim" id="lim" hidden><button id="lim-b" title="Limite de 5 h do plano do Claude (clique para ajustar)"></button><div class="pop" id="lim-p" hidden></div></div></div>
+    <div class="lim" id="lim" hidden><button id="lim-b" title="Limite de 5 h do plano do Claude (clique para ajustar)"></button><div class="pop" id="lim-p" hidden></div></div><button id="reinicia" title="Reiniciar o painel (no computador)">↻ Reiniciar painel</button></div>
     <div class="lks"><div class="in" id="lks"><span>Atalhos:</span></div></div>`;
   document.body.prepend(top);
   fetch("/api/links").then(r => r.json()).then(ls => {
@@ -66,6 +67,14 @@
   const set = (id, n) => { const e = document.getElementById(id); e.hidden = !n; e.textContent = n > 99 ? "99+" : n; };
   const ago = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 1 ? "agora" : m < 60 ? `há ${m} min` : `há ${Math.round(m / 60)} h`; };
   const post = (p, b) => fetch(p, { method: "POST", headers: { "X-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(b || {}) });
+
+  document.getElementById("reinicia").onclick = async e => {
+    if (!confirm("Reiniciar o painel agora? Respostas e testes em andamento no computador são interrompidos.")) return;
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Reiniciando…";
+    try { const r = await (await post("/api/painel/reiniciar")).json(); if (r.ok === false) throw new Error(r.error || "recusado"); } catch (err) { b.disabled = false; b.textContent = "↻ Reiniciar painel"; return alert("Não reiniciou: " + err.message); }
+    const t0 = Date.now(); // local: espera o painel voltar; site: o computador leva alguns segundos para voltar a publicar
+    (function espera() { setTimeout(async () => { try { if (Date.now() - t0 > (window.FTD_WEB ? 20000 : 60000) || (!window.FTD_WEB && Date.now() - t0 > 7000 && (await fetch("/api/badges")).ok)) return location.reload(); } catch (x) { /* ainda fora */ } espera(); }, 1500); })();
+  };
 
   async function badges() {
     try { const r = await (await fetch("/api/badges")).json(); token = r.token; set("bd-prs", r.prs); set("bd-tasks", r.tasks); } catch (e) { /* painel reiniciando */ }

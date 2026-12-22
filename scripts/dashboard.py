@@ -11,6 +11,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -357,8 +358,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         m = re.fullmatch(r"/api/(approve|comment|read|move|hours|rerun)/((?:bb-)?\d+)", self.path)
         bm = re.fullmatch(r"/api/bug/(run|pr|chat|testar|resultado|stop|read)/(\d+)", self.path)
-        cm = re.fullmatch(r"/api/chat/(new|\d+/(?:send|stop))", self.path)
-        hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/flags", "/api/entrega", "/api/orcamento", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done")
+        cm = re.fullmatch(r"/api/chat/(new|config|\d+/(?:send|stop|delete))", self.path)
+        hm = self.path in ("/api/totp/setup", "/api/totp/confirm", "/api/horometro/send", "/api/teams/seen", "/api/tasks/seen", "/api/config/save", "/api/config/test", "/api/flags", "/api/entrega", "/api/orcamento", "/api/teams/signal", "/api/horometro/mark", "/api/assist", "/api/meeting/chunk", "/api/outbox/claim", "/api/outbox/done", "/api/painel/reiniciar")
         host_ok = self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
         origin = self.headers.get("Origin")
         origin_ok = origin is None or origin in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}") \
@@ -423,16 +424,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def chat_action(self, rota):
-        """Chat: new (nova conversa), <id>/send (mensagem), <id>/stop (para o Claude)."""
+        """Chat: new (nova conversa), <id>/send (mensagem), <id>/stop (para o Claude), <id>/delete (apaga a conversa)."""
         try:
             n = int(self.headers.get("Content-Length") or 0)
             data = json.loads(self.rfile.read(min(n, 3_000_000)) or b"{}")
-            if rota == "new":
-                body = {"ok": True, "id": chat.novo()}
+            if rota == "config":
+                chat.configurar(data.get("dias"))
+                body = {"ok": True}
+            elif rota == "new":
+                body = {"ok": True, "id": chat.novo(data.get("escopo"))}
             else:
                 cid, acao = rota.split("/")
                 if acao == "send":
                     chat.enviar(cid, str(data.get("text") or ""), data.get("images") if isinstance(data.get("images"), list) else None)
+                elif acao == "delete":
+                    chat.apagar(cid)
                 else:
                     chat.parar(cid)
                 body = {"ok": True}
@@ -467,6 +473,10 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 body = {"ok": False, "error": str(e)}
             return self.send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        if self.path == "/api/painel/reiniciar":  # botão do menu (local e site): responde e reinicia 4 s depois, para o resultado chegar à nuvem
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            threading.Timer(4, lambda: subprocess.Popen(["systemctl", "--user", "restart", "ftd-dashboard"], start_new_session=True)).start()
+            return self.send(200, b'{"ok":true}', "application/json")
         if self.path == "/api/flags":  # chaves da tela /prs (só pela tela local)
             try:
                 data = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 500)) or b"{}")
@@ -723,7 +733,7 @@ PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams"
             "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado", "/api/myprs", "/api/orcamento")
 # Rotas que o site pode acionar. Fora daqui (configurações, extensão, IA do Teams) nada passa.
 PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|chat|testar|resultado|stop|read)/\d+",
-              r"/api/horometro/(send|mark)", r"/api/flags", r"/api/orcamento", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|\d+/(send|stop))",
+              r"/api/horometro/(send|mark)", r"/api/flags", r"/api/painel/reiniciar", r"/api/orcamento", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|config|\d+/(send|stop|delete))",
               r"/api/qa/(testar|(casos|chat|parar|publicar)/[\d-]+|bug/[\d-]+/\d+/(criar|cancelar))")
 # Pedem o código do app autenticador (totp.py) quando vêm do site SÓ as ações que alteram código: corrigir o bug (o Claude edita o código),
 # mandar comando a essa correção e abrir o PR dela. Todo o resto (aprovar, comentar, QA, horas, chaves...) passa sem código.

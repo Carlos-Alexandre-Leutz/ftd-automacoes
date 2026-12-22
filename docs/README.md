@@ -16,7 +16,7 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 | [teams.md](teams.md) | Caixa do Teams, ouvinte de notificações, extensão do Chrome, fila de envio |
 | [teams-ia.md](teams-ia.md) | IA no Teams: resumir, sugerir resposta, resumo de reunião |
 | [painel-web.md](painel-web.md) | As mesmas telas do painel pelo celular (Firestore do Horômetro + GitHub Pages), só o dono |
-| [chat.md](chat.md) | Chat com o Claude (só leitura) e segundo fator (TOTP) para ações do site |
+| [chat.md](chat.md) | Chat com o Claude (leitura e edição pontual) e segundo fator (TOTP) para ações do site |
 | [horometro.md](horometro.md) | Texto do dia e envio ao Horômetro |
 | [avisos.md](avisos.md) | Notificações, sons, lembretes e bolinhas |
 | [configuracoes.md](configuracoes.md) | Aba Configurações e todas as chaves do `.env` |
@@ -36,4 +36,4 @@ Um arquivo por parte do sistema, com **o que faz, onde está o código, as regra
 - Commits **sem linhas de atribuição**.
 - Consultas lentas ao Azure ficam em cache (`azdo.cached`) e são pré-aquecidas (`dashboard.aquecer`).
 - Conexão ao Azure tenta cada endereço por 4 s (um IP às vezes não responde): não remover.
-- Reiniciar o painel após mudar código Python: `systemctl --user restart ftd-dashboard`. Extensão: recarregar em `chrome://extensions`.
+- Reiniciar o painel após mudar código Python: `systemctl --user restart ftd-dashboard`. Extensão: recarregar em `chrome://extensions`. Também há o botão **↻ Reiniciar painel** no menu superior (local e site).

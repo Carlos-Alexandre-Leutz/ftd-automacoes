@@ -11,6 +11,7 @@ Preenche e testa tudo, sem editar arquivos. Cada cartão tem **Salvar** e **Test
 - Vale **sem reiniciar** (`azdo.reload()`); intervalos são relidos do arquivo a cada uso.
 - **Adicionar chave nova** = incluir em `FIELDS` (seção, rótulo, segredo?), em `DEFAULTS` se tiver padrão, no `test()` da seção e documentar aqui e na parte que usa.
 - Seção **Teams**: botão **Baixar extensão do Chrome** (`GET /extensao-chrome.zip`, zip da pasta `extensao-chrome/` gerado na hora) e o passo a passo de instalação (extrair, `chrome://extensions`, Modo do desenvolvedor, Carregar sem compactação, Testar).
+- Botão **↻ Reiniciar painel** no menu (`nav.js`, rota `/api/painel/reiniciar`): confirma, o painel reinicia 4 s depois e a tela recarrega sozinha.
 - Menu de links (`links()`): Horômetro, Board da sprint, PRs no Azure, Teams, Outlook e-mail, Outlook calendário.
 
 ## Chaves por seção

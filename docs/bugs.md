@@ -4,7 +4,7 @@ Documentação do fluxo de correção de bugs. **Mantenha este arquivo atualizad
 
 ## Visão geral
 
-Fluxo **com travas, feito para gastar poucos tokens**. O Claude só corrige lendo o código (não testa na tela nem revisa o diff com o modelo); o teste na tela é **escolha sua** e, quando você pede o Copilot, usa o motor do QA (`qa/engine.py`, o mesmo da aba QA e do Bliss QA: um caso por vez, sessão curta, teto de tokens por caso). O fluxo antigo (que gastava muito) está guardado em `legado/bugs-antigo/` até você apagar.
+Fluxo **com travas, feito para gastar poucos tokens**. O Claude só corrige lendo o código (não testa na tela nem revisa o diff com o modelo); o teste na tela é **escolha sua** e, quando você pede o Copilot, usa o motor do QA (`qa/engine.py`, o mesmo da aba QA e do Bliss QA: um caso por vez, sessão curta, teto de tokens por caso). O fluxo antigo (que gastava muito) foi apagado; só o histórico do git guarda o código.
 
 ## Fluxo (cada "PARA" só anda com o seu clique)
 
@@ -41,7 +41,6 @@ Não há aba nem seção separada. O bug **continua na lista**, com tudo o que f
 | `scripts/dashboard.py` | rotas `/api/bug/(run\|pr\|chat\|testar\|resultado\|stop\|read)/<id>` e `/api/bugs` |
 | `qa/engine.py` | motor do teste na tela quando você escolhe o Copilot (dados em `runs/qa/`) |
 | `runs/bug-<id>/` | `state.json`, `chat.jsonl`, `task.json`, `ui/` (prints do Copilot) |
-| `legado/bugs-antigo/` | o fluxo antigo, guardado até o dono apagar |
 
 ## Configurações (Configurações do painel ou `.env`)
 

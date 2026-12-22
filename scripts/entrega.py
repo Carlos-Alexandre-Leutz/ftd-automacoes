@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Entrega automática de uma PBI em tarefas diárias (tela /entrega). Ver docs/entrega.md.
 
-Fluxo (uma tarefa de código por dia útil, em ordem):
+Fluxo (tarefas em ordem; a seguinte emenda assim que a anterior é concluída):
   início do dia   tarefa -> In Progress
   fim do dia      push da branch da tarefa + PR para a branch da PBI; tarefa -> On Hold com comentário
   2 aprovações    merge do PR na branch da PBI; tarefa -> Done com as horas
-  dia seguinte    próxima tarefa ...
+  logo em seguida próxima tarefa -> In Progress (o PR dela só a partir do dia seguinte)
   depois das de código: tarefa de review/testes (In Progress no início do dia, Done no fim, sem PR)
   por fim         PR da branch da PBI para develop e para homolog; PBI -> Deploy HML
 
@@ -193,8 +193,8 @@ def abrir_pr(e, passo, st):
 
 def concluir(e, passo, st):
     wid = passo["id"]
+    azdo.move_item(wid, "Done", passo["horas"])  # primeiro o Done: se ele falhar, a nova tentativa não soma horas de novo
     azdo.log_hours(wid, passo["horas"])
-    azdo.move_item(wid, "Done")
     st.update(fase="feito", feito_em=time.strftime("%Y-%m-%dT%H:%M:%S"))
     registrar(e, "tarefa", f"Tarefa {wid} concluída (Done) com {passo['horas']:g} h", ORG_LINK + str(wid), wid)
 
@@ -272,11 +272,18 @@ def rodar(agora_ts=None):
                 continue
             ant = e["passos"].get(str(passos[i - 1]["id"]), {}) if i else {"fase": "feito", "inicio_dia": ""}
             if st["fase"] == "pendente":
-                imediato = e.get("imediato") and i == 0
-                if ant.get("fase") == "feito" and hoje > ant.get("inicio_dia", "") and (imediato or (h["inicio"] <= minuto < 20 * 60 and hoje >= e.get("agenda", {}).get(str(passo["id"]), ""))):
+                if i == 0:  # a 1ª tarefa segue o calendário e a janela da manhã
+                    pode = e.get("imediato") or (h["inicio"] <= minuto < 20 * 60 and hoje >= e.get("agenda", {}).get(str(passo["id"]), ""))
+                else:  # as seguintes emendam: anterior concluída hoje começa na hora; em outro dia, na janela da manhã
+                    pode = ant.get("fase") == "feito" and minuto < 20 * 60 and (ant.get("feito_em", "")[:10] == hoje or h["inicio"] <= minuto)
+                if pode:
                     iniciar(e, passo, st, agora)
             elif st["fase"] == "em_andamento":
-                if (e.get("imediato") and i == 0) or (minuto >= h["pr"] and agora - st.get("inicio", 0) >= 7200):
+                # começou no mesmo dia em que a anterior foi concluída: o PR (ou o Done da review) fica para outro dia
+                emendada = i > 0 and ant.get("feito_em", "")[:10] == st.get("inicio_dia")
+                if emendada and hoje <= st.get("inicio_dia", ""):
+                    pass
+                elif (e.get("imediato") and i == 0) or (minuto >= h["pr"] and agora - st.get("inicio", 0) >= 7200):
                     if passo["tipo"] == "review":
                         if _acao(e, f"rev{passo['id']}", f"dar Done na tarefa de review {passo['id']} com {passo['horas']:g} h", lambda: concluir(e, passo, st)):
                             pass
@@ -382,7 +389,8 @@ def _proxima(e):
         if st["fase"] == "feito":
             continue
         if st["fase"] == "pendente":
-            return f"Iniciar a tarefa {passo['id']} (In Progress) no começo do próximo dia útil, entre {plano['janela_inicio'][0]} e {plano['janela_inicio'][1]}."
+            quando = "assim que a anterior estiver concluída (até as 20:00)" if i else f"no começo do dia agendado, entre {plano['janela_inicio'][0]} e {plano['janela_inicio'][1]}"
+            return f"Iniciar a tarefa {passo['id']} (In Progress) {quando}."
         if st["fase"] == "em_andamento":
             quando = f"às {fmt(h['pr'])}" if h else f"entre {plano['janela_pr'][0]} e {plano['janela_pr'][1]}"
             return ("Dar Done na tarefa de review " if passo["tipo"] == "review" else "Abrir o PR da tarefa ") + f"{passo['id']} no fim do dia, {quando}."

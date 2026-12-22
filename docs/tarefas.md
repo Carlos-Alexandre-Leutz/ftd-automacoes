@@ -27,3 +27,6 @@ Quadro da sprint atual no Azure Boards (To Do, In Progress, On Hold, Done), agru
 ## Config
 
 `AZDO_ORG`, `AZDO_WORK_PROJECT`, `AZDO_TEAM` (link do board), `AZDO_PAT` com Work Items Read & write.
+
+## PBIs fora da sprint (acompanhar)
+`~/.config/ftd-automacoes/acompanhar.json`: lista `[{"pbi": 228218, "ate": "2026-12-31"}]`. Suas tarefas filhas dessas PBIs entram no quadro (e, portanto, em Resumo e Horômetro) até a data `ate`, mesmo fora da sprint (`azdo.acompanhar`). `entrega.py nova` inclui a PBI sozinho, com o prazo da entrega.

@@ -363,6 +363,7 @@ def nova(pbi, prazo, forcar=False):
     e = {"plano": plano, "ativo": False, "simular": True, "passos": {}, "final": {"fase": "pendente"}, "dias": {}, "eventos": [], "simulado": [],
          "prazo": prazo, "pulados": []}
     calendario(e, time.strftime("%Y-%m-%d"))
+    azdo.acompanhar(pbi, prazo)  # as tarefas dela entram em Minhas tarefas, Resumo e Horômetro até o prazo
     registrar(e, "info", f"Entrega da PBI {pbi} carregada: {len(passos)} passos até {prazo} (desligada, em simulação)")
     salvar(e)
     return vista()

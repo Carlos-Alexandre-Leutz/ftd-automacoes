@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -322,6 +323,24 @@ def _current_sprints():
     return list(out.values())
 
 
+ACOMPANHAR = os.path.expanduser("~/.config/ftd-automacoes/acompanhar.json")
+
+
+def acompanhar(pbi=None, ate=None):
+    """PBIs fora da sprint que você está fazendo: [{"pbi": 228218, "ate": "2026-12-31"}]. Suas tarefas filhas entram em
+    Minhas tarefas, no Resumo e no Horômetro até a data. Com pbi/ate, inclui (ou atualiza) e devolve a lista."""
+    try:
+        lista = json.load(open(ACOMPANHAR, encoding="utf-8"))
+    except (OSError, ValueError):
+        lista = []
+    if pbi:
+        lista = [x for x in lista if x.get("pbi") != int(pbi)] + [{"pbi": int(pbi), "ate": ate}]
+        os.makedirs(os.path.dirname(ACOMPANHAR), exist_ok=True)
+        json.dump(lista, open(ACOMPANHAR, "w", encoding="utf-8"), indent=1)
+        _cache.pop("board", None)
+    return lista
+
+
 def sprint_board():
     return cached("board", 45, _sprint_board)
 
@@ -329,14 +348,15 @@ def sprint_board():
 def _sprint_board():
     """Meus itens da sprint atual (tarefas e bugs; PBIs só quando não têm tarefa minha). Exige Work Items (Read)."""
     sprints = current_sprints()
-    if not sprints:
+    hoje = time.strftime("%Y-%m-%d")
+    extras = [x["pbi"] for x in acompanhar() if not x.get("ate") or x["ate"] >= hoje]
+    conds = [f"[System.IterationPath] = '{sp['path']}'" for sp in sprints] + [f"[System.Parent] = {p}" for p in extras]
+    if not conds:
         return {"sprints": [], "items": []}
-    cond = " OR ".join(f"[System.IterationPath] = '{sp['path']}'" for sp in sprints)
-    q = f"SELECT [System.Id] FROM workitems WHERE [System.AssignedTo] = @Me AND ({cond})"
-    req = urllib.request.Request(f"{BASE}/_apis/wit/wiql?api-version=7.1", data=json.dumps({"query": q}).encode(),
-                                 method="POST", headers={"Authorization": AUTH, "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        ids = [w["id"] for w in json.load(r)["workItems"]]
+    wiql = lambda q: [w["id"] for w in json.load(urllib.request.urlopen(urllib.request.Request(  # noqa: E731
+        f"{BASE}/_apis/wit/wiql?api-version=7.1", data=json.dumps({"query": q}).encode(), method="POST",
+        headers={"Authorization": AUTH, "Content-Type": "application/json"}), timeout=30))["workItems"]]
+    ids = wiql("SELECT [System.Id] FROM workitems WHERE [System.AssignedTo] = @Me AND (" + " OR ".join(conds) + ")")
     fields = "System.Id,System.Title,System.WorkItemType,System.State,System.TeamProject,System.ChangedDate,System.Parent,System.IterationPath,Microsoft.VSTS.Common.Priority,Microsoft.VSTS.Scheduling.CompletedWork,Microsoft.VSTS.Scheduling.RemainingWork"
     items = get(f"{BASE}/_apis/wit/workitems", {"ids": ",".join(map(str, ids)), "api-version": "7.1", "fields": fields})["value"] if ids else []
     parents = {w["fields"].get("System.Parent") for w in items} - {None}
@@ -575,7 +595,7 @@ def day_activity(day):
         if end in ("Done", "Closed", "Resolved"):
             if prev not in ("Done", "Closed", "Resolved") and today:
                 out["fechei"].append({**item, "inicieiTambem": worked and not (prev and prog.search(prev))})
-        elif prog.search(end or ""):
+        elif prog.search(end or "") or (worked and end == "On Hold"):  # trabalhou no dia e terminou em espera (PR aberto)
             (out["continuei"] if prev and prog.search(prev) else out["iniciei"]).append(item)
     return out
 

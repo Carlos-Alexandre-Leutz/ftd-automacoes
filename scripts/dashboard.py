@@ -29,6 +29,7 @@ import prsource  # noqa: E402
 import resumo  # noqa: E402
 import agenda  # noqa: E402
 import notify  # noqa: E402
+import webpush  # noqa: E402
 import assist  # noqa: E402
 import bugs  # noqa: E402
 import entrega  # noqa: E402
@@ -679,6 +680,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, json.dumps({"prs": len(unread_prs()), "tasks": len(new_task_ids()), "teams": teams.list_items()["unseen"], "token": TOKEN}).encode(), "application/json")
         elif self.path == "/nav.js":
             self.send(200, open(os.path.join(HERE, "nav.js"), "rb").read(), "text/javascript; charset=utf-8")
+        elif self.path == "/api/pushkey":
+            self.send(200, json.dumps({"key": webpush.chave_publica()}).encode(), "application/json")
         elif self.path == "/api/resumo":
             try:
                 body = resumo_dia()
@@ -730,7 +733,7 @@ class Handler(BaseHTTPRequestHandler):
 # O site usa as MESMAS telas do painel local (scripts/*.html + web/shim.js). Cada rota GET abaixo é publicada com a resposta
 # idêntica à da tela local; se mudar esta lista, mude PUBLICADOS em web/shim.js.
 PUBLICAR = ("/api/status", "/api/tasks", "/api/bugs", "/api/links", "/api/teams", "/api/meeting/list", "/api/badges", "/api/resumo",
-            "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado", "/api/myprs", "/api/orcamento")
+            "/api/horometro/days", "/api/chat", "/api/qa/runs", "/api/qa/estado", "/api/myprs", "/api/orcamento", "/api/pushkey")
 # Rotas que o site pode acionar. Fora daqui (configurações, extensão, IA do Teams) nada passa.
 PEDIDOS_OK = (r"/api/(approve|comment|read|move|hours|rerun)/(?:bb-)?\d+", r"/api/bug/(run|pr|chat|testar|resultado|stop|read)/\d+",
               r"/api/horometro/(send|mark)", r"/api/flags", r"/api/painel/reiniciar", r"/api/orcamento", r"/api/tasks/seen", r"/api/teams/seen", r"/api/chat/(new|config|\d+/(send|stop|delete))",
@@ -841,6 +844,8 @@ def nuvem_loop():
             if nuvem.ligado(azdo.ENV):
                 fila = nuvem.ler_fila()
                 ativo = time.time() * 1000 - fila["visto"] < 180_000
+                if fila.get("pushes") is not None and fila["pushes"] != webpush.inscricoes():
+                    webpush.guardar(fila["pushes"])  # aparelhos que ativaram os avisos no site
                 espera = 5 if ativo else 15
                 res = {}
                 for pid, it in nuvem.pendentes(fila):

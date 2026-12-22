@@ -67,12 +67,18 @@
   const top = document.createElement("header");
   top.id = "top";
   top.innerHTML = `<div class="in"><span class="brand">FTD automações</span><button id="burger" aria-label="Menu" aria-expanded="false">☰</button><nav id="tabs">
-    ${TABS.map(([k, href, nome, bd]) => `<a class="tab ${here === k ? "on" : ""}" href="${href}">${nome} ${bd ? `<span class="bd" id="${bd}" hidden></span>` : ""}</a>`).join("")}${window.FTD_WEB ? '<a id="sairmenu" href="#">Sair</a>' : ""}</nav>
+    ${TABS.map(([k, href, nome, bd]) => `<a class="tab ${here === k ? "on" : ""}" href="${href}">${nome} ${bd ? `<span class="bd" id="${bd}" hidden></span>` : ""}</a>`).join("")}${window.FTD_WEB ? '<a class="tab" id="avisomenu" href="#">🔔 Avisos no celular</a><a id="sairmenu" href="#">Sair</a>' : ""}</nav>
     <div class="lim" id="lim" hidden><button id="lim-b" title="Limite de 5 h do plano do Claude (clique para ajustar)"></button><div class="pop" id="lim-p" hidden></div></div><button id="reinicia" title="Reiniciar o painel (no computador)">↻ Reiniciar painel</button></div>
     <div class="lks"><div class="in" id="lks"><span>Atalhos:</span></div></div>`;
   document.body.prepend(top);
   const burger = document.getElementById("burger");
   burger.onclick = () => burger.setAttribute("aria-expanded", top.classList.toggle("open"));
+  const av = document.getElementById("avisomenu");
+  if (av) {
+    const rot = () => { av.textContent = window.FTD_PUSH && window.FTD_PUSH.estado() === "granted" ? "🔔 Avisos ligados" : "🔔 Ativar avisos no celular"; };
+    rot(); setTimeout(rot, 3000);
+    av.onclick = async e => { e.preventDefault(); try { await window.FTD_PUSH.ativar(); alert("Avisos ligados neste aparelho."); } catch (x) { alert(x.message || x); } rot(); };
+  }
   const sm = document.getElementById("sairmenu");
   if (sm) sm.onclick = e => { e.preventDefault(); window.FTD_SAIR && window.FTD_SAIR(); };
   fetch("/api/links").then(r => r.json()).then(ls => {

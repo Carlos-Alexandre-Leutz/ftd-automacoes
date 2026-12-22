@@ -103,20 +103,26 @@ def _fila_url(c):
 
 
 def ler_fila():
-    """{'visto': ms da última vez que o site esteve aberto, 'itens': {id: {path, body, em}}}. Documento ausente = vazio."""
+    """{'visto': ms da última vez que o site esteve aberto, 'itens': {id: {path, body, em}}, 'pushes': {aparelho: inscrição}}. Documento ausente = vazio."""
     c = horometro.load_conf()
     try:
         d = json.load(urllib.request.urlopen(_fila_url(c), timeout=20))
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return {"visto": 0, "itens": {}}
+            return {"visto": 0, "itens": {}, "pushes": {}}
         raise RuntimeError(f"o banco respondeu {e.code} ao ler a fila") from None
     f = d.get("fields", {})
     itens = {}
     for k, v in (f.get("itens", {}).get("mapValue", {}).get("fields", {})).items():
         m = v.get("mapValue", {}).get("fields", {})
         itens[k] = {n: m.get(n, {}).get("stringValue", "") for n in ("m", "path", "body", "em", "otp")}
-    return {"visto": int(f.get("visto", {}).get("stringValue") or 0), "itens": itens}
+    pushes = {}
+    for k, v in (f.get("pushes", {}).get("mapValue", {}).get("fields", {})).items():
+        try:
+            pushes[k] = json.loads(v.get("stringValue", ""))
+        except ValueError:
+            pass
+    return {"visto": int(f.get("visto", {}).get("stringValue") or 0), "itens": itens, "pushes": pushes}
 
 
 def pendentes(fila):

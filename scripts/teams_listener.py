@@ -57,6 +57,11 @@ def tratar(msg):
     if re.search(r"preview hidden|pr[eé]-?visualiza[cç][aã]o.*ocult|ocult.*pr[eé]", texto, re.I):
         texto = "Nova mensagem (o Teams esconde a prévia nas notificações)"
     teams.add(summary.strip() or "Teams", texto)
+    try:
+        import webpush
+        webpush.enviar(f"Teams · {summary.strip() or 'mensagem'}", texto)
+    except Exception:  # noqa: BLE001
+        pass
     notify.tocar_teams(1)  # o Chrome já mostra o aviso; aqui entra só o som do Teams
 
 

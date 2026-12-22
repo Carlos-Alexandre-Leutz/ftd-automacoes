@@ -31,6 +31,14 @@ tela (scripts/*.html) --fetch("/api/x")--> local: dashboard.py (127.0.0.1)
 - **Sob demanda** (`LEITURAS_OK`): `item/<id>`, `horometro?date=`, `meetings?date=`, `bug/chat/<id>`. O site pede, o computador publica e o site lê (cache de 45 s no navegador).
 - **Botões permitidos** (`PEDIDOS_OK`; só os que alteram código (corrigir bug, comando à correção, abrir o PR dela) exigem o código do app autenticador, veja [chat.md](chat.md)): `approve|comment|read|move|hours|rerun`, `bug/(run|pr|qa|chat|validate|stop|settings|read)`, `horometro/send|mark`, `flags` (as chaves da tela PRs: pede o código), `tasks/seen`, `teams/seen`, `chat/(new|<id>/send|<id>/stop|<id>/delete)`, `painel/reiniciar` (botão ↻ do menu: responde e reinicia o painel 4 s depois), `qa/(testar|casos|chat|parar|publicar)/<id>` e `qa/bug/<id>/<n>/(criar|cancelar)` (todos pedem o código, menos cancelar o card; o teste roda no computador com o Claude Code dele). **Nunca** configurações (inclui as credenciais do QA e o Sair do QA), extensão, IA do Teams, fila de envio. Para liberar mais, mude a lista e este documento.
 
+## Avisos no celular (push)
+
+O computador manda uma notificação ao celular quando chega **mensagem do Teams**, **PR novo/aprovado/precisa de revisão**, lembretes, reunião e bugs (tudo que já aparece como aviso no desktop: `notify.send` e `teams_listener`). Funciona com o navegador fechado.
+
+- **Ativar (uma vez por aparelho):** no iPhone, abra o site pelo ícone da **Tela de Início** (iOS 16.4+; em aba do Safari não há push) → menu ☰ → **Ativar avisos no celular** → Permitir. Se o ícone foi criado antes do `manifest.webmanifest` existir, apague e adicione de novo.
+- **Como funciona:** `web/sw.js` (service worker) mostra o aviso; `web/shim.js` (`FTD_PUSH`) inscreve o aparelho e grava a inscrição em `ctl/<uid>/fila/<hash>` (campo `pushes`, as regras já permitem); `dashboard.nuvem_loop` copia para `runs/push-subs.json`; `scripts/webpush.py` cifra (RFC 8291) e entrega pelo serviço de push da Apple/Google com chaves VAPID próprias (`runs/vapid.json`, **não vai ao git**; a pública sai em `/api/pushkey`, rota publicada). Só biblioteca `cryptography`.
+- Inscrição vencida (404/410) é esquecida sozinha. Teste manual: `python3 scripts/webpush.py "Título" "Texto"`.
+
 ## Economia do Firebase (regra)
 
 - **Só grava o que mudou**: hash do conteúdo de cada seção (em `runs/nuvem.json`, sobrevive a reinício). Igual = nenhuma escrita.

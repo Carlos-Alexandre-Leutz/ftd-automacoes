@@ -7,7 +7,7 @@
   window.FTD_WEB = true;
   const realFetch = window.fetch.bind(window);
   const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
-  const PUBLICADOS = [/^\/api\/(status|tasks|bugs|links|teams|badges|resumo|orcamento)$/, /^\/api\/meeting\/list$/, /^\/api\/horometro\/days$/, /^\/api\/chat$/, /^\/api\/chat\/\d+$/, /^\/api\/bug\/chat\/\d+$/, /^\/api\/qa\/(runs|estado)$/, /^\/api\/myprs$/];
+  const PUBLICADOS = [/^\/api\/(status|tasks|bugs|links|teams|badges|resumo|orcamento|pushkey)$/, /^\/api\/meeting\/list$/, /^\/api\/horometro\/days$/, /^\/api\/chat$/, /^\/api\/chat\/\d+$/, /^\/api\/bug\/chat\/\d+$/, /^\/api\/qa\/(runs|estado)$/, /^\/api\/myprs$/];
   const secaoDe = (p) => p.toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
   const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
@@ -56,8 +56,25 @@
     document.addEventListener("visibilitychange", vida);
     ouvirResultados();
     faixa();
+    if ("Notification" in window && Notification.permission === "granted") inscrever(false).catch(() => {}); // renova a inscrição sem perguntar
     pronto = true;
   }
+
+  // ---- avisos no celular (push): o computador envia (scripts/webpush.py); aqui o aparelho se inscreve. iPhone: só com o site na Tela de Início.
+  const b64 = (u) => Uint8Array.from(atob((u + "=".repeat((4 - (u.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  async function inscrever(pedir) {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("Este navegador não recebe avisos. No iPhone, abra pelo ícone da Tela de Início.");
+    if (Notification.permission === "default" && pedir) await Notification.requestPermission();
+    if (Notification.permission !== "granted") throw new Error("Avisos não permitidos. Ajustes do iPhone > Notificações > FTD.");
+    const reg = await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    const { key } = await (await fetch("/api/pushkey")).json();
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) }));
+    const id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint)))).slice(0, 8).map((x) => x.toString(16).padStart(2, "0")).join("");
+    await fb.setDoc(filaRef, { pushes: { [id]: JSON.stringify(sub.toJSON()) } }, { merge: true });
+    return true;
+  }
+  window.FTD_PUSH = { ativar: () => inscrever(true), estado: () => ("Notification" in window ? Notification.permission : "indisponivel") };
 
   function ouvirResultados() {
     fb.onSnapshot(fb.doc(db, "painel", uid, "dados", "res"), (snap) => {

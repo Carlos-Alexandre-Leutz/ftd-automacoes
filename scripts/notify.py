@@ -64,6 +64,11 @@ def send(title, body="", kind="novo"):
             _play("alarm-clock-elapsed", 2)
     except (OSError, subprocess.SubprocessError):
         pass  # aviso é só um extra: nunca derruba o job
+    try:  # também no celular (site instalado na Tela de Início); quem não ativou os avisos não recebe nada
+        import webpush
+        webpush.enviar(title, body)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _load(name):
